@@ -1,0 +1,29 @@
+import type { Problem } from '../types';
+
+const problem: Problem = {
+  id: 'superflip',
+  number: 9,
+  title: 'Superflip',
+  cubeSize: '3x3',
+  difficulty: 'Hard',
+  tags: ['Patterns', 'Edges'],
+  description:
+    'Start from a solved cube and flip all twelve edges where they sit, leaving every corner solved. This famous position is as far from solved as a cube can be.',
+  start: '',
+  // Every edge flipped in place, written out sticker by sticker (faces U R F D L B).
+  goal: {
+    kind: 'state',
+    stickers: 'UBULURUFU RURFRBRDR FUFLFRFDF DFDLDRDBD LULBLFLDL BUBRBLBDB',
+  },
+  referenceSolution: "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",
+  optimalMoves: 20,
+  hints: {
+    nudge:
+      'There is no short trick. It has been proven that this position cannot be reached in fewer than 20 moves, which is also the most any position ever needs.',
+    firstSteps: 'The reference begins U R2 F B R B2 R U2 L B2. That is the first half; ten more moves follow.',
+    explanation:
+      "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2. A known 20-move superflip. Nothing shorter exists, so matching it means you solved this one optimally.",
+  },
+};
+
+export default problem;

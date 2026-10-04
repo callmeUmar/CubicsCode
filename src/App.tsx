@@ -1,0 +1,48 @@
+import { Suspense, lazy } from 'react';
+import { Link, Route, Routes } from 'react-router-dom';
+import { ProblemListPage } from './pages/ProblemListPage';
+
+// The problem page brings in three.js, so it is loaded only when first opened.
+const ProblemPage = lazy(() => import('./pages/ProblemPage').then((m) => ({ default: m.ProblemPage })));
+
+export function App() {
+  return (
+    <>
+      <header className="site-header">
+        <Link to="/" className="logo">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <rect x="1" y="1" width="6.6" height="6.6" rx="1.2" fill="#d6282f" />
+            <rect x="8.7" y="1" width="6.6" height="6.6" rx="1.2" fill="#f5d312" />
+            <rect x="16.4" y="1" width="6.6" height="6.6" rx="1.2" fill="#1f9d4c" />
+            <rect x="1" y="8.7" width="6.6" height="6.6" rx="1.2" fill="#1f5fd1" />
+            <rect x="8.7" y="8.7" width="6.6" height="6.6" rx="1.2" fill="#f57f17" />
+            <rect x="16.4" y="8.7" width="6.6" height="6.6" rx="1.2" fill="#d6282f" />
+            <rect x="1" y="16.4" width="6.6" height="6.6" rx="1.2" fill="#1f9d4c" />
+            <rect x="8.7" y="16.4" width="6.6" height="6.6" rx="1.2" fill="#1f5fd1" />
+            <rect x="16.4" y="16.4" width="6.6" height="6.6" rx="1.2" fill="#f5d312" />
+          </svg>
+          CubeCode
+        </Link>
+      </header>
+      <main>
+        <Suspense fallback={<p className="page muted">Loading…</p>}>
+        <Routes>
+          <Route path="/" element={<ProblemListPage />} />
+          <Route path="/problems/:id" element={<ProblemPage />} />
+          <Route
+            path="*"
+            element={
+              <div className="page narrow">
+                <h1>Page not found</h1>
+                <p>
+                  <Link to="/">Back to the problem list</Link>
+                </p>
+              </div>
+            }
+          />
+        </Routes>
+        </Suspense>
+      </main>
+    </>
+  );
+}

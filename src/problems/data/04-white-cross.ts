@@ -16,7 +16,8 @@ const problem: Problem = {
   mask: crossMask('U'),
   // Shortest possible, found by scripts/find-references.ts.
   referenceSolution: "D B' R2 F2 L'",
-  optimalMoves: 5,
+  bestKnownMoves: 5,
+  provenOptimal: true,
   hints: {
     nudge:
       'Find the four white edges first. Two of them are in the bottom layer with white facing down: once such an edge sits under its matching centre, a half turn of that side lifts it straight into the cross.',

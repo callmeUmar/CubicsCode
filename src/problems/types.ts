@@ -46,7 +46,25 @@ export interface Problem {
   readonly mask?: Mask;
   /** Moves that take the starting position to the goal. */
   readonly referenceSolution: string;
-  /** Number of moves in the reference solution (half-turn metric). */
-  readonly optimalMoves: number;
+  /**
+   * Number of moves in the reference solution (half-turn metric). It is the
+   * shortest solution we know of, not necessarily the shortest there is.
+   */
+  readonly bestKnownMoves: number;
+  /**
+   * Set to true only when an exhaustive search has shown that no shorter
+   * solution exists. `npm run validate` re-checks every problem that claims it.
+   */
+  readonly provenOptimal?: boolean;
+  /**
+   * Required when `difficulty` departs from the move-count rule (see
+   * difficultyForMoves): the reason, in a sentence.
+   */
+  readonly difficultyNote?: string;
   readonly hints: Hints;
+}
+
+/** The difficulty rule: Easy up to 8 moves, Medium 9 to 14, Hard 15 or more. */
+export function difficultyForMoves(moves: number): Difficulty {
+  return moves <= 8 ? 'Easy' : moves <= 14 ? 'Medium' : 'Hard';
 }

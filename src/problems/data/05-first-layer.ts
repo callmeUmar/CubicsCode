@@ -16,7 +16,7 @@ const problem: Problem = {
   mask: layerMask('U'),
   // Shortest possible, found by scripts/find-references.ts.
   referenceSolution: "U' R D' R' F' U2 R F L",
-  optimalMoves: 9,
+  bestKnownMoves: 9,
   hints: {
     nudge:
       'Work in two stages if you like: first the white cross, then the four white corners. Any solution counts. The reference is a computer-found shortest solution, so do not expect to match its move count.',

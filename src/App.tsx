@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Link, NavLink, Route, Routes } from 'react-router-dom';
+import { GalleryPage } from './pages/GalleryPage';
 import { ProblemListPage } from './pages/ProblemListPage';
 
 // The problem page brings in three.js, so it is loaded only when first opened.
@@ -23,11 +24,18 @@ export function App() {
           </svg>
           CubeCode
         </Link>
+        <nav className="site-nav" aria-label="Main">
+          <NavLink to="/" end>
+            Problems
+          </NavLink>
+          <NavLink to="/gallery">Gallery</NavLink>
+        </nav>
       </header>
       <main>
         <Suspense fallback={<p className="page muted">Loading…</p>}>
         <Routes>
           <Route path="/" element={<ProblemListPage />} />
+          <Route path="/gallery" element={<GalleryPage />} />
           <Route path="/problems/:id" element={<ProblemPage />} />
           <Route
             path="*"

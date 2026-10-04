@@ -14,12 +14,16 @@ Requires Node 20 or newer.
 npm install
 npm run dev        # start the site at http://localhost:5173
 npm test           # run all tests once
+npm run validate   # check every problem (see "How solutions are verified")
 npm run build      # type-check and build into dist/
 ```
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 (serve the built site) and `npm run find-references` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
+
+Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
+shows every goal picture at once.
 
 ## How to play
 
@@ -46,12 +50,12 @@ Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 ```
 src/
   engine/      The cube itself. Pure TypeScript, no React or three.js.
-  problems/    The problem format, the 10 problems, and the test that checks them.
+  problems/    The problem format, the problems, and the checks that validate them.
   storage/     Saved progress, behind an interface.
   session/     One attempt at a problem: moves, undo, timer, solved check.
-  render/      The three.js 3D cube.
+  render/      The three.js 3D cube, and the still 3D pictures used in the gallery.
   components/  React components.
-  pages/       The problem list and the problem page.
+  pages/       The problem list, the problem page and the gallery.
 scripts/       Dev-only helpers. Nothing here ships to the browser.
 ```
 
@@ -71,6 +75,7 @@ The main functions, all exported from `src/engine`:
 | `isSolved(state)`                 | Is every face one colour?                                |
 | `matchesGoal(state, goal, mask?)` | Compare with a goal, ignoring stickers the mask excludes |
 | `randomScramble(length, seed)`    | A repeatable scramble                                    |
+| `findShortestSolution(start, goal, mask, maxDepth)` | Shortest solution up to a depth cap, or `null` |
 
 A **mask** is 54 booleans: `true` for stickers that count, `false` for "don't
 care". Helpers: `crossMask(face)`, `layerMask(face)` and `maskFromString(text)`.
@@ -93,7 +98,8 @@ care". Helpers: `crossMask(face)`, `layerMask(face)` and `maskFromString(text)`.
      start: "R U R' U'",          // moves applied to a solved cube ('' = solved)
      goal: { kind: 'solved' },    // see below
      referenceSolution: "U R U' R'",
-     optimalMoves: 4,             // must equal the length of referenceSolution
+     bestKnownMoves: 4,           // must equal the length of referenceSolution
+     provenOptimal: true,         // only for 6 moves or fewer; validation checks it
      hints: {
        nudge: 'Hint 1: a nudge in words.',
        firstSteps: 'Hint 2: the first few moves.',
@@ -106,11 +112,17 @@ care". Helpers: `crossMask(face)`, `layerMask(face)` and `maskFromString(text)`.
 
 2. Import it in `src/problems/index.ts` and add it to the `PROBLEMS` list.
 
-3. Run `npm test`. The test in `src/problems/__tests__/problems.test.ts` loads
-   every problem and fails if the reference solution does not take the start to
-   the goal, or if `optimalMoves` is not the reference's length.
+3. Run `npm run validate` and fix anything it reports.
 
-No other code needs to change. New tags appear in the tag filter on their own.
+4. Open `/gallery` and look at the goal picture. It should be something a person
+   wants to make, and for a partial goal the grey stickers should make it obvious
+   what is not required.
+
+No other code needs to change. New tags appear in the filters on their own.
+
+Starts and scrambles must be fixed: write the moves out, or use
+`randomScramble(length, seed)` with a hard-coded seed. Nothing is random at
+runtime, so every user sees the same problem.
 
 **The goal** can be written three ways:
 
@@ -130,18 +142,77 @@ goal: { kind: 'solved' },
 mask: crossMask('U'),   // or layerMask('U'), or maskFromString('...')
 ```
 
+## Difficulty rule
+
+Difficulty follows the length of the reference solution (`bestKnownMoves`):
+
+| Difficulty | Moves       |
+| ---------- | ----------- |
+| Easy       | up to 8     |
+| Medium     | 9 to 14     |
+| Hard       | 15 or more  |
+
+A problem may depart from the rule, for example a short sequence that has to be
+known in advance, or a goal that is mostly masked. In that case give the reason
+in a `difficultyNote` in the problem file. Validation fails a problem whose
+difficulty breaks the rule with no note.
+
+## How solutions are verified
+
+No move sequence is trusted because someone remembered it. `npm run validate`
+(and `npm test`, which runs the same checks) goes through every problem and
+fails, naming the problem id and the reason, unless:
+
+- the reference solution takes the start to the goal under its mask;
+- `bestKnownMoves` equals the length of the reference solution;
+- the start does not already match the goal;
+- ids and numbers are unique, and the title, difficulty, at least one tag, the
+  description and all three hint tiers are present;
+- the difficulty follows the rule above, or a `difficultyNote` explains why not.
+
+**Best known and proven optimal.** `bestKnownMoves` is the shortest solution we
+know, not a promise that nothing shorter exists. For reference solutions of 6
+moves or fewer, validation runs an exhaustive search
+(`findShortestSolution` in `src/engine/search.ts`) for anything shorter. If it
+finds one, the problem fails and the shorter sequence is printed. If it finds
+none, the problem must be marked `provenOptimal: true`, and the site then labels
+the number "Optimal" instead of "Best known". Longer solutions cannot be checked
+this way in reasonable time, so they may not claim it.
+
+**Where reference solutions come from:**
+
+| Kind of problem                         | Source                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| Named algorithm (Sune, T-perm, ...)     | The standard sequence; validation proves it does what is claimed       |
+| Pattern (checkerboard, ...)             | Goal = a known sequence applied to solved; reference from the solver   |
+| Full-state goal                         | The Kociemba two-phase solver in the `cubejs` package                  |
+| Partial (masked) goal                   | `findShortestSolution`, with a depth cap; scrambles are chosen to fit  |
+
+Algorithms usually written with whole-cube rotations (x, y, z) are rewritten as
+face turns only, because the cube here never rotates.
+
 ### Reference solutions found by computer
 
-Three problems have reference solutions that came from a search, produced by
-`npm run find-references`:
+`npm run find-references` prints the scrambles and solutions for the problems
+whose references came from a search. In the first 10 problems those are
+**White Cross** and **First Layer** (shortest possible for the masked goal) and
+**The Full Solve** (`cubejs`, 22 moves, short but not guaranteed shortest).
 
-- **White Cross** and **First Layer**: the shortest possible solution for the
-  masked goal.
-- **The Full Solve**: the Kociemba two-phase solver from the `cubejs` package.
-  It is short (22 moves) but not guaranteed to be the shortest.
+## Adding problems in batches
 
-Because of that last case, the UI labels the `optimalMoves` number "Reference",
-not "Optimal".
+The problem set grows one category at a time, with a review between batches:
+
+1. Add the batch's problem files and list them in `src/problems/index.ts`.
+2. Run `npm run validate`. Every problem must pass.
+3. Note, for each sequence, whether it was written from memory (and then proven
+   by validation) or produced by the solver or search, and flag any that are
+   uncertain.
+4. Review the batch at `/gallery`, filtered by its tag. If a goal picture looks
+   wrong, fix that problem and validate again before going on.
+5. Only then start the next batch.
+
+Batch order: Warm-up, Patterns, Partial goals, Last layer, Single pieces, Full
+solves.
 
 ## Replacing localStorage with a backend
 

@@ -20,7 +20,7 @@ const problem: Problem = {
   start: invert(A_PERM),
   goal: { kind: 'solved' },
   referenceSolution: A_PERM,
-  optimalMoves: 9,
+  bestKnownMoves: 9,
   hints: {
     nudge:
       'The three corners need to move round one step. The standard sequence for this, the A-perm, uses only the right, front and back faces.',

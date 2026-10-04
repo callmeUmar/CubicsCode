@@ -14,7 +14,7 @@ const problem: Problem = {
   start: T_PERM,
   goal: { kind: 'solved' },
   referenceSolution: T_PERM,
-  optimalMoves: 14,
+  bestKnownMoves: 14,
   hints: {
     nudge:
       'A swap done twice puts things back. The sequence that created this position, the T-perm, also solves it.',

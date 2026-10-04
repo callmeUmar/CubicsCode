@@ -129,7 +129,7 @@ export function ProblemListPage() {
                   <td className="col-best">
                     {done ? (
                       <>
-                        {done.bestMoves} <span className="muted">/ {problem.optimalMoves}</span>
+                        {done.bestMoves} <span className="muted">/ {problem.bestKnownMoves}</span>
                       </>
                     ) : (
                       <span className="muted" aria-label="No solve yet">
@@ -144,7 +144,7 @@ export function ProblemListPage() {
         </table>
         {visible.length === 0 && <p className="empty">No problems match these filters.</p>}
       </div>
-      <p className="muted footnote">Best shows your fewest moves next to the length of the reference solution.</p>
+      <p className="muted footnote">Best shows your fewest moves next to the best known solution.</p>
     </div>
   );
 }

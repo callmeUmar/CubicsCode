@@ -9,3 +9,4 @@ export * from './notation';
 export * from './cube';
 export * from './masks';
 export * from './scramble';
+export * from './search';

@@ -16,7 +16,7 @@ const problem: Problem = {
     stickers: 'UBULURUFU RURFRBRDR FUFLFRFDF DFDLDRDBD LULBLFLDL BUBRBLBDB',
   },
   referenceSolution: "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",
-  optimalMoves: 20,
+  bestKnownMoves: 20,
   hints: {
     nudge:
       'There is no short trick. It has been proven that this position cannot be reached in fewer than 20 moves, which is also the most any position ever needs.',

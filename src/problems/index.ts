@@ -36,3 +36,4 @@ export const ALL_TAGS: readonly string[] = [...new Set(PROBLEMS.flatMap((p) => p
 
 export * from './types';
 export * from './resolve';
+export * from './validate';

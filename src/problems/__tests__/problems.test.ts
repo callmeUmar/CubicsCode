@@ -8,55 +8,129 @@ import {
   invert,
   isSolved,
   matchesGoal,
-  parseMoves,
   pieceKind,
   randomScramble,
   solvedState,
   stateToString,
 } from '../../engine';
-import { CUBE_SIZES, DIFFICULTIES, PROBLEMS, getProblem, resolveProblem } from '..';
+import {
+  CUBE_SIZES,
+  PROBLEMS,
+  difficultyForMoves,
+  getProblem,
+  resolveProblem,
+  validateProblem,
+  validateProblems,
+  type Problem,
+} from '..';
 
 const solved = solvedState();
 const byId = (id: string) => resolveProblem(getProblem(id)!);
 
 describe('every problem', () => {
-  it('there are 10, with unique ids and numbers 1 to 10', () => {
+  it('there are 10, numbered 1 to 10', () => {
     expect(PROBLEMS).toHaveLength(10);
-    expect(new Set(PROBLEMS.map((p) => p.id)).size).toBe(10);
     expect(PROBLEMS.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
-  describe.each(PROBLEMS.map((p) => [p.title, p] as const))('%s', (_title, problem) => {
+  // The same checks as `npm run validate`.
+  it('passes validation', () => {
+    expect(validateProblems(PROBLEMS)).toEqual([]);
+  });
+
+  it.each(PROBLEMS.map((p) => [p.id, p] as const))('%s: reference solves it, and no prefix already does', (_id, problem) => {
     const { start, goal, mask, reference } = resolveProblem(problem);
+    expect(matchesGoal(applyMoves(start, reference), goal, mask)).toBe(true);
+    for (let n = 0; n < reference.length; n++) {
+      expect(matchesGoal(applyMoves(start, reference.slice(0, n)), goal, mask)).toBe(false);
+    }
+    expect(CUBE_SIZES).toContain(problem.cubeSize);
+  });
+});
 
-    it('has well-formed data', () => {
-      expect(problem.id).toMatch(/^[a-z0-9-]+$/);
-      expect(CUBE_SIZES).toContain(problem.cubeSize);
-      expect(DIFFICULTIES).toContain(problem.difficulty);
-      expect(problem.tags.length).toBeGreaterThan(0);
-      expect(problem.description.length).toBeGreaterThan(0);
-      expect(() => parseMoves(problem.start)).not.toThrow();
-      expect(mask).toHaveLength(54);
-      for (const hint of Object.values(problem.hints)) expect(hint.length).toBeGreaterThan(0);
-    });
+describe('validation catches broken problems', () => {
+  const good = getProblem('undo-the-trigger')!;
+  const reasonsFor = (changes: Partial<Problem>) => validateProblem({ ...good, ...changes });
 
-    it('the reference solution takes the start to the goal under its mask', () => {
-      expect(matchesGoal(applyMoves(start, reference), goal, mask)).toBe(true);
-    });
+  it('accepts a good problem', () => {
+    expect(validateProblem(good)).toEqual([]);
+  });
 
-    it('optimalMoves equals the length of the reference solution', () => {
-      expect(problem.optimalMoves).toBe(countMoves(problem.referenceSolution));
-    });
+  it('a reference solution that does not reach the goal', () => {
+    expect(reasonsFor({ referenceSolution: "U R U' R" })).toContain(
+      'the reference solution does not take the start to the goal',
+    );
+  });
 
-    it('does not start already at the goal', () => {
-      expect(matchesGoal(start, goal, mask)).toBe(false);
-    });
+  it('a move count that does not match the reference', () => {
+    expect(reasonsFor({ bestKnownMoves: 5 })).toContain(
+      'bestKnownMoves is 5 but the reference solution has 4 moves',
+    );
+  });
 
-    it('no shorter prefix of the reference already reaches the goal', () => {
-      for (let n = 0; n < reference.length; n++) {
-        expect(matchesGoal(applyMoves(start, reference.slice(0, n)), goal, mask)).toBe(false);
-      }
+  it('a start that already matches the goal', () => {
+    const reasons = reasonsFor({ start: '', referenceSolution: '', bestKnownMoves: 0 });
+    expect(reasons).toContain('the start already matches the goal, so there is nothing to solve');
+    // Also under a mask: a bottom turn leaves the white cross intact.
+    const cross = getProblem('white-cross')!;
+    expect(validateProblem({ ...cross, start: 'D', referenceSolution: "D'", bestKnownMoves: 1 })).toContain(
+      'the start already matches the goal, so there is nothing to solve',
+    );
+  });
+
+  it('missing title, tags, description or hints', () => {
+    const reasons = reasonsFor({
+      title: ' ',
+      tags: [],
+      description: '',
+      hints: { nudge: 'x', firstSteps: '', explanation: 'x' },
     });
+    expect(reasons).toEqual(
+      expect.arrayContaining([
+        'title is missing',
+        'needs at least one tag',
+        'description is missing',
+        'hint tier "firstSteps" is missing',
+      ]),
+    );
+  });
+
+  it('an unknown difficulty', () => {
+    expect(reasonsFor({ difficulty: 'Tricky' as Problem['difficulty'] })[0]).toMatch(/^difficulty must be one of/);
+  });
+
+  it('moves that cannot be parsed', () => {
+    expect(reasonsFor({ start: 'R X' })[0]).toMatch(/cannot be read: Invalid move "X"/);
+    expect(reasonsFor({ goal: { kind: 'state', stickers: 'UUU' } })[0]).toMatch(/cannot be read/);
+  });
+
+  it('a short reference that is not the shortest, with the better one named', () => {
+    // "R U R' U'" is undone by "U R U' R'"; padding it with "D D'" makes 6 moves.
+    const reasons = reasonsFor({ referenceSolution: "D D' U R U' R'", bestKnownMoves: 6 });
+    expect(reasons.some((r) => /not the shortest: .+ \(4 moves\) also reaches the goal/.test(r))).toBe(true);
+  });
+
+  it('a short optimal reference that is not marked provenOptimal', () => {
+    expect(reasonsFor({ provenOptimal: undefined })).toContain(
+      'the search shows no shorter solution exists, so this should be marked provenOptimal: true',
+    );
+  });
+
+  it('a long reference that claims provenOptimal', () => {
+    const tPerm = getProblem('the-t-perm')!;
+    expect(validateProblem({ ...tPerm, provenOptimal: true })[0]).toMatch(/provenOptimal can only be claimed up to 6 moves/);
+  });
+
+  it('a difficulty that breaks the rule without a written reason', () => {
+    expect(reasonsFor({ difficulty: 'Hard' })[0]).toMatch(/difficulty is Hard but 4 moves means Easy by the rule/);
+    expect(reasonsFor({ difficulty: 'Hard', difficultyNote: 'Because.' })).toEqual([]);
+    expect([1, 8, 9, 14, 15, 22].map(difficultyForMoves)).toEqual(['Easy', 'Easy', 'Medium', 'Medium', 'Hard', 'Hard']);
+  });
+
+  it('duplicate ids and numbers, reported with the problem id', () => {
+    const failures = validateProblems([good, { ...good }, { ...good, id: 'another', number: good.number }]);
+    expect(failures).toContainEqual({ problemId: good.id, reason: 'id is used by 2 problems; ids must be unique' });
+    expect(failures.some((f) => f.reason.startsWith(`number ${good.number} is shared by`))).toBe(true);
   });
 });
 

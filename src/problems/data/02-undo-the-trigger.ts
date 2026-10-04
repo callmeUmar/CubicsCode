@@ -12,7 +12,8 @@ const problem: Problem = {
   start: "R U R' U'",
   goal: { kind: 'solved' },
   referenceSolution: "U R U' R'",
-  optimalMoves: 4,
+  bestKnownMoves: 4,
+  provenOptimal: true,
   hints: {
     nudge: 'To undo a sequence, undo its moves in reverse order: the last move made is the first one to take back.',
     firstSteps: "The last move made was U', so begin with U. The move before that was R', so R comes next.",

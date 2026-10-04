@@ -48,11 +48,11 @@ describe('session', () => {
     expect(reduce(state, { type: 'undo' })).toBe(state);
   });
 
-  it('solving every problem with its reference solution reports optimalMoves', () => {
+  it('solving every problem with its reference solution reports bestKnownMoves', () => {
     for (const p of PROBLEMS) {
       const { state } = play(p.id, [p.referenceSolution]);
       expect(state.status).toBe('solved');
-      expect(state.result?.moves).toBe(p.optimalMoves);
+      expect(state.result?.moves).toBe(p.bestKnownMoves);
     }
   });
 

@@ -15,7 +15,7 @@ const problem: Problem = {
   // From the Kociemba two-phase solver in the `cubejs` package (scripts/find-references.ts).
   // Short, but not guaranteed to be the shortest possible.
   referenceSolution: "U' R' F' L' F2 L B' L2 U B L2 F2 D B2 U2 F2 R2 B2 L2 U' F2 U'",
-  optimalMoves: 22,
+  bestKnownMoves: 22,
   hints: {
     nudge:
       'Any method works: for example cross, first layer, middle layer, then the last layer. The reference is a computer solution of 22 moves; a solve by hand usually takes several times that.',

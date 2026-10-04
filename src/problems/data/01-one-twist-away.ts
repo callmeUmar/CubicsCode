@@ -12,7 +12,8 @@ const problem: Problem = {
   start: 'R',
   goal: { kind: 'solved' },
   referenceSolution: "R'",
-  optimalMoves: 1,
+  bestKnownMoves: 1,
+  provenOptimal: true,
   hints: {
     nudge: 'Only one face is out of place. Work out which one, and which way it was turned.',
     firstSteps: 'The right face (R) was turned clockwise. You need the same face, turned the other way.',

@@ -14,7 +14,8 @@ const problem: Problem = {
   start: '',
   goal: { kind: 'moves', moves: CHECKERBOARD },
   referenceSolution: CHECKERBOARD,
-  optimalMoves: 6,
+  bestKnownMoves: 6,
+  provenOptimal: true,
   hints: {
     nudge: 'Every move in this pattern is a half turn, and every face gets turned.',
     firstSteps: 'Begin with a pair of opposite faces: R2 L2. Then treat the other two pairs the same way.',

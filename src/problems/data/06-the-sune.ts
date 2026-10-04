@@ -15,7 +15,9 @@ const problem: Problem = {
   start: invert(SUNE),
   goal: { kind: 'solved' },
   referenceSolution: SUNE,
-  optimalMoves: 7,
+  bestKnownMoves: 7,
+  difficultyNote:
+    'Seven moves would be Easy by the rule, but nothing in the position suggests them: this is a sequence to know or work out, like the other last-layer algorithms.',
   hints: {
     nudge:
       'Only R and U turns are needed. The right face goes up and comes back down twice, with the top turning in the same direction in between.',

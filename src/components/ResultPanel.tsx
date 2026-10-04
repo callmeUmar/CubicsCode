@@ -16,10 +16,14 @@ interface Props {
   onRetry(): void;
 }
 
-function compare(used: number, reference: number): string {
-  if (used < reference) return `${reference - used} fewer than the reference solution.`;
-  if (used === reference) return 'The same length as the reference solution.';
-  return `${used - reference} more than the reference solution.`;
+function compare(used: number, problem: Problem): string {
+  const best = problem.bestKnownMoves;
+  if (problem.provenOptimal) {
+    return used === best ? 'That is the fewest moves possible.' : `${used - best} more than the fewest possible.`;
+  }
+  if (used < best) return `${best - used} fewer than the best solution we know. Nicely done.`;
+  if (used === best) return 'The same length as the best solution we know.';
+  return `${used - best} more than the best solution we know.`;
 }
 
 /** Shown once the cube matches the goal: how the solve went, and the reference solution. */
@@ -45,8 +49,8 @@ export function ResultPanel({ problem, reference, session, best, nextProblem, on
           <dd>{result.moves}</dd>
         </div>
         <div>
-          <dt>Reference</dt>
-          <dd>{problem.optimalMoves}</dd>
+          <dt>{problem.provenOptimal ? 'Optimal' : 'Best known'}</dt>
+          <dd>{problem.bestKnownMoves}</dd>
         </div>
         <div>
           <dt>Time</dt>
@@ -59,7 +63,7 @@ export function ResultPanel({ problem, reference, session, best, nextProblem, on
           </div>
         )}
       </dl>
-      <p className="muted">{compare(result.moves, problem.optimalMoves)}</p>
+      <p className="muted">{compare(result.moves, problem)}</p>
 
       {showingSolution && (
         <p className="moves replay" aria-label="Reference solution">

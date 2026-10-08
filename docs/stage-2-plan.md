@@ -1,0 +1,581 @@
+# CubeCode – Stage 2 plan: finish Phase 1, build Phase 2 (about 60 problems)
+
+This file is the working agreement for Stage 2. It holds the rules, the
+definitions, the data model and the step list as given by the project owner,
+followed by a progress log that gets one dated entry per finished step.
+
+"Step 0" (gallery, `npm run validate`, bestKnownMoves/provenOptimal, README) was
+finished before this stage. Stage 2 has its own step numbers. Exactly ONE step is
+done per go-ahead from the owner, followed by a stop.
+
+## A. Rules for every step
+
+**A1. One step at a time.** Do only the step the owner names. Don't start, scaffold
+or "prepare" the next one, even if it looks small. If a step turns out much bigger
+than described, or the plan looks wrong for this codebase, stop and tell the owner
+instead of improvising.
+
+**A2. No sequence from memory is trusted:** not the assistant's, not the owner's, not
+any in this plan. The few sequences and numbers below are problem definitions or
+claims to be checked, not facts. A remembered sequence is a candidate. It becomes
+problem data only once `npm run validate` proves it does what the problem says.
+
+- Named algorithms: start from the standard sequence; validation must prove it
+  against a start built independently of it (see Step 8).
+- Patterns: the goal is a sequence applied to solved; the reference solution comes
+  from the solver.
+- Masked goals: references come from the existing search (findShortestSolution) or
+  from a construction that validation verifies by applying it.
+- Cycle orders, invariant answers, predict answers: computed by the engine, never
+  typed in.
+
+**A3. Never make validation pass by changing intent.** If a candidate fails, do not
+edit the goal picture, mask, effect description, expected answer, or a validator
+check to fit it. You may try standard repairs (adding U, U' or U2 before or after;
+the mirror; another known version; the solver's output) and use one that verifies.
+List every such repair under "Corrections" in the stop report: original,
+replacement, how verified. If nothing verifies, leave the problem out and report it.
+
+**A4. Face turns only.** Stored sequences and user input use U D L R F B with ' and 2.
+No slice moves (M E S), wide moves or rotations (x y z). If a known algorithm uses
+them, use a face-turn-only version (validation checks it) or the solver's output. Do
+NOT hand-translate slices or rotations into face turns; that is where subtle errors
+come from. List every algorithm where this applied.
+
+**A5. Fixed starts.** Every problem start is hard-coded, or generated once by a seeded
+script whose output is hard-coded (record script and seed in provenance). Nothing is
+random at runtime except MIX.
+
+**A6. Layers.** The engine (src/engine) has no React and imports nothing from problem
+data or UI. Problem data is data plus calls to engine builders. The UI imports both.
+3x3-only code (cubie model, invariants, cubejs bridge) lives in a clearly
+3x3-specific module. Don't add new hard-coded 54s or 3s outside it. Every problem
+declares `puzzle`.
+
+**A7. Tests.** All existing tests keep passing. Edit an existing test only if the step
+deliberately changes the behaviour it covers, and list each one in the report. Every
+new engine function gets unit tests. Every new validator check gets a test with a
+deliberately broken fixture that makes it fail with the expected message. If
+`npm run validate` takes more than about 2 minutes, report it and propose a fix.
+Never skip checks to save time.
+
+**A8. Scope.** No new runtime dependencies without asking first. Nothing from Phases
+3–5: no backend, accounts, leaderboards, streaks, discussion, daily challenge, other
+puzzles, NxN refactor. No unrelated refactors or restyling.
+
+**A9. Git.** Work on a branch named `stage-2`. Don't commit until the owner approves
+the step. Then commit it as one commit: "Stage 2 – Step N: <name>". Never push, never
+rewrite history.
+
+**A10. Writing for users.** The audience is STEM students who may never have held a
+cube. Titles may use names like "T-Perm", but descriptions and hints explain any
+cubing term (PLL, F2L, AUF, commutator, ...) in one plain clause, or avoid it. Hints:
+tier 1 is a nudge, tier 2 a method, tier 3 close to the answer. Problems are hard
+because of the thinking, never because of padding.
+
+**A11. Stop report.** Every step ends with this report, written so that someone who
+isn't a cuber can review it. Then stop and wait.
+
+1. Done: what changed, one line per file or area.
+2. Deviations: anything not done as written, and why.
+3. Checks: `npm test` (passed now / before), `npm run validate` (exit code, summary
+   table, runtime), `npm run build`.
+4. Edited existing tests, with reasons.
+5. Provenance (content steps): table of
+   number | id | title | kind | item (start/goal/reference/...) | source |
+   verified by | provenOptimal.
+6. Corrections: every remembered sequence or value that failed, as
+   original -> replacement (or "dropped"), plus the check that now proves it.
+7. Needs your eye: specific problem ids or screens, and what to look at.
+8. Review: what to open in /gallery?review=1 (or elsewhere) for this step.
+9. Next: the name of the next step. Confirm you have not started it.
+
+Also append a dated entry to the progress log at the end of this file.
+
+## B. Definitions
+
+**Move count:** half-turn metric. R, R' and R2 each count 1. A run of consecutive
+turns of the same face made by the user counts 1 in total (R then R = one move, like
+R2), even if the run cancels out. This is what the counter shows and what is compared
+with bestKnownMoves and maxMoves. Stored references never contain consecutive
+same-face turns, so their length is in the same metric.
+
+**Provenance** is recorded per problem, per item (start, goal, reference, options,
+...). Each item gets one of these values:
+
+| value       | meaning                                                       |
+| ----------- | ------------------------------------------------------------- |
+| memory      | typed from memory; must also say how it was verified          |
+| solver      | cubejs output                                                 |
+| search      | findShortestSolution output (proven optimal)                  |
+| constructed | produced by a script (name + seed)                            |
+| computed    | derived by the engine at validate or run time                 |
+| legacy      | existing problems whose origin is unknown                     |
+
+**Layer convention:** the first layer is built on D. Last-layer algorithms act on U,
+as in standard notation.
+
+**Numbering:** existing problems keep their numbers. New problems get the next
+numbers in the order they are added. Ids are stable kebab-case slugs.
+
+## C. Data model v2 (introduced in Step 3, used by later steps)
+
+**Common fields:** id, number, title, puzzle ("3x3" is the only valid value for now),
+kind, difficulty, difficultyNote?, tags (one or more skill tags), description, hints
+(3 tiers), provenance.
+
+**Skill tags.** Closed set, exact strings: "Warm-up", "Visualize", "Patterns",
+"Decompose", "Build a tool", "Impossible or not?", "Cycles", "Work backwards",
+"Shortest path".
+
+**Start:** either a scramble (face turns applied to solved) or an explicit 54-sticker
+state. Exactly one of the two.
+
+**Kinds:**
+
+- **match:** start; goal + mask; reference; bestKnownMoves; provenOptimal?;
+  constraints?
+- **predict:** start (usually solved); sequence; 4 options in a fixed, stable order,
+  each defined as a sequence. The correct option is the one whose picture equals the
+  sequence's result, found by the engine. There is no typed answer index.
+- **possible:** position (stickers; may be unreachable); answer
+  (possible/impossible); explanation; a reference solution is required when the
+  answer is "possible".
+- **cycle:** sequence. The answer (how many repeats return the cube to solved) is
+  computed by the engine and never stored.
+- **multi:** cubes (each: start, goal + mask, optional viewFace = which face points
+  at the viewer, default F); moveMode "shared" (one move list turns every cube) or
+  "independent" (each cube gets its own moves); reference: one list if shared, one
+  per cube if independent.
+- **chain:** start; stages (each: title, goal + mask); one reference per stage. Stage
+  N+1 continues from whatever state the user reached when stage N's goal was first
+  met. Scored on total moves.
+
+**Constraints** (any kind that has moves): allowedMoves is a list of faces, e.g.
+["R","U"], meaning every turn of those faces is allowed; maxMoves.
+
+**Difficulty rules:**
+
+| kind            | measure                                                  | rule                               |
+| --------------- | -------------------------------------------------------- | ---------------------------------- |
+| match           | bestKnownMoves                                           | Easy <= 8, Medium 9-14, Hard >= 15 |
+| multi           | reference length (shared) / sum over cubes (independent) | same                               |
+| chain           | sum of stage references                                  | same                               |
+| predict         | sequence length                                          | Easy <= 3, Medium 4-6, Hard >= 7   |
+| possible, cycle | none                                                     | set by hand; difficultyNote required |
+
+Any kind may break its rule with a difficultyNote, as today.
+
+## D. Steps
+
+### Step 1 – Recon and plan file (no app code)
+
+- Create docs/stage-2-plan.md containing the rules, definitions, data model and step
+  list, plus an empty progress log. Create CLAUDE.md (or extend it) with rules A1–A11
+  and a pointer to the plan file, so they survive new sessions.
+- Report the following from the code. Change nothing.
+  - a) The colour scheme (which colour is on U and on F), and which face the existing
+    White Cross, First Layer, Sune, A-perm and T-perm problems work on. Do they
+    follow the layer convention?
+  - b) How the move counter counts today, and whether the 3D cube can produce
+    anything other than face turns (middle-slice drags, rotations that change the
+    state).
+  - c) Whether there is an undo control, and how it is counted.
+  - d) Where problem data, progress storage and the cubejs bridge live; how long
+    cubejs initialisation takes.
+  - e) Whether any test checks our engine's moves against cubejs.
+  - f) Anything in this plan that conflicts with the code.
+
+Acceptance: the plan file and CLAUDE.md exist; no other files changed.
+
+### Step 2 – Silent move recording and Algorithm panel (Phase 1 leftover)
+
+- While solving, show only the move counter and timer. Remove the live move history.
+- Record every move of an attempt (notation + milliseconds since the attempt began).
+  Reset starts a new attempt. If undo exists, it records the inverse move, which
+  counts.
+- The counter follows the move-count definition in B.
+- After the goal is reached, an "Algorithm" button opens a panel with: the recorded
+  moves in notation; Simplify (switch between raw and simplified); Copy (copies what
+  is shown); Replay on cube (animates from the problem's start, input locked
+  meanwhile); Save (stores problem id, date, raw and simplified moves, move count,
+  time).
+- Engine: notation parse/format, move count, and simplify. Simplify merges
+  consecutive same-face turns (R R -> R2, R R2 -> R', R R' -> nothing), also across
+  turns of the opposite face (R L R' -> L), repeating until nothing changes.
+- Put all localStorage access behind one storage module. Store attempts in a shape a
+  later backend can accept as a submission (problem id, puzzle, moves with times,
+  solved, move count, time). Leave room for a cube index or stage index per move.
+
+Acceptance:
+
+- Tests: the simplify examples above. For 500 seeded random sequences, simplify gives
+  the same cube state, is never longer, and is idempotent. Move-count examples:
+  R R -> 1, R U R -> 3, R2 R -> 1.
+- By hand: solve One Twist Away. No history is visible while solving; the panel
+  shows the moves; Replay ends on the goal; a saved algorithm survives a reload.
+
+### Step 3 – Data model v2, skill tags, constraints, filters, review mode
+
+- Implement section C: puzzle, kind, start formats, constraints, difficulty table,
+  provenance. Declare all six kinds in the types, but implement only "match" now; for
+  the others, validate fails with a clear "kind not implemented yet".
+- Convert the existing 10 to kind "match" and re-tag them:
+  - One Twist Away, Undo the Trigger -> Warm-up;
+  - Checkerboard, Superflip -> Patterns;
+  - White Cross, First Layer, The Full Solve -> Decompose;
+  - Sune, Corner Cycle (A-perm), T-Perm -> Build a tool.
+
+  Fill provenance honestly ("legacy" where unknown).
+- Constraints: a pure engine judge that rejects moves outside allowedMoves and
+  reports when the count passes maxMoves. On the problem page, faces that aren't
+  allowed don't turn (with a short message). Passing maxMoves ends the attempt with
+  "Move limit reached" and a reset button.
+- Validator additions:
+  - puzzle is valid
+  - tags come from the closed set
+  - kind is implemented
+  - the reference has no consecutive same-face turns
+  - the reference satisfies the constraints (allowed faces only, length <= maxMoves)
+  - maxMoves >= bestKnownMoves
+  - difficulty follows the table
+  - no two problems share the same start + goal + mask (duplicate check)
+
+  End with a summary table (number, id, kind, difficulty, tags, bestKnownMoves,
+  provenOptimal, constraints). Still exit 1 with id + reason on any failure.
+- Problem list: combinable filters for puzzle, difficulty, tag, solved/unsolved, plus
+  title search. Gallery tag chips use the new tags.
+- Review mode at /gallery?review=1, dev builds only. Each card additionally shows the
+  start picture, the reference in notation, provenance, verification notes
+  (provenOptimal, checks passed), and a "Replay reference" button reusing Step 2's
+  replay. It must not exist in production builds.
+
+Acceptance: judge and validator tests (one broken fixture per new check); all 10
+problems pass validate; the build succeeds and the production bundle has no review
+mode; the report includes the re-tag table and the provenance table for the
+existing 10.
+
+### Step 4 – Batch 1: Warm-up (6 new -> 16 total)
+
+All are kind "match" with goal solved and tag Warm-up. Starts are short scrambles the
+assistant chooses. Where the problem is about the scramble, the description shows it.
+References come from findShortestSolution, and every one must be provenOptimal.
+Difficulty is Easy by the rule.
+
+1. A double turn: the start is a single double turn.
+2. Two opposite faces: the start is R L' applied to solved. Lesson: opposite faces
+   don't interfere, so the two undo moves can go in either order.
+3. Three faces: the start is R U F applied to solved. Lesson: undo in reverse order.
+4. Inverse of a 4-move sequence: the description shows a 4-move sequence with no
+   cancellations; undo it.
+5. Hidden cancellation: the description shows a 5–6 move sequence containing a
+   cancellation (e.g. a turn and its inverse separated only by turns of the opposite
+   face). The optimum is shorter than the shown length.
+6. Undo it in fewer moves than it took: like 5, but maxMoves = the proven optimum and
+   the shown sequence is at least 2 moves longer than that. Tags Warm-up and
+   Shortest path.
+
+Acceptance: validate passes; all 6 are provenOptimal; for 5 and 6, a check confirms
+bestKnownMoves < length of the shown sequence.
+
+### Step 5 – Batch 2: Patterns (9 new -> 25 total)
+
+Pick 9 of: Six Spots, Four Spots, Cross on every face, Cube in a Cube, Cube in a Cube
+in a Cube, Vertical Stripes, Tetris, Twister, Anaconda, Python. Prefer patterns that
+can be expressed as a check (below), and say which one was left out and why.
+
+- Kind "match", start solved, tag Patterns.
+- Goal: the pattern's sequence (memory) applied to solved. The goal is whatever the
+  engine produces from that sequence.
+- Reference: the shorter of (a) the pattern sequence and (b) the inverse of cubejs's
+  solution of the goal state, simplified. provenOptimal only via
+  findShortestSolution.
+- Pattern check: write a plain-language predicate for each pattern, and for the
+  existing Checkerboard and Superflip. Examples: Six Spots = "on every face the 8
+  outer stickers share one colour, different from the centre"; Superflip = "every
+  edge is in place but flipped, everything else solved". Validate runs the predicate
+  on the goal. A failure means the remembered sequence is wrong (rule A3). A pattern
+  that can't reasonably be checked this way is marked "visual check only" and listed
+  under "Needs your eye".
+
+Acceptance: validate passes; every pattern has a check or a visual-only flag; the
+report lists each pattern with its sequence, source and check result.
+
+### Step 6 – Cubie layer and verification tools (infrastructure)
+
+1. Cross-check first. Test that our engine and cubejs agree on all 18 single moves
+   and on 300 seeded random sequences (identical facelet strings through the existing
+   conversion). If anything disagrees, stop immediately and report it. Everything
+   depends on this.
+2. Sticker <-> cubie conversion. Identify each corner and edge piece and its
+   orientation. Reject physically impossible sticker states (a colour combination
+   that isn't a real piece, a piece appearing twice, a wrong centre).
+3. Invariant checker. A state is reachable iff corner twist sum = 0 (mod 3), edge
+   flip sum = 0 (mod 2), and corner permutation parity = edge permutation parity.
+   Return which invariants fail.
+4. State algebra: compose and invert states; solve a state with cubejs;
+   solveBetween(a, b), returning moves that take state a to state b.
+5. Seeded randomness. A small in-repo seedable PRNG; a uniformly random reachable
+   state; and a random reachable state with chosen pieces held solved (parity, twist
+   and flip fixed using free pieces). Use a cubejs random helper only if it can be
+   seeded.
+6. Effect builder. Build a state from a description of what moved (which pieces
+   cycle, which twist or flip). It produces unreachable states only when explicitly
+   asked (for "possible" problems).
+7. cubejs initialisation: lazy and once, both in the app and in validate.
+8. Validator: every start and every unmasked goal must be physically valid and
+   reachable (except "possible" positions).
+
+Acceptance tests:
+
+- the cross-check passes
+- invariants hold for 1,000 random reachable states
+- twisting one corner, flipping one edge, swapping two edges and swapping two corners
+  are each reported unreachable, naming the right invariant
+- s composed with its inverse = solved
+- solveBetween(a, b) applied to a gives b, for 50 seeded pairs
+- 10,000 generated states all pass the invariants
+- the same seed gives the same state
+- held pieces stay solved
+- for 50 random states, the inverted cubejs solution reproduces the state
+- the effect builder round-trips
+
+Report timings: cubejs init, one solve, findShortestSolution at depth 6.
+
+### Step 7 – Batch 3: Decompose (8 new -> 33 total)
+
+Daisy (white edges around the yellow centre), Cross plus one corner, 2x2x2 block,
+2x2x3 block, First Two Layers, Middle-layer edge insertion, Yellow Cross, Yellow Face.
+
+- Kind "match", tag Decompose, masked goals. Masked stickers are grey in every
+  picture.
+- Follow the layer convention from B. If the colour scheme makes a title's colour
+  wrong, say so; don't rename silently.
+
+Construction: build backwards.
+
+1. Choose a state Y that satisfies the goal: either solved, or seeded random with the
+   goal's pieces held solved (so the rest looks scrambled).
+2. Choose an intended solution M whose length sets the intended difficulty.
+3. Set start = Y with M undone (Y followed by the inverse of M).
+4. Reference = M ("constructed"), unless the masked search finds something shorter,
+   in which case use that ("search"). If M has 7 moves or fewer and a depth-6 search
+   finds nothing, M is proven optimal.
+
+Wherever a description promises something about the start, the validator checks it.
+Examples: "the first layer is already solved" for Middle-layer edge insertion; "the
+first two layers are solved" for Yellow Cross and Yellow Face.
+
+Acceptance: validate passes; the report shows, per problem, Y (solved or seed), M,
+its source, and whether optimality is proven.
+
+### Step 8 – Batch 4: Build a tool (10 new -> 43 total)
+
+Anti-Sune, Y-perm, J-perm, U-perm (two problems, one per direction), H-perm, Z-perm,
+Flip two edges in place, Twist two corners in place, and a corner 3-cycle commutator
+outside the last layer. Kind "match", goal solved, tag Build a tool.
+
+- Build each start with the effect builder from a written effect (e.g. "these two
+  corners and these two edges swap"), NEVER as the inverse of the algorithm. The
+  reference is the remembered algorithm (face turns only). Validation then proves
+  that start + algorithm = solved. A start built from the algorithm itself would
+  prove nothing.
+- Show the written effect in review mode.
+- If an algorithm verifies against a sibling case of the same family (e.g. the other
+  J-perm), the problem may be relabelled and reported under Corrections.
+- The two U-perms must differ (the duplicate check enforces this). State which way
+  each one cycles the edges. Anti-Sune must differ from the existing Sune.
+- Commutator: store parts A and B (plus an optional setup S) and generate the
+  reference as S A B A' B' S'. The validator checks that the effect is a 3-cycle of
+  corners, with at least one corner outside the U layer and everything else solved.
+- Flip two edges / Twist two corners: the effect is exactly that, everything else
+  solved.
+
+Acceptance: validate passes; the report lists each algorithm, its source, any
+corrections, and the effect text.
+
+### Step 9 – Answer formats: predict, possible, cycle (infrastructure)
+
+Engine:
+
+- Predict options. Candidates: the inverse sequence, the mirror, and one-move-off
+  variants (last move dropped; one move's direction changed).
+  Mirror across the L–R plane: swap R and L and invert every turn's direction
+  (R -> L', L -> R', U -> U', D -> D', F -> F', B -> B'); double turns stay double.
+  Test: the mirror of R U R' U' is L' U' L U.
+  When candidates collide (R2 L2 is its own inverse and its own mirror), fall back
+  deterministically to the next candidate. Option order is fixed and stable.
+- Cycle order, computed two independent ways: by repeating until solved, and as the
+  lcm over the cubie cycle structure including orientation. Tests require the two to
+  agree. Also generate, from the engine, a cycle-structure description for
+  explanations (e.g. "edges: one 7-cycle ...").
+- Possible: the Step 6 checker and its list of failing invariants.
+
+Validator:
+
+- predict: exactly 4 options; all 4 pictures pairwise different; exactly one equals
+  the sequence's result; difficulty by sequence length.
+- possible: the stored answer equals the checker's. Positions marked "possible" have
+  a verified cubejs reference. The solver is never called on positions the checker
+  calls unreachable (it may not terminate).
+- cycle: the answer is computed, never stored.
+
+UI:
+
+- predict: the start as a static picture plus the sequence; the 4 options shown so
+  every sticker is visible (nets); no turnable cube before answering. Afterwards,
+  reveal the answer and offer Replay on cube.
+- possible: the cube can be viewed from all sides but not turned; Possible /
+  Impossible buttons; the explanation is revealed after answering, right or wrong.
+- cycle: the sequence, the solved start, and the picture after one application; a
+  numeric answer field; no turnable cube and no "apply k times". After a correct
+  answer, show the engine's cycle-structure explanation.
+- Progress: solved = answered correctly; wrong attempts counted; answers go through
+  the storage module.
+- Gallery cards and review mode for all three kinds.
+
+Acceptance: the tests above; a broken-fixture test for each new check; one dev-only
+sample of each kind that the owner can try in the browser (never shown in
+production, not counted as a problem).
+
+### Step 10 – Batch 5: New formats (10 new -> 53 total)
+
+- Predict (4), tag Visualize: R U R' U' on solved; R2 L2 on solved; a 5-move sequence
+  of the assistant's choice; one more of the assistant's choice.
+- Possible (3), tag "Impossible or not?": one twisted corner (owner expects
+  impossible); two flipped edges (owner expects possible); only two edges swapped
+  (owner expects impossible). These are the owner's claims. The checker decides;
+  report any disagreement. Explanations teach the invariant in plain language.
+- Cycles (3), tag Cycles: R U (often quoted as 105); R U R' U' (often quoted as 6);
+  R U2 D' B D' (often quoted as 1260). Report quoted vs computed values. If any
+  differ, keep that problem out until the owner decides.
+
+### Step 11 – Multi-cube (shared moves) and chain (infrastructure)
+
+- multi, shared: one move list turns every cube; each cube has its own goal and mask;
+  solved when all goals are met at once. The page shows the cubes side by side; a
+  turn on any cube turns all of them; one counter, one timer; the Algorithm panel and
+  replay work. Validator: the reference reaches every cube's goal.
+- multi, independent: types and validator now (each cube's reference reaches its
+  goal; viewFace respected). Its UI comes only in Step 14.
+- chain: the page shows the current stage's goal and a stage indicator. A stage
+  completes the first time its goal is met; the next stage's goal then applies to the
+  current state. Score is total moves. The Algorithm panel shows moves split by
+  stage. Validator: stage references applied in order reach each stage's goal; each
+  stage's mask includes the previous stage's mask with the same colours (goals nest);
+  difficulty by total length.
+- Gallery and review mode for both (replay shows every cube or stage).
+
+Acceptance: unit tests; broken-fixture tests; one dev-only sample of each kind
+playable in the browser.
+
+### Step 12 – Batch 6: Hard (6 new -> 59 total)
+
+1. Full solve (Medium). A fixed seeded state with the cross and one first-layer
+   corner–edge pair already solved; goal solved; reference from cubejs. The
+   difficultyNote explains why it is Medium. Tag Decompose.
+2. Full solve (Hard). A fixed seeded, uniformly random state; reference from cubejs.
+   Tag Decompose.
+3. R and U only. The start is a seeded random sequence of 15–20 R/U turns (no
+   consecutive same-face turns); allowedMoves ["R","U"]. Reference = that sequence
+   inverted and simplified. A shorter R/U-only solution from a bounded search is
+   welcome but optional. provenOptimal is false unless proven. Tag Build a tool.
+4. Optimal or bust. A scramble whose optimum, proven by search, is 5 or 6 moves.
+   maxMoves = the proven optimum, not the scramble length. The difficultyNote
+   explains it is Hard because there is no slack. Tag Shortest path.
+5. Twin cubes (multi, shared). Pick a sequence S of 8–14 moves (ideally, S applied to
+   solved makes a recognisable picture). Cube A starts at the inverse of S applied to
+   solved, with goal solved. Cube B starts at a fixed state B0, with goal = B0 with S
+   applied. Reference = S. Tag Work backwards.
+6. Chain: the beginner method in 5 stages: cross on D; first layer; first two layers;
+   last-layer face all one colour; solved. The start is a fixed seeded random state.
+   Stage references come from a method that guarantees validity (e.g. solveBetween to
+   seeded intermediate states that satisfy each stage) and are verified by applying
+   them. Say which method was used. Tag Decompose.
+
+### Step 13 – MIX (unranked practice)
+
+- A MIX button with a difficulty picker:
+  - Easy: optimum 2–3 moves.
+  - Medium: optimum 4–5 moves. Use 6 only if the depth-6 search is fast enough in the
+    browser or runs off the main thread; report timings.
+  - Hard: a full random-state scramble.
+- Full scramble: a uniformly random reachable state (Step 6 generator; unseeded is
+  fine here), solved by cubejs, with the solution inverted to give the scramble. Also
+  show the scramble as text.
+- Easy/Medium: a random face-turn sequence of the target length (no consecutive
+  same-face turns); findShortestSolution then confirms the optimum equals the target,
+  otherwise regenerate. Tell the user "solvable in N moves".
+- cubejs loads lazily with a loading state. App start never waits for it.
+- Unranked: MIX never changes problem progress. Personal stats only, per difficulty
+  (solves, best time, best moves, recent attempts), through the storage module. The
+  Algorithm panel works.
+
+Acceptance tests: scramble applied to solved = generated state (100 runs);
+Easy/Medium optimum = target (50 runs each); a MIX solve leaves problem progress
+unchanged.
+
+### Step 14 – Mosaic (boss): go/no-go first (1 new -> 60 total)
+
+First, without writing code, report:
+
+- how an independent 4-cube board would work (2x2 grid; the user selects which cube
+  to turn; inactive cubes may render as static pictures if four live 3D cubes are too
+  heavy)
+- how much the cube component must change
+- the risk estimate.
+
+If it is more than a contained change, recommend deferring it to Phase 5. Then stop
+and wait for "go" or "defer".
+
+If the owner says go: build the independent-mode UI and the Mosaic problem.
+
+- 4 cubes in a 2x2 grid, starts solved.
+- Only each cube's forward-facing face counts; other faces are masked.
+- The four front faces together form a 6x6 picture (smiley or heart).
+- Centre stickers never move. Either design the picture around the fixed centres, or
+  give each cube a viewFace chosen so the centre colours fit. Validate checks each
+  goal on its viewFace.
+- For each cube, build a reachable state with the designed 8 outer stickers on that
+  face (Step 6 tools); reference = inverse of cubejs's solution of that state.
+- Tags Work backwards, Patterns.
+
+### Step 15 – Wrap-up and Phase 2 gate
+
+- README: data model and kinds; difficulty table; every validation rule; provenance
+  values; construction methods (backward construction, effect builder, seeded
+  generation); move-count definition; MIX; review mode; how to add a problem.
+- Final report:
+  - problem counts by kind, tag and difficulty
+  - test and validate output
+  - anything deferred
+  - a play-test list for the owner, one line per problem saying what to try.
+
+## Progress log
+
+One dated entry per finished step: what was done, the check results, and anything
+left open for the owner.
+
+### 2026-10-08 – Step 1: Recon and plan file (awaiting approval)
+
+- Created this file and `CLAUDE.md`. Created the `stage-2` branch from `main`
+  (5e47aeb). No app code changed.
+- Baseline checks: `npm test` 78 passed; `npm run validate` exit 0, 10 of 10 pass,
+  0.25 s; `npm run build` succeeds.
+- Recon findings that need an owner decision before the step they affect:
+  1. Colour scheme vs layer convention (affects Steps 3, 7, 12). Today white is on U
+     and yellow on D. White Cross and First Layer are built on U, which breaks the
+     "first layer on D" convention; and with white on U, Step 7's "Yellow Cross" and
+     "Yellow Face" on the U layer would actually be white.
+  2. cubejs is a dev dependency used only by tests and one script; there is no
+     bridge module and it has never been bundled for the browser (affects Steps 6
+     and 13; making it a runtime dependency needs approval under A8).
+  3. The validator only accepts `provenOptimal` up to 6 moves, while Step 7 wants
+     7-move references proven by a depth-6 search.
+  4. The three existing algorithm problems (Sune, A-perm, T-perm) have starts built
+     from the algorithm itself, which Step 8 forbids for new problems.
+  5. The whole engine is 3x3-specific today (A6 asks for a 3x3-specific module but
+     A8 forbids an NxN refactor).
+  6. Step 2 does not say whether the existing "View solution" button (replays the
+     reference solution) stays next to the new Algorithm panel.
+- Next: Step 2 – Silent move recording and Algorithm panel. Not started.

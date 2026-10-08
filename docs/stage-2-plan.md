@@ -656,7 +656,7 @@ left open for the owner.
   decisions and the matching step notes were then committed as
   "Stage 2 – Step 1: Recon and plan file".
 
-### 2026-10-08 – Step 2: Silent move recording and Algorithm panel (awaiting approval)
+### 2026-10-08 – Step 2: Silent move recording and Algorithm panel (approved)
 
 - Engine: `countMoves` now follows the definition in B (a run of same-face turns
   counts 1); new `simplifyMoves` / `simplify`; `OPPOSITE_FACE` and `seededRandom`
@@ -676,5 +676,6 @@ left open for the owner.
   visit. Hints 1 and 2 are not recorded.
 - Checks: `npm test` 116 passed (78 before); `npm run validate` exit 0, 10 of 10;
   `npm run build` succeeds.
-- Next: Step 3 – Data model v2, skill tags, constraints, filters, review mode.
-  Not started.
+- Commits: the owner committed the work as e3198a1 ("Adding new layers"); the
+  approval was then recorded as "Stage 2 – Step 2: Silent move recording and
+  Algorithm panel".

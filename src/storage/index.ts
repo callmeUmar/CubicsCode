@@ -1,7 +1,12 @@
-import { LocalStorageProgressStore } from './localStorageStore';
-import type { ProgressStore } from './ProgressStore';
+import { LocalStorageStore, type AppStore } from './localStorageStore';
 
-/** The store the app uses. Swap this one line to move progress to a backend. */
-export const progressStore: ProgressStore = new LocalStorageProgressStore();
+/**
+ * The store the app uses for progress, attempts and saved algorithms.
+ * Swap this one line to move them to a backend.
+ */
+export const store: AppStore = new LocalStorageStore();
 
+export type { AppStore } from './localStorageStore';
 export * from './ProgressStore';
+export * from './AttemptStore';
+export * from './AlgorithmStore';

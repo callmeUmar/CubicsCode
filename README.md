@@ -37,11 +37,26 @@ shows every goal picture at once.
   | `U` `D` `L` `R` `F` `B`     | that face, clockwise         |
   | `Shift` + letter            | that face, counterclockwise  |
   | letter, then `2`            | half turn (counts as 1 move) |
-  | `Backspace`                 | undo                         |
+  | `Backspace`                 | undo (see below)             |
 
-- The timer starts on your first move. Moves are counted in the half-turn
-  metric: every face turn counts as one, including half turns. Undo takes a move
-  back off the count.
+- The timer starts on your first move. While you solve, only the move counter
+  and the timer are shown; your moves are recorded silently.
+- **How moves are counted.** R, R' and R2 each count 1. Turning the same face
+  several times in a row counts 1 in total, however many turns it is and even if
+  they cancel out, because it is one visit to that face (R then R is one move,
+  like R2). R U R counts 3.
+- **Undo** takes back your last turn by making the opposite turn. That turn is
+  recorded like any other, so the counter never goes back down. Undoing straight
+  after a turn is free, because both turns are on the same face.
+- **Reset** ends the attempt and starts a new one.
+- **After a solve** two buttons show sequences on the cube, and they are
+  different things:
+  - **Algorithm (your moves)** opens a panel with the moves you made. Simplify
+    switches between every turn as you made it and the same sequence with
+    cancelling turns removed (R R becomes R2, R L R' becomes L). Copy copies what
+    is shown, Replay on cube plays it from the problem's start, and Save keeps it
+    in a "Saved algorithms" list on the problem page.
+  - **View solution (reference)** plays the problem's reference solution.
 - The cube is held white on top, green in front. The centre of each face carries
   its letter, and centres never move.
 
@@ -51,8 +66,8 @@ shows every goal picture at once.
 src/
   engine/      The cube itself. Pure TypeScript, no React or three.js.
   problems/    The problem format, the problems, and the checks that validate them.
-  storage/     Saved progress, behind an interface.
-  session/     One attempt at a problem: moves, undo, timer, solved check.
+  storage/     Progress, attempts and saved algorithms, behind interfaces.
+  session/     One attempt at a problem: recorded moves, undo, timer, solved check.
   render/      The three.js 3D cube, and the still 3D pictures used in the gallery.
   components/  React components.
   pages/       The problem list, the problem page and the gallery.
@@ -75,6 +90,8 @@ The main functions, all exported from `src/engine`:
 | `isSolved(state)`                 | Is every face one colour?                                |
 | `matchesGoal(state, goal, mask?)` | Compare with a goal, ignoring stickers the mask excludes |
 | `randomScramble(length, seed)`    | A repeatable scramble                                    |
+| `countMoves(moves)`               | Move count as defined under "How to play"                |
+| `simplify(moves)`                 | Merge and cancel turns: `"R L R'"` becomes `"L"`         |
 | `findShortestSolution(start, goal, mask, maxDepth)` | Shortest solution up to a depth cap, or `null` |
 
 A **mask** is 54 booleans: `true` for stickers that count, `false` for "don't
@@ -214,12 +231,30 @@ The problem set grows one category at a time, with a review between batches:
 Batch order: Warm-up, Patterns, Partial goals, Last layer, Single pieces, Full
 solves.
 
-## Replacing localStorage with a backend
+## What is stored, and replacing localStorage with a backend
 
-All progress goes through the `ProgressStore` interface in
-`src/storage/ProgressStore.ts` (`getAll` and `recordSolve`, both async). Write a
-class that implements it against your API and change the one line in
-`src/storage/index.ts` that picks the store.
+Everything the app keeps goes through three interfaces in `src/storage/`, all
+async. `localStorageStore.ts` implements them and is the only file that touches
+localStorage (a test enforces this).
+
+| Interface        | Holds                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `ProgressStore`  | Per problem: solved, fewest moves, fastest time                        |
+| `AttemptStore`   | One record per attempt (below), and which reference solutions were shown |
+| `AlgorithmStore` | The algorithms saved from the Algorithm panel                          |
+
+An **attempt** begins with its first move and ends when the goal is reached
+(`solved: true`) or when it is reset or the page is left (`solved: false`). It is
+stored in the shape a backend could accept as a submission: problem id, puzzle,
+start time, every move in notation with its time in milliseconds since the first
+move, solved, move count and total time. Each move has room for a cube index and
+a stage index, for later problem kinds. `solutionViewed` is true if the
+reference solution had been shown (by the last hint or by View solution, in
+this visit or an earlier one) before the attempt ended, so such attempts can be
+treated as assisted. The most recent 200 attempts are kept.
+
+To move to a backend, write a class that implements the three interfaces against
+your API and change the one line in `src/storage/index.ts` that picks the store.
 
 ## Adding other cube sizes
 

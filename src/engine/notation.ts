@@ -2,7 +2,7 @@
  * Standard move notation: a face letter (U D L R F B), optionally followed by
  * ' (counterclockwise) or 2 (half turn). Moves are separated by whitespace.
  */
-import { FACES, type Face, type Move, type Turns } from './types';
+import { FACES, OPPOSITE_FACE, type Face, type Move, type Turns } from './types';
 
 const MOVE_PATTERN = /^([URFDLB])(2|'|’)?$/;
 
@@ -47,9 +47,57 @@ export function invert(moves: string): string {
   return formatMoves(invertMoves(parseMoves(moves)));
 }
 
-/** Length in the half-turn metric: every face turn counts as one, including "2" moves. */
+/**
+ * How many moves a sequence counts as. This is the half-turn metric: R, R' and
+ * R2 each count 1. A run of consecutive turns of the same face counts 1 in
+ * total, however long it is and even if it cancels out, because it is one visit
+ * to that face ("R R" is one move, like "R2").
+ *
+ *   R R -> 1     R2 R -> 1     R U R -> 3     R R' -> 1
+ *
+ * Stored reference solutions never repeat a face twice in a row, so for them
+ * this is simply the number of turns.
+ */
 export function countMoves(moves: string | readonly Move[]): number {
-  return toMoves(moves).length;
+  const list = toMoves(moves);
+  let count = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (i === 0 || list[i].face !== list[i - 1].face) count++;
+  }
+  return count;
+}
+
+/**
+ * The shortest way to write a sequence without changing what it does, using
+ * only two facts: turns of the same face add up (R R -> R2, R R2 -> R',
+ * R R' -> nothing), and opposite faces do not disturb each other, so a turn can
+ * be merged across turns of the opposite face (R L R' -> L).
+ *
+ * One pass is enough: the result is kept fully merged as each turn is added, so
+ * simplifying it again changes nothing.
+ */
+export function simplifyMoves(moves: readonly Move[]): Move[] {
+  const result: Move[] = [];
+  for (const move of moves) {
+    // The earlier turn this one merges with: the previous turn if it is the same
+    // face, or the one before that if only the opposite face lies in between.
+    let at = result.length - 1;
+    if (at >= 1 && result[at].face === OPPOSITE_FACE[move.face] && result[at - 1].face === move.face) at -= 1;
+
+    if (at < 0 || result[at].face !== move.face) {
+      result.push(move);
+      continue;
+    }
+    const turns = (result[at].turns + move.turns) % 4;
+    if (turns === 0) result.splice(at, 1);
+    else result[at] = { face: move.face, turns: turns as Turns };
+  }
+  return result;
+}
+
+/** simplifyMoves for notation: "R L R'" -> "L". */
+export function simplify(moves: string): string {
+  return formatMoves(simplifyMoves(parseMoves(moves)));
 }
 
 /** All 18 moves, grouped by face in the order U D L R F B. */

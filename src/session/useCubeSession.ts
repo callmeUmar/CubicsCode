@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Move } from '../engine';
-import type { ResolvedProblem } from '../problems';
-import { createSessionReducer, initialSession, type SessionState } from './session';
+import type { Problem, ResolvedProblem } from '../problems';
+import { store } from '../storage';
+import { buildAttempt } from './attempt';
+import { createSessionReducer, initialSession, type ReplaySource, type SessionState } from './session';
 
 /** Pause before the first replayed move, then the gap between moves. */
 const REPLAY_LEAD_MS = 700;
@@ -16,22 +18,50 @@ export function useCubeSession(problem: ResolvedProblem) {
     () => ({
       move: (move: Move) => dispatch({ type: 'move', move, now: Date.now() }),
       double: () => dispatch({ type: 'double', now: Date.now() }),
-      undo: () => dispatch({ type: 'undo' }),
+      undo: () => dispatch({ type: 'undo', now: Date.now() }),
       reset: () => dispatch({ type: 'reset' }),
-      viewSolution: () => dispatch({ type: 'replayStart' }),
+      /** Play a sequence on the cube from the problem's start. */
+      replay: (source: ReplaySource, moves: readonly Move[]) => dispatch({ type: 'replayStart', source, moves }),
+      noteSolutionViewed: () => dispatch({ type: 'solutionViewed' }),
     }),
     [],
   );
 
-  // Step through the reference solution while a replay is running.
+  // Step through the sequence while a replay is running.
+  const replayIndex = state.replay?.index ?? 0;
   useEffect(() => {
     if (state.status !== 'replaying') return;
-    const delay = state.replayIndex === 0 ? REPLAY_LEAD_MS : REPLAY_STEP_MS;
+    const delay = replayIndex === 0 ? REPLAY_LEAD_MS : REPLAY_STEP_MS;
     const timer = setTimeout(() => dispatch({ type: 'replayStep' }), delay);
     return () => clearTimeout(timer);
-  }, [state.status, state.replayIndex]);
+  }, [state.status, replayIndex, state.replay?.source]);
 
   return { state, ...actions };
+}
+
+/**
+ * Stores each attempt when it ends. A solved attempt is stored the moment the
+ * goal is reached. The returned function stores an unfinished attempt as
+ * abandoned; call it before Reset. It also runs by itself when the page is left.
+ */
+export function useAttemptRecorder(problem: Problem, state: SessionState): () => void {
+  const latest = useRef(state);
+  latest.current = state;
+
+  useEffect(() => {
+    if (!state.result) return;
+    const attempt = buildAttempt(problem, latest.current);
+    if (attempt) void store.saveAttempt(attempt);
+  }, [problem, state.result]);
+
+  const saveIfAbandoned = useCallback(() => {
+    const attempt = buildAttempt(problem, latest.current);
+    if (attempt && !attempt.solved) void store.saveAttempt(attempt);
+  }, [problem]);
+
+  useEffect(() => saveIfAbandoned, [saveIfAbandoned]);
+
+  return saveIfAbandoned;
 }
 
 /** Milliseconds on the clock: zero before the first move, frozen once solved. */

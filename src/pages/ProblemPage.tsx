@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { GoalNet } from '../components/GoalNet';
@@ -6,11 +6,14 @@ import { Hints } from '../components/Hints';
 import { KeyMap } from '../components/KeyMap';
 import { MoveButtons } from '../components/MoveButtons';
 import { ResultPanel } from '../components/ResultPanel';
-import { FACES, formatMoves, type Face } from '../engine';
+import { SavedAlgorithms } from '../components/SavedAlgorithms';
+import { FACES, type Face, type Move } from '../engine';
 import { PROBLEMS, getProblem, resolveProblem, type Problem } from '../problems';
-import { canMove } from '../session/session';
-import { formatTime, useCubeSession, useElapsed } from '../session/useCubeSession';
+import { canMove, moveCount } from '../session/session';
+import { formatTime, useAttemptRecorder, useCubeSession, useElapsed } from '../session/useCubeSession';
+import { store } from '../storage';
 import { useProgress } from '../storage/useProgress';
+import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
 
 export function ProblemPage() {
   const { id } = useParams();
@@ -35,10 +38,14 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function ProblemView({ problem }: { problem: Problem }) {
   const resolved = useMemo(() => resolveProblem(problem), [problem]);
-  const { state, move, double, undo, reset, viewSolution } = useCubeSession(resolved);
+  const { state, move, double, undo, reset, replay, noteSolutionViewed } = useCubeSession(resolved);
   const elapsed = useElapsed(state);
   const { progress, recordSolve } = useProgress();
+  const { algorithms, save: saveAlgorithm, remove: deleteAlgorithm } = useSavedAlgorithms(problem.id);
+  const saveIfAbandoned = useAttemptRecorder(problem, state);
   const cubeRef = useRef<Cube3DHandle>(null);
+  /** The solve (by its result) whose algorithm has been saved, so it cannot be saved twice. */
+  const [savedResult, setSavedResult] = useState<object | null>(null);
 
   const playable = canMove(state);
   const masked = resolved.mask.some((counts) => !counts);
@@ -50,6 +57,47 @@ function ProblemView({ problem }: { problem: Problem }) {
   useEffect(() => {
     if (state.result) void recordSolve(problem.id, state.result);
   }, [state.result, problem.id, recordSolve]);
+
+  // The reference solution may have been shown on an earlier visit.
+  useEffect(() => {
+    let cancelled = false;
+    void store.wasSolutionViewed(problem.id).then((viewed) => {
+      if (viewed && !cancelled) noteSolutionViewed();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [problem.id, noteSolutionViewed]);
+
+  /** The reference solution is being shown: remember it, now and for later visits. */
+  const solutionShown = useCallback(() => {
+    noteSolutionViewed();
+    void store.markSolutionViewed(problem.id);
+  }, [problem.id, noteSolutionViewed]);
+
+  const viewSolution = () => {
+    solutionShown();
+    replay('reference', resolved.reference);
+  };
+  const replayOwn = (moves: readonly Move[]) => replay('own', moves);
+
+  /** Reset ends the current attempt (stored as abandoned if unfinished) and starts a new one. */
+  const startOver = () => {
+    saveIfAbandoned();
+    reset();
+  };
+
+  const saveCurrentAlgorithm = (rawMoves: string, simplifiedMoves: string) => {
+    if (!state.result) return;
+    setSavedResult(state.result);
+    void saveAlgorithm({
+      problemId: problem.id,
+      rawMoves,
+      simplifiedMoves,
+      moveCount: state.result.moves,
+      timeMs: state.result.timeMs,
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -110,8 +158,11 @@ function ProblemView({ problem }: { problem: Problem }) {
           </p>
         </section>
 
-        <div className="panel hints-panel">
-          <Hints problem={problem} />
+        <div className="side-panels">
+          <div className="panel">
+            <Hints problem={problem} onSolutionRevealed={solutionShown} />
+          </div>
+          <SavedAlgorithms algorithms={algorithms} onDelete={(id) => void deleteAlgorithm(id)} />
         </div>
 
         <section className="panel play" aria-label="Cube">
@@ -122,8 +173,11 @@ function ProblemView({ problem }: { problem: Problem }) {
               session={state}
               best={progress[problem.id]}
               nextProblem={next}
+              algorithmSaved={savedResult === state.result}
               onViewSolution={viewSolution}
-              onRetry={reset}
+              onReplayOwn={replayOwn}
+              onSaveAlgorithm={saveCurrentAlgorithm}
+              onRetry={startOver}
             />
           )}
 
@@ -138,7 +192,7 @@ function ProblemView({ problem }: { problem: Problem }) {
           <dl className="stats">
             <div>
               <dt>Moves</dt>
-              <dd>{state.result ? state.result.moves : state.history.length}</dd>
+              <dd>{moveCount(state)}</dd>
             </div>
             <div>
               <dt>Time</dt>
@@ -146,20 +200,13 @@ function ProblemView({ problem }: { problem: Problem }) {
             </div>
           </dl>
 
-          <div className="history">
-            <h2>{state.result && state.status !== 'solved' ? 'Reference solution' : 'Your moves'}</h2>
-            <p className="moves" aria-live="polite">
-              {state.history.length > 0 ? formatMoves(state.history) : <span className="muted">No moves yet</span>}
-            </p>
-          </div>
-
           <MoveButtons onMove={move} disabled={!playable} />
 
           <div className="button-row">
-            <button type="button" className="button" onClick={undo} disabled={!playable || state.history.length === 0}>
+            <button type="button" className="button" onClick={undo} disabled={!playable || state.undoStack.length === 0}>
               Undo
             </button>
-            <button type="button" className="button" onClick={reset} disabled={state.status === 'ready'}>
+            <button type="button" className="button" onClick={startOver} disabled={state.status === 'ready'}>
               Reset
             </button>
           </div>

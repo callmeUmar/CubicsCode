@@ -655,3 +655,26 @@ left open for the owner.
 - Commits: the owner committed the two files as cedfd9b ("New commit"); the
   decisions and the matching step notes were then committed as
   "Stage 2 – Step 1: Recon and plan file".
+
+### 2026-10-08 – Step 2: Silent move recording and Algorithm panel (awaiting approval)
+
+- Engine: `countMoves` now follows the definition in B (a run of same-face turns
+  counts 1); new `simplifyMoves` / `simplify`; `OPPOSITE_FACE` and `seededRandom`
+  are exported.
+- Session: every turn is recorded with its time since the first move. Undo makes
+  and records the inverse turn. Reset starts a new attempt. Replay plays either
+  the reference solution or the user's own moves.
+- Storage: one file touches localStorage. It keeps progress, attempts (submission
+  shape, with room for a cube and stage index per move), saved algorithms, and
+  which reference solutions have been shown.
+- UI: the live move history is gone. After a solve, "Algorithm (your moves)" opens
+  the panel (Simplify, Copy, Replay on cube, Save) and "View solution (reference)"
+  stays next to it (Decision 6). Saved algorithms are listed on the problem page.
+- Decision 6 detail: the button only exists after a solve, so `solutionViewed` on an
+  attempt is true when the reference solution was shown before that attempt ended
+  by the last hint (which prints it) or by View solution on an earlier attempt or
+  visit. Hints 1 and 2 are not recorded.
+- Checks: `npm test` 116 passed (78 before); `npm run validate` exit 0, 10 of 10;
+  `npm run build` succeeds.
+- Next: Step 3 – Data model v2, skill tags, constraints, filters, review mode.
+  Not started.

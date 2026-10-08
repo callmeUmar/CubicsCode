@@ -1,9 +1,13 @@
 /**
- * The state of one attempt at a problem, as a pure reducer: the cube, the move
- * history, the timer and whether the goal has been reached. No React or
+ * The state of one attempt at a problem, as a pure reducer: the cube, every
+ * move made, the timer and whether the goal has been reached. No React or
  * rendering in here, so it can be tested directly.
+ *
+ * An attempt begins with its first move and ends when the goal is reached or
+ * the user resets. Every turn is recorded with its time, including the turns
+ * that Undo makes. Nothing is ever removed from the record.
  */
-import { applyMove, invertMove, matchesGoal, type CubeState, type Move } from '../engine';
+import { applyMove, countMoves, invertMove, matchesGoal, type CubeState, type Move } from '../engine';
 import type { ResolvedProblem } from '../problems';
 
 export type SessionStatus =
@@ -12,7 +16,7 @@ export type SessionStatus =
   | 'playing'
   /** The goal was reached; input is locked until Reset. */
   | 'solved'
-  /** The reference solution is being played back. */
+  /** A sequence is being played back on the cube; input is locked. */
   | 'replaying'
   | 'replayed';
 
@@ -24,44 +28,76 @@ export type Transition =
   | { readonly seq: number; readonly kind: 'jump' }
   | { readonly seq: number; readonly kind: 'turn'; readonly move: Move };
 
+/** One recorded turn of the attempt. */
+export interface TimedMove {
+  readonly move: Move;
+  /** Milliseconds since the attempt's first move (which is at 0). */
+  readonly t: number;
+}
+
 export interface SolveSummary {
+  /** The move counter when the goal was reached (see countMoves in the engine). */
   readonly moves: number;
   readonly timeMs: number;
+  /** Whether the reference solution had been shown before the goal was reached. */
+  readonly solutionViewed: boolean;
+}
+
+/** What is being played back: the problem's reference solution, or the user's own moves. */
+export type ReplaySource = 'reference' | 'own';
+
+export interface Replay {
+  readonly source: ReplaySource;
+  readonly moves: readonly Move[];
+  /** How many of the moves have been played so far. */
+  readonly index: number;
 }
 
 export interface SessionState {
   readonly cube: CubeState;
-  /** Moves made so far, after undos. Its length is the move count. */
-  readonly history: readonly Move[];
+  /** Every turn of this attempt in the order it was made, undo turns included. */
+  readonly moves: readonly TimedMove[];
+  /** The turns Undo can still take back, most recent last. */
+  readonly undoStack: readonly Move[];
   readonly status: SessionStatus;
   /** Timestamp of the first move, or null before it. */
   readonly startedAt: number | null;
   readonly result: SolveSummary | null;
-  /** True right after a quarter turn, when pressing "2" can make it a half turn. */
+  /** True right after a quarter turn, when pressing "2" repeats it to make a half turn. */
   readonly canDouble: boolean;
-  /** How many reference moves have been played back. */
-  readonly replayIndex: number;
+  /**
+   * True once the reference solution has been shown (last hint or "View
+   * solution"). It survives Reset, so later attempts know they were assisted.
+   */
+  readonly solutionViewed: boolean;
+  readonly replay: Replay | null;
   readonly transition: Transition;
 }
 
 export type SessionAction =
   | { readonly type: 'move'; readonly move: Move; readonly now: number }
-  /** Turn the last quarter turn into a half turn (R -> R2). Still one move. */
+  /** Repeat the quarter turn just made, giving a half turn (R -> R R). */
   | { readonly type: 'double'; readonly now: number }
-  | { readonly type: 'undo' }
+  /** Take back the last turn by making its inverse, which is recorded like any turn. */
+  | { readonly type: 'undo'; readonly now: number }
+  /** Abandon this attempt and start a new one from the problem's start. */
   | { readonly type: 'reset' }
-  | { readonly type: 'replayStart' }
+  /** The reference solution has been shown to the user. */
+  | { readonly type: 'solutionViewed' }
+  | { readonly type: 'replayStart'; readonly source: ReplaySource; readonly moves: readonly Move[] }
   | { readonly type: 'replayStep' };
 
-export function initialSession(problem: ResolvedProblem, seq = 0): SessionState {
+export function initialSession(problem: ResolvedProblem, seq = 0, solutionViewed = false): SessionState {
   return {
     cube: problem.start,
-    history: [],
+    moves: [],
+    undoStack: [],
     status: 'ready',
     startedAt: null,
     result: null,
     canDouble: false,
-    replayIndex: 0,
+    solutionViewed,
+    replay: null,
     transition: { seq, kind: 'jump' },
   };
 }
@@ -70,25 +106,38 @@ export function canMove(state: SessionState): boolean {
   return state.status === 'ready' || state.status === 'playing';
 }
 
+/** What the move counter shows for this attempt. */
+export function moveCount(state: SessionState): number {
+  return state.result ? state.result.moves : countMoves(state.moves.map((m) => m.move));
+}
+
 export function createSessionReducer(problem: ResolvedProblem) {
-  /** Apply a turn to the cube and work out whether that finished the problem. */
+  /** Make a turn, record it, and work out whether that finished the problem. */
   function afterTurn(
     state: SessionState,
     turn: Move,
-    history: readonly Move[],
+    undoStack: readonly Move[],
     now: number,
     canDouble: boolean,
   ): SessionState {
     const cube = applyMove(state.cube, turn);
     const startedAt = state.startedAt ?? now;
+    const moves = [...state.moves, { move: turn, t: now - startedAt }];
     const solved = matchesGoal(cube, problem.goal, problem.mask);
     return {
       ...state,
       cube,
-      history,
+      moves,
+      undoStack,
       startedAt,
       status: solved ? 'solved' : 'playing',
-      result: solved ? { moves: history.length, timeMs: now - startedAt } : null,
+      result: solved
+        ? {
+            moves: countMoves(moves.map((m) => m.move)),
+            timeMs: now - startedAt,
+            solutionViewed: state.solutionViewed,
+          }
+        : null,
       canDouble: canDouble && !solved,
       transition: { seq: state.transition.seq + 1, kind: 'turn', move: turn },
     };
@@ -98,50 +147,42 @@ export function createSessionReducer(problem: ResolvedProblem) {
     switch (action.type) {
       case 'move': {
         if (!canMove(state)) return state;
-        return afterTurn(state, action.move, [...state.history, action.move], action.now, action.move.turns !== 2);
+        return afterTurn(state, action.move, [...state.undoStack, action.move], action.now, action.move.turns !== 2);
       }
       case 'double': {
-        const last = state.history[state.history.length - 1];
-        if (!canMove(state) || !state.canDouble || !last || last.turns === 2) return state;
-        // One more quarter turn the same way, recorded as a single half turn.
-        const history = [...state.history.slice(0, -1), { face: last.face, turns: 2 as const }];
-        return afterTurn(state, last, history, action.now, false);
+        const last = state.moves[state.moves.length - 1]?.move;
+        if (!canMove(state) || !state.canDouble || !last) return state;
+        return afterTurn(state, last, [...state.undoStack, last], action.now, false);
       }
       case 'undo': {
-        const last = state.history[state.history.length - 1];
+        const last = state.undoStack[state.undoStack.length - 1];
         if (!canMove(state) || !last) return state;
-        const back = invertMove(last);
-        return {
-          ...state,
-          cube: applyMove(state.cube, back),
-          history: state.history.slice(0, -1),
-          canDouble: false,
-          transition: { seq: state.transition.seq + 1, kind: 'turn', move: back },
-        };
+        return afterTurn(state, invertMove(last), state.undoStack.slice(0, -1), action.now, false);
       }
       case 'reset':
-        return initialSession(problem, state.transition.seq + 1);
+        return initialSession(problem, state.transition.seq + 1, state.solutionViewed);
+      case 'solutionViewed':
+        return state.solutionViewed ? state : { ...state, solutionViewed: true };
       case 'replayStart':
         if (state.result === null) return state;
         return {
           ...state,
           cube: problem.start,
-          history: [],
-          status: problem.reference.length === 0 ? 'replayed' : 'replaying',
+          status: action.moves.length === 0 ? 'replayed' : 'replaying',
           canDouble: false,
-          replayIndex: 0,
+          solutionViewed: state.solutionViewed || action.source === 'reference',
+          replay: { source: action.source, moves: action.moves, index: 0 },
           transition: { seq: state.transition.seq + 1, kind: 'jump' },
         };
       case 'replayStep': {
-        if (state.status !== 'replaying') return state;
-        const move = problem.reference[state.replayIndex];
-        const replayIndex = state.replayIndex + 1;
+        if (state.status !== 'replaying' || !state.replay) return state;
+        const move = state.replay.moves[state.replay.index];
+        const index = state.replay.index + 1;
         return {
           ...state,
           cube: applyMove(state.cube, move),
-          history: [...state.history, move],
-          replayIndex,
-          status: replayIndex === problem.reference.length ? 'replayed' : 'replaying',
+          replay: { ...state.replay, index },
+          status: index === state.replay.moves.length ? 'replayed' : 'replaying',
           transition: { seq: state.transition.seq + 1, kind: 'turn', move },
         };
       }

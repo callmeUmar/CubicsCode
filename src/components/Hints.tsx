@@ -1,9 +1,19 @@
 import { useState } from 'react';
 import type { Problem } from '../problems';
 
+interface Props {
+  problem: Problem;
+  /** Called when the last hint, which shows the full reference solution, is revealed. */
+  onSolutionRevealed(): void;
+}
+
 /** Three hints, revealed one at a time. The last one is the full reference solution. */
-export function Hints({ problem }: { problem: Problem }) {
+export function Hints({ problem, onSolutionRevealed }: Props) {
   const [revealed, setRevealed] = useState(0);
+  const revealNext = () => {
+    if (revealed === 2) onSolutionRevealed();
+    setRevealed(revealed + 1);
+  };
   const { nudge, firstSteps, explanation } = problem.hints;
 
   return (
@@ -31,7 +41,7 @@ export function Hints({ problem }: { problem: Problem }) {
         )}
       </ol>
       {revealed < 3 ? (
-        <button type="button" className="button" onClick={() => setRevealed(revealed + 1)}>
+        <button type="button" className="button" onClick={revealNext}>
           {revealed === 2 ? 'Show hint 3 (full solution)' : `Show hint ${revealed + 1}`}
         </button>
       ) : (

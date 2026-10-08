@@ -50,7 +50,8 @@ random at runtime except MIX.
 data or UI. Problem data is data plus calls to engine builders. The UI imports both.
 3x3-only code (cubie model, invariants, cubejs bridge) lives in a clearly
 3x3-specific module. Don't add new hard-coded 54s or 3s outside it. Every problem
-declares `puzzle`.
+declares `puzzle`. (Decision 5: the new code goes in its own 3x3 folder; the existing
+engine stays as it is apart from the additions the steps require.)
 
 **A7. Tests.** All existing tests keep passing. Edit an existing test only if the step
 deliberately changes the behaviour it covers, and list each one in the report. Every
@@ -115,6 +116,11 @@ same-face turns, so their length is in the same metric.
 **Layer convention:** the first layer is built on D. Last-layer algorithms act on U,
 as in standard notation.
 
+**Colour scheme (Decision 1, from Step 3 on):** U yellow, D white, F green, B blue,
+R orange, L red. This is the standard scheme (white U, green F, red R) with the whole
+cube turned by z2, so the first layer on D is white and the last layer on U is yellow.
+Until Step 3 lands, the code still has white on U.
+
 **Numbering:** existing problems keep their numbers. New problems get the next
 numbers in the order they are added. Ids are stable kebab-case slugs.
 
@@ -166,6 +172,55 @@ state. Exactly one of the two.
 
 Any kind may break its rule with a difficultyNote, as today.
 
+## Decisions after Step 1
+
+Recorded 2026-10-08. Step 1's recon found six places where the plan and the code
+disagree. The owner decided each one as follows; the affected steps below carry a
+matching "Decision N" note.
+
+**Decision 1 – Colours (do in Step 3, report it there).** Yellow on U and white on D,
+as a whole-cube z2 turn of the standard scheme, not a U/D colour swap: F keeps green,
+B keeps blue, and the R and L colours swap too. Result: U yellow, D white, F green,
+B blue, R orange, L red. Swapping only U and D would make a mirror-image cube that
+does not exist.
+
+- Add a test that the new scheme is the standard scheme (white U, green F, red R)
+  turned by z2.
+- Existing problems that must move to the other side (White Cross and First Layer,
+  onto D) are either rebuilt, or their moves are relabelled mechanically through z2:
+  U<->D, R<->L, F and B unchanged, turn directions unchanged.
+- Never hand-edit pictures.
+- Afterwards validate must pass and review mode must show the white cross on D.
+
+**Decision 2 – cubejs in the browser (Steps 6 and 13).** Approved as a runtime
+dependency. Load it only through a dynamic import where it is needed, never in the
+initial bundle, and show the build output to prove it. If solver initialisation
+freezes the page noticeably, run it in a Web Worker. Report timings.
+
+**Decision 3 – Proof limit 7 (do in Step 3).** A 7-move reference counts as proven
+optimal when the exhaustive search of every sequence up to 6 moves finds nothing
+shorter, so no depth-7 search is needed. If a depth-7 search is wanted anyway, report
+its timing first. Add a test that the search's pruning of redundant sequences loses
+no states: for depths up to 4, pruned and unpruned search reach the same set of
+states.
+
+**Decision 4 – Sune, A-perm and T-perm starts (Step 3 note, Step 8 rebuild).** Their
+starts are built from the algorithm itself. In Step 3 set their provenance note to
+"start built from the algorithm itself; independent check pending Step 8". In Step 8
+rebuild their starts with the effect builder. If the rebuild changes a start or shows
+that an algorithm is wrong, report it under Corrections.
+
+**Decision 5 – A6 reading.** New cubie, invariant and cubejs code goes in its own 3x3
+folder. The existing engine stays as it is, apart from the additions the steps
+require. Keep exactly one sticker <-> cubejs facelet conversion: the new folder
+reuses the existing one instead of writing a second.
+
+**Decision 6 – "View solution" (do in Step 2).** Keep it next to the Algorithm
+button, labelled so the two are clearly different (one shows the reference solution,
+the other shows the user's own moves). Record in the attempt whether the solution
+was viewed before the goal was reached, so a later phase can treat those attempts as
+assisted. Nothing else about it changes.
+
 ## D. Steps
 
 ### Step 1 – Recon and plan file (no app code)
@@ -206,6 +261,10 @@ Acceptance: the plan file and CLAUDE.md exist; no other files changed.
 - Put all localStorage access behind one storage module. Store attempts in a shape a
   later backend can accept as a submission (problem id, puzzle, moves with times,
   solved, move count, time). Leave room for a cube index or stage index per move.
+- Decision 6: keep the existing "View solution" button next to the Algorithm button,
+  with labels that make clear one shows the reference solution and the other the
+  user's own moves. Record in the attempt whether the solution was viewed before the
+  goal was reached.
 
 Acceptance:
 
@@ -249,11 +308,23 @@ Acceptance:
   start picture, the reference in notation, provenance, verification notes
   (provenOptimal, checks passed), and a "Replay reference" button reusing Step 2's
   replay. It must not exist in production builds.
+- Decision 1: change the colour scheme to U yellow, D white, F green, B blue,
+  R orange, L red (the standard scheme turned by z2), with a test that says so. Move
+  White Cross and First Layer onto D, by rebuilding them or by relabelling their
+  moves mechanically through z2 (U<->D, R<->L, F and B unchanged, directions
+  unchanged). Never hand-edit pictures. Report the change.
+- Decision 3: raise the proof limit to 7 moves (a 7-move reference is proven when the
+  exhaustive search up to 6 moves finds nothing shorter). Add a test that the
+  search's pruning loses no states: for depths up to 4, pruned and unpruned search
+  reach the same set of states.
+- Decision 4: set the provenance note of Sune, Corner Cycle (A-perm) and T-Perm to
+  "start built from the algorithm itself; independent check pending Step 8".
 
 Acceptance: judge and validator tests (one broken fixture per new check); all 10
 problems pass validate; the build succeeds and the production bundle has no review
 mode; the report includes the re-tag table and the provenance table for the
-existing 10.
+existing 10; the colour-scheme test passes and review mode shows the white cross
+on D.
 
 ### Step 4 – Batch 1: Warm-up (6 new -> 16 total)
 
@@ -326,6 +397,15 @@ report lists each pattern with its sequence, source and check result.
 8. Validator: every start and every unmasked goal must be physically valid and
    reachable (except "possible" positions).
 
+Decision 2: cubejs becomes a runtime dependency here. The app loads it only through
+a dynamic import where it is needed, never in the initial bundle; show the build
+output to prove it. If solver initialisation freezes the page noticeably, run it in a
+Web Worker. Report timings.
+
+Decision 5: all of this lives in its own 3x3 folder. There stays exactly one sticker
+<-> cubejs facelet conversion: the new folder reuses the existing one
+(`stateToString` / `stateFromString`) instead of writing a second.
+
 Acceptance tests:
 
 - the cross-check passes
@@ -350,7 +430,9 @@ Daisy (white edges around the yellow centre), Cross plus one corner, 2x2x2 block
 - Kind "match", tag Decompose, masked goals. Masked stickers are grey in every
   picture.
 - Follow the layer convention from B. If the colour scheme makes a title's colour
-  wrong, say so; don't rename silently.
+  wrong, say so; don't rename silently. (After Decision 1 the scheme is white on D
+  and yellow on U, and White Cross and First Layer were already moved onto D in
+  Step 3.)
 
 Construction: build backwards.
 
@@ -390,6 +472,11 @@ outside the last layer. Kind "match", goal solved, tag Build a tool.
   corners, with at least one corner outside the U layer and everything else solved.
 - Flip two edges / Twist two corners: the effect is exactly that, everything else
   solved.
+
+- Decision 4: also rebuild the starts of the three existing algorithm problems (Sune,
+  Corner Cycle / A-perm, T-Perm) with the effect builder, replacing the starts built
+  from the algorithm itself. If a rebuild changes a start or shows that an algorithm
+  is wrong, report it under Corrections.
 
 Acceptance: validate passes; the report lists each algorithm, its source, any
 corrections, and the effect text.
@@ -507,6 +594,8 @@ playable in the browser.
   same-face turns); findShortestSolution then confirms the optimum equals the target,
   otherwise regenerate. Tell the user "solvable in N moves".
 - cubejs loads lazily with a loading state. App start never waits for it.
+  (Decision 2: dynamic import only, never in the initial bundle; a Web Worker if
+  initialisation freezes the page noticeably; report timings.)
 - Unranked: MIX never changes problem progress. Personal stats only, per difficulty
   (solves, best time, best moves, recent attempts), through the storage module. The
   Algorithm panel works.
@@ -556,26 +645,13 @@ If the owner says go: build the independent-mode UI and the Mosaic problem.
 One dated entry per finished step: what was done, the check results, and anything
 left open for the owner.
 
-### 2026-10-08 – Step 1: Recon and plan file (awaiting approval)
+### 2026-10-08 – Step 1: Recon and plan file (approved)
 
-- Created this file and `CLAUDE.md`. Created the `stage-2` branch from `main`
-  (5e47aeb). No app code changed.
+- Created this file and `CLAUDE.md` on a new `stage-2` branch. No app code changed.
 - Baseline checks: `npm test` 78 passed; `npm run validate` exit 0, 10 of 10 pass,
   0.25 s; `npm run build` succeeds.
-- Recon findings that need an owner decision before the step they affect:
-  1. Colour scheme vs layer convention (affects Steps 3, 7, 12). Today white is on U
-     and yellow on D. White Cross and First Layer are built on U, which breaks the
-     "first layer on D" convention; and with white on U, Step 7's "Yellow Cross" and
-     "Yellow Face" on the U layer would actually be white.
-  2. cubejs is a dev dependency used only by tests and one script; there is no
-     bridge module and it has never been bundled for the browser (affects Steps 6
-     and 13; making it a runtime dependency needs approval under A8).
-  3. The validator only accepts `provenOptimal` up to 6 moves, while Step 7 wants
-     7-move references proven by a depth-6 search.
-  4. The three existing algorithm problems (Sune, A-perm, T-perm) have starts built
-     from the algorithm itself, which Step 8 forbids for new problems.
-  5. The whole engine is 3x3-specific today (A6 asks for a 3x3-specific module but
-     A8 forbids an NxN refactor).
-  6. Step 2 does not say whether the existing "View solution" button (replays the
-     reference solution) stays next to the new Algorithm panel.
-- Next: Step 2 – Silent move recording and Algorithm panel. Not started.
+- Recon found six conflicts between the plan and the code. The owner decided all
+  six; see "Decisions after Step 1" above. Nothing is left open from this step.
+- Commits: the owner committed the two files as cedfd9b ("New commit"); the
+  decisions and the matching step notes were then committed as
+  "Stage 2 – Step 1: Recon and plan file".

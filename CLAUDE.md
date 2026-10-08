@@ -7,8 +7,10 @@ TypeScript, Vitest, three.js). See `README.md` for the layout and how to run it.
 
 The full plan lives in **`docs/stage-2-plan.md`**: rules, definitions (move count,
 provenance, layer convention, numbering), data model v2, the 15 steps, and a
-progress log. **Read it before doing any Stage 2 work**, and read the progress log
-to find out which step is next and which decisions are still open.
+progress log. **Read it before doing any Stage 2 work.** Its "Decisions after
+Step 1" section changes several steps (colour scheme, cubejs at runtime, the
+7-move proof limit, rebuilding three algorithm starts, the 3x3 folder, the "View
+solution" button), and its progress log says which step is next.
 
 Work happens one step per go-ahead from the owner. The rules below apply to every
 step.

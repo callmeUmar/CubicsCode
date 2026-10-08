@@ -1,18 +1,20 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ALL_TAGS, CUBE_SIZES, DIFFICULTIES, PROBLEMS, type Problem } from '../problems';
+import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, type Problem } from '../problems';
 import type { ProgressMap } from '../storage';
 import { useProgress } from '../storage/useProgress';
 
 const ANY = 'all';
 
 /**
- * The filters, in display order. Each one reads its options from the problem
- * data, so a new cube size or tag shows up here without changes.
+ * The filters, in display order. They combine: a problem is listed only if it
+ * passes all of them and the title search. Each one reads its options from the
+ * problem data, so a new puzzle or tag shows up here without changes.
  */
 const FILTERS = [
-  { key: 'size', label: 'Cube size', anyLabel: 'All sizes', options: CUBE_SIZES as readonly string[] },
+  { key: 'puzzle', label: 'Puzzle', anyLabel: 'All puzzles', options: PUZZLES as readonly string[] },
   { key: 'difficulty', label: 'Difficulty', anyLabel: 'All difficulties', options: DIFFICULTIES as readonly string[] },
-  { key: 'tag', label: 'Tag', anyLabel: 'All tags', options: ALL_TAGS },
+  { key: 'tag', label: 'Tag', anyLabel: 'All tags', options: ALL_TAGS as readonly string[] },
   { key: 'status', label: 'Status', anyLabel: 'All', options: ['Solved', 'Unsolved'] },
 ] as const;
 
@@ -21,15 +23,26 @@ type FilterKey = (typeof FILTERS)[number]['key'];
 function matches(problem: Problem, key: FilterKey, value: string, progress: ProgressMap): boolean {
   if (value === ANY) return true;
   switch (key) {
-    case 'size':
-      return problem.cubeSize === value;
+    case 'puzzle':
+      return problem.puzzle === value;
     case 'difficulty':
       return problem.difficulty === value;
     case 'tag':
-      return problem.tags.includes(value);
+      return (problem.tags as readonly string[]).includes(value);
     case 'status':
       return (progress[problem.id]?.solved ?? false) === (value === 'Solved');
   }
+}
+
+const SEARCH_KEY = 'q';
+
+/** True if every word typed appears in the problem's number-and-title line. */
+function matchesSearch(problem: Problem, search: string): boolean {
+  const title = `${problem.number}. ${problem.title}`.toLowerCase();
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => title.includes(word));
 }
 
 export function ProblemListPage() {
@@ -44,20 +57,47 @@ export function ProblemListPage() {
     setParams(next, { replace: true });
   };
 
-  const visible = PROBLEMS.filter((p) => FILTERS.every((f) => matches(p, f.key, valueOf(f.key), progress)));
+  // The text box keeps its own state so that fast typing never loses a letter;
+  // the address bar follows it, which makes a filtered list linkable.
+  const [search, setSearchText] = useState(() => params.get(SEARCH_KEY) ?? '');
+  const setSearch = (text: string) => {
+    setSearchText(text);
+    const next = new URLSearchParams(params);
+    if (text === '') next.delete(SEARCH_KEY);
+    else next.set(SEARCH_KEY, text);
+    setParams(next, { replace: true });
+  };
+  const clearAll = () => {
+    setSearchText('');
+    setParams({}, { replace: true });
+  };
+
+  const visible = PROBLEMS.filter(
+    (p) => matchesSearch(p, search) && FILTERS.every((f) => matches(p, f.key, valueOf(f.key), progress)),
+  );
   const solvedCount = PROBLEMS.filter((p) => progress[p.id]?.solved).length;
-  const filtered = FILTERS.some((f) => valueOf(f.key) !== ANY);
+  const filtered = search !== '' || FILTERS.some((f) => valueOf(f.key) !== ANY);
 
   return (
     <div className="page">
       <div className="list-heading">
         <h1>Problems</h1>
-        <p className="muted">
+        <p className="muted" role="status">
+          {filtered ? `Showing ${visible.length} of ${PROBLEMS.length} · ` : ''}
           {solvedCount} of {PROBLEMS.length} solved
         </p>
       </div>
 
-      <form className="filters" onSubmit={(e) => e.preventDefault()}>
+      <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}>
+        <label className="filter filter-search">
+          <span>Search titles</span>
+          <input
+            type="search"
+            value={search}
+            placeholder="e.g. cross"
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
         {FILTERS.map((filter) => (
           <label key={filter.key} className="filter">
             <span>{filter.label}</span>
@@ -72,8 +112,8 @@ export function ProblemListPage() {
           </label>
         ))}
         {filtered && (
-          <button type="button" className="button" onClick={() => setParams({}, { replace: true })}>
-            Clear filters
+          <button type="button" className="button" onClick={clearAll}>
+            Clear all
           </button>
         )}
       </form>
@@ -129,7 +169,7 @@ export function ProblemListPage() {
                   <td className="col-best">
                     {done ? (
                       <>
-                        {done.bestMoves} <span className="muted">/ {problem.bestKnownMoves}</span>
+                        {done.bestMoves} {problem.kind === 'match' && <span className="muted">/ {problem.bestKnownMoves}</span>}
                       </>
                     ) : (
                       <span className="muted" aria-label="No solve yet">
@@ -142,7 +182,7 @@ export function ProblemListPage() {
             })}
           </tbody>
         </table>
-        {visible.length === 0 && <p className="empty">No problems match these filters.</p>}
+        {visible.length === 0 && <p className="empty">No problems match the search and filters.</p>}
       </div>
       <p className="muted footnote">Best shows your fewest moves next to the best known solution.</p>
     </div>

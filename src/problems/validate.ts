@@ -1,24 +1,40 @@
 /**
  * Checks that every problem is well formed and that its solution really works.
- * Used by `npm run validate` (scripts/validate.ts) and by the test suite, so
- * a broken problem fails both.
+ * Used by `npm run validate` (scripts/validate.ts), by the test suite and by
+ * the dev-only review mode, so a broken problem fails in all three.
  */
 import {
+  FACES,
   applyMoves,
+  constraintViolations,
   countMoves,
   findShortestSolution,
+  formatMove,
   formatMoves,
   matchesGoal,
+  stateToString,
   STICKER_COUNT,
+  type Constraints,
 } from '../engine';
 import { resolveProblem, type ResolvedProblem } from './resolve';
-import { DIFFICULTIES, difficultyForMoves, type Problem } from './types';
+import {
+  DIFFICULTIES,
+  IMPLEMENTED_KINDS,
+  KINDS,
+  PROVENANCE_SOURCES,
+  PUZZLES,
+  SKILL_TAGS,
+  difficultyForMoves,
+  type MatchProblem,
+  type Problem,
+} from './types';
 
 /**
- * Reference solutions up to this many moves are checked for true optimality by
- * exhaustive search. Longer ones would take too long, so they stay "best known".
+ * Reference solutions up to this many moves are checked for true optimality:
+ * an exhaustive search of every shorter sequence (so up to one move less) must
+ * find nothing. Longer ones would take too long, so they stay "best known".
  */
-export const PROVABLE_MOVES = 6;
+export const PROVABLE_MOVES = 7;
 
 export interface ValidationFailure {
   readonly problemId: string;
@@ -27,26 +43,77 @@ export interface ValidationFailure {
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 const plural = (n: number) => `${n} move${n === 1 ? '' : 's'}`;
+const quoted = (value: unknown) => JSON.stringify(value) ?? String(value);
 
-/** Every reason this one problem is not acceptable. Empty means it passed. */
-export function validateProblem(problem: Problem): string[] {
-  const reasons: string[] = [];
+/** The items of a match problem that need a provenance entry. */
+const MATCH_PROVENANCE_ITEMS = ['start', 'goal', 'reference'] as const;
 
-  // --- Required fields ---
+/** Checks on the fields every kind of problem has. */
+function checkCommonFields(problem: Problem, reasons: string[]): void {
   if (!isText(problem.id) || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(problem.id)) {
     reasons.push('id must be lowercase letters, digits and hyphens');
   }
   if (!isText(problem.title)) reasons.push('title is missing');
-  if (!DIFFICULTIES.includes(problem.difficulty)) {
-    reasons.push(`difficulty must be one of ${DIFFICULTIES.join(', ')} (got ${JSON.stringify(problem.difficulty)})`);
+  if (!PUZZLES.includes(problem.puzzle)) {
+    reasons.push(`puzzle must be one of ${PUZZLES.join(', ')} (got ${quoted(problem.puzzle)})`);
   }
-  if (!Array.isArray(problem.tags) || problem.tags.length === 0 || !problem.tags.every(isText)) {
+  if (!DIFFICULTIES.includes(problem.difficulty)) {
+    reasons.push(`difficulty must be one of ${DIFFICULTIES.join(', ')} (got ${quoted(problem.difficulty)})`);
+  }
+  if (!Array.isArray(problem.tags) || problem.tags.length === 0) {
     reasons.push('needs at least one tag');
+  } else {
+    for (const tag of problem.tags) {
+      if (!SKILL_TAGS.includes(tag)) {
+        reasons.push(`tag ${quoted(tag)} is not a skill tag (allowed: ${SKILL_TAGS.join(', ')})`);
+      }
+    }
   }
   if (!isText(problem.description)) reasons.push('description is missing');
   for (const tier of ['nudge', 'firstSteps', 'explanation'] as const) {
     if (!isText(problem.hints?.[tier])) reasons.push(`hint tier "${tier}" is missing`);
   }
+}
+
+function checkProvenance(problem: Problem, items: readonly string[], reasons: string[]): void {
+  for (const item of items) {
+    const entry = problem.provenance?.[item];
+    if (!entry) {
+      reasons.push(`provenance is missing for "${item}"`);
+    } else if (!PROVENANCE_SOURCES.includes(entry.source)) {
+      reasons.push(
+        `provenance for "${item}" has an unknown source ${quoted(entry.source)} (allowed: ${PROVENANCE_SOURCES.join(', ')})`,
+      );
+    } else if (entry.source === 'memory' && !isText(entry.verifiedBy)) {
+      reasons.push(`provenance for "${item}" says it came from memory but not how it was verified`);
+    } else if (entry.source === 'constructed' && !isText(entry.note)) {
+      reasons.push(`provenance for "${item}" says it was constructed but does not name the script and seed`);
+    }
+  }
+}
+
+/** Problems with the constraints themselves, before any sequence is checked against them. */
+function checkConstraintShape(constraints: Constraints | undefined, reasons: string[]): boolean {
+  if (constraints === undefined) return true;
+  const before = reasons.length;
+  const { allowedMoves, maxMoves } = constraints;
+  if (allowedMoves !== undefined) {
+    if (!Array.isArray(allowedMoves) || allowedMoves.length === 0) {
+      reasons.push('constraints: allowedMoves must list at least one face');
+    } else {
+      for (const face of allowedMoves) {
+        if (!FACES.includes(face)) reasons.push(`constraints: allowedMoves contains ${quoted(face)}, which is not a face`);
+      }
+    }
+  }
+  if (maxMoves !== undefined && (!Number.isInteger(maxMoves) || maxMoves < 1)) {
+    reasons.push(`constraints: maxMoves must be a whole number of at least 1 (got ${quoted(maxMoves)})`);
+  }
+  return reasons.length === before;
+}
+
+function checkMatch(problem: MatchProblem, reasons: string[]): void {
+  checkProvenance(problem, MATCH_PROVENANCE_ITEMS, reasons);
 
   // --- Start, goal and reference must be readable ---
   let resolved: ResolvedProblem;
@@ -54,17 +121,24 @@ export function validateProblem(problem: Problem): string[] {
     resolved = resolveProblem(problem);
   } catch (error) {
     reasons.push(`start, goal or reference solution cannot be read: ${(error as Error).message}`);
-    return reasons;
+    return;
   }
-  const { start, goal, mask, reference } = resolved;
+  const { start, goal, mask, reference, constraints } = resolved;
   if (mask.length !== STICKER_COUNT) {
     reasons.push(`mask must have ${STICKER_COUNT} entries (got ${mask.length})`);
-    return reasons;
+    return;
   }
 
   // --- The reference solution must work ---
   const solves = matchesGoal(applyMoves(start, reference), goal, mask);
   if (!solves) reasons.push('the reference solution does not take the start to the goal');
+
+  const repeat = reference.findIndex((move, i) => i > 0 && move.face === reference[i - 1].face);
+  if (repeat > 0) {
+    reasons.push(
+      `the reference solution turns the same face twice in a row (${formatMove(reference[repeat - 1])} ${formatMove(reference[repeat])})`,
+    );
+  }
 
   if (problem.bestKnownMoves !== reference.length) {
     reasons.push(
@@ -75,10 +149,23 @@ export function validateProblem(problem: Problem): string[] {
   const trivial = matchesGoal(start, goal, mask);
   if (trivial) reasons.push('the start already matches the goal, so there is nothing to solve');
 
+  // --- Constraints ---
+  const constraintsUsable = checkConstraintShape(constraints, reasons);
+  if (constraintsUsable && constraints) {
+    for (const violation of constraintViolations(reference, constraints)) {
+      reasons.push(`the reference solution ${violation}`);
+    }
+    if (constraints.maxMoves !== undefined && constraints.maxMoves < problem.bestKnownMoves) {
+      reasons.push(
+        `maxMoves is ${constraints.maxMoves} but bestKnownMoves is ${problem.bestKnownMoves}, so no known solution fits the limit`,
+      );
+    }
+  }
+
   // --- Optimality: provable only for short solutions ---
-  if (solves && !trivial) {
+  if (solves && !trivial && constraintsUsable) {
     if (reference.length <= PROVABLE_MOVES) {
-      const shorter = findShortestSolution(start, goal, mask, reference.length - 1);
+      const shorter = findShortestSolution(start, goal, mask, reference.length - 1, constraints?.allowedMoves);
       if (shorter) {
         reasons.push(
           `the reference solution is not the shortest: ${formatMoves(shorter)} (${plural(shorter.length)}) also reaches the goal`,
@@ -94,18 +181,46 @@ export function validateProblem(problem: Problem): string[] {
   }
 
   // --- Difficulty rule ---
-  const expected = difficultyForMoves(reference.length);
+  const expected = difficultyForMoves(countMoves(reference));
   if (DIFFICULTIES.includes(problem.difficulty) && problem.difficulty !== expected && !isText(problem.difficultyNote)) {
     reasons.push(
       `difficulty is ${problem.difficulty} but ${plural(reference.length)} means ${expected} by the rule; change it or give the reason in difficultyNote`,
     );
   }
+}
 
+/** Every reason this one problem is not acceptable. Empty means it passed. */
+export function validateProblem(problem: Problem): string[] {
+  const reasons: string[] = [];
+  checkCommonFields(problem, reasons);
+
+  if (!KINDS.includes(problem.kind)) {
+    reasons.push(`kind must be one of ${KINDS.join(', ')} (got ${quoted(problem.kind)})`);
+  } else if (!IMPLEMENTED_KINDS.includes(problem.kind)) {
+    reasons.push(`kind "${problem.kind}" is not implemented yet`);
+  } else if (problem.kind === 'match') {
+    checkMatch(problem, reasons);
+  }
   return reasons;
 }
 
-/** Validate a whole set of problems, including that ids and numbers are unique. */
-export function validateProblems(problems: readonly Problem[]): ValidationFailure[] {
+/**
+ * What makes two match problems the same puzzle: the start, plus the goal on
+ * the stickers that count. Null if the problem cannot be read.
+ */
+function puzzleKey(problem: Problem): string | null {
+  if (problem.kind !== 'match') return null;
+  try {
+    const { start, goal, mask } = resolveProblem(problem);
+    if (mask.length !== STICKER_COUNT) return null;
+    return `${stateToString(start)}>${goal.map((color, i) => (mask[i] ? color : '.')).join('')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Checks that involve more than one problem: unique ids and numbers, and no duplicate puzzles. */
+export function validateSet(problems: readonly Problem[]): ValidationFailure[] {
   const failures: ValidationFailure[] = [];
   const idCount = new Map<string, number>();
   const numberOwners = new Map<number, string[]>();
@@ -114,24 +229,67 @@ export function validateProblems(problems: readonly Problem[]): ValidationFailur
     numberOwners.set(p.number, [...(numberOwners.get(p.number) ?? []), p.id]);
   }
 
-  const reported = new Set<string>();
+  const reportedIds = new Set<string>();
+  const firstWithKey = new Map<string, Problem>();
   for (const problem of problems) {
-    const reasons = validateProblem(problem);
-    if ((idCount.get(problem.id) ?? 0) > 1 && !reported.has(problem.id)) {
-      reported.add(problem.id);
-      reasons.unshift(`id is used by ${idCount.get(problem.id)} problems; ids must be unique`);
+    const fail = (reason: string) => failures.push({ problemId: problem.id, reason });
+
+    if ((idCount.get(problem.id) ?? 0) > 1 && !reportedIds.has(problem.id)) {
+      reportedIds.add(problem.id);
+      fail(`id is used by ${idCount.get(problem.id)} problems; ids must be unique`);
     }
     const sharing = numberOwners.get(problem.number) ?? [];
     if (sharing.length > 1 && sharing[0] === problem.id) {
-      reasons.push(`number ${problem.number} is shared by: ${sharing.join(', ')}`);
+      fail(`number ${problem.number} is shared by: ${sharing.join(', ')}`);
     }
-    for (const reason of reasons) failures.push({ problemId: problem.id, reason });
+
+    // The same puzzle twice: same start, and the same goal on the stickers that count.
+    const key = puzzleKey(problem);
+    if (key === null) continue;
+    const original = firstWithKey.get(key);
+    if (original) fail(`has the same start, goal and mask as "${original.id}" (number ${original.number})`);
+    else firstWithKey.set(key, problem);
   }
   return failures;
 }
 
-/** One line describing a problem that passed, for the validation report. */
-export function describeProblem(problem: Problem): string {
-  const moves = plural(countMoves(problem.referenceSolution));
-  return `${moves}, ${problem.provenOptimal ? 'proven optimal' : 'best known'}`;
+/** Validate a whole set of problems: each one by itself, then the set as a whole. */
+export function validateProblems(problems: readonly Problem[]): ValidationFailure[] {
+  const single = problems.flatMap((problem) =>
+    validateProblem(problem).map((reason) => ({ problemId: problem.id, reason })),
+  );
+  return [...single, ...validateSet(problems)];
+}
+
+/** One row of the summary table printed by `npm run validate`. */
+export interface SummaryRow {
+  readonly number: number;
+  readonly id: string;
+  readonly kind: string;
+  readonly difficulty: string;
+  readonly tags: string;
+  readonly bestKnownMoves: string;
+  readonly provenOptimal: string;
+  readonly constraints: string;
+}
+
+export function describeConstraints(constraints: Constraints | undefined): string {
+  const parts: string[] = [];
+  if (constraints?.allowedMoves) parts.push(`only ${constraints.allowedMoves.join(' ')}`);
+  if (constraints?.maxMoves !== undefined) parts.push(`max ${constraints.maxMoves}`);
+  return parts.length > 0 ? parts.join(', ') : '-';
+}
+
+export function summaryRow(problem: Problem): SummaryRow {
+  const match = problem.kind === 'match' ? problem : undefined;
+  return {
+    number: problem.number,
+    id: problem.id,
+    kind: problem.kind,
+    difficulty: problem.difficulty,
+    tags: (problem.tags ?? []).join(', '),
+    bestKnownMoves: match ? String(match.bestKnownMoves) : '-',
+    provenOptimal: match ? (match.provenOptimal ? 'yes' : 'no') : '-',
+    constraints: match ? describeConstraints(match.constraints) : '-',
+  };
 }

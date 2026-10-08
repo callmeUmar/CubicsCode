@@ -3,8 +3,10 @@ import Cube from 'cubejs';
 import {
   ALL_MOVES,
   FACES,
+  FACE_NORMAL,
   OPPOSITE_FACE,
   STICKERS,
+  Z2_RELABEL,
   applyMoves,
   countMoves,
   crossMask,
@@ -20,12 +22,16 @@ import {
   parseMoves,
   pieceKind,
   randomScramble,
+  relabelMoves,
+  rotateQuarter,
   seededRandom,
   simplify,
   simplifyMoves,
   solvedState,
   stateFromString,
   stateToString,
+  type CubeState,
+  type Vec3,
 } from '..';
 
 const solved = solvedState();
@@ -163,6 +169,44 @@ describe('simplify', () => {
         const sandwich = simple[i].face === simple[i - 2].face && simple[i - 1].face === OPPOSITE_FACE[simple[i].face];
         expect(sandwich).toBe(false);
       }
+    }
+  });
+});
+
+describe('relabelling moves for a turned cube', () => {
+  /** The cube as it looks after turning the whole thing by z2: stickers move, and so do the colours' names. */
+  function turnedByZ2(state: CubeState): CubeState {
+    const halfTurnAboutFront = (v: Vec3) => rotateQuarter(rotateQuarter(v, 'F'), 'F');
+    const same = (a: Vec3, b: Vec3) => a.every((x, i) => x === b[i]);
+    const turned = [...state];
+    for (const from of STICKERS) {
+      const to = STICKERS.find(
+        (s) => same(s.cubie, halfTurnAboutFront(from.cubie)) && same(s.normal, halfTurnAboutFront(from.normal)),
+      )!;
+      turned[to.index] = Z2_RELABEL[state[from.index]];
+    }
+    return turned;
+  }
+
+  it('Z2_RELABEL is where a half turn about the front-back axis really sends each face', () => {
+    for (const face of FACES) {
+      const normal = rotateQuarter(rotateQuarter(FACE_NORMAL[face], 'F'), 'F');
+      const lands = FACES.find((f) => FACE_NORMAL[f].every((x, i) => x === normal[i]));
+      expect(Z2_RELABEL[face]).toBe(lands);
+    }
+  });
+
+  it('changes only the face letters', () => {
+    expect(relabelMoves("U D' R2 L F B'", Z2_RELABEL)).toBe("D U' L2 R F B'");
+    expect(relabelMoves('', Z2_RELABEL)).toBe('');
+    expect(relabelMoves(relabelMoves("R U R' U'", Z2_RELABEL), Z2_RELABEL)).toBe("R U R' U'");
+  });
+
+  it('gives exactly the turned cube: relabelled moves on solved = the original result turned by z2', () => {
+    expect(turnedByZ2(solved)).toEqual(solved);
+    for (let seed = 1; seed <= 40; seed++) {
+      const scramble = randomScramble(25, seed);
+      expect(applyMoves(solved, relabelMoves(scramble, Z2_RELABEL))).toEqual(turnedByZ2(applyMoves(solved, scramble)));
     }
   });
 });

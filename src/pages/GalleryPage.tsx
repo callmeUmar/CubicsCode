@@ -1,18 +1,36 @@
-import { useMemo } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { GoalCube } from '../components/GoalCube';
 import { GoalNet } from '../components/GoalNet';
-import { ALL_TAGS, PROBLEMS, resolveProblem } from '../problems';
+import { ALL_TAGS, MATCH_PROBLEMS, PROBLEMS, resolveProblem, type SkillTag } from '../problems';
 import { VIEW_FACES } from '../render/staticCube';
+
+/**
+ * Review mode adds, to every card, what a reviewer needs to check a problem.
+ * It exists in development builds only: in a production build this constant is
+ * `null`, and the bundler drops the import along with everything it pulls in.
+ */
+const ReviewDetails = import.meta.env.DEV ? lazy(() => import('../review/ReviewDetails')) : null;
 
 /** Every problem's goal picture on one page, for reviewing them side by side. */
 export function GalleryPage() {
   const [params, setParams] = useSearchParams();
   const activeTag = params.get('tag');
-  const resolved = useMemo(() => PROBLEMS.map(resolveProblem), []);
-  const visible = resolved.filter(({ problem }) => activeTag === null || problem.tags.includes(activeTag));
+  const reviewing = import.meta.env.DEV && params.get('review') === '1';
+  /** The one card whose reference solution is being replayed (review mode). */
+  const [replayingId, setReplayingId] = useState<string | null>(null);
 
-  const selectTag = (tag: string | null) => setParams(tag === null ? {} : { tag }, { replace: true });
+  const resolved = useMemo(() => MATCH_PROBLEMS.map(resolveProblem), []);
+  const visible = resolved.filter(
+    ({ problem }) => activeTag === null || (problem.tags as readonly string[]).includes(activeTag),
+  );
+
+  const selectTag = (tag: SkillTag | null) => {
+    const next = new URLSearchParams(params);
+    if (tag === null) next.delete('tag');
+    else next.set('tag', tag);
+    setParams(next, { replace: true });
+  };
 
   return (
     <div className="page">
@@ -20,6 +38,7 @@ export function GalleryPage() {
         <h1>Gallery</h1>
         <p className="muted">
           {visible.length} of {PROBLEMS.length} goals
+          {reviewing && ' · review mode (development only)'}
         </p>
       </div>
 
@@ -34,8 +53,9 @@ export function GalleryPage() {
         ))}
       </div>
 
-      <ul className="gallery">
-        {visible.map(({ problem, goal, mask }) => {
+      <ul className={reviewing ? 'gallery reviewing' : 'gallery'}>
+        {visible.map((item) => {
+          const { problem, goal, mask } = item;
           const masked = mask.some((counts) => !counts);
           return (
             <li key={problem.id} className="card">
@@ -58,6 +78,7 @@ export function GalleryPage() {
                   ))}
                 </span>
               </p>
+              {reviewing && <h3 className="card-section">Goal</h3>}
               <div className="card-cubes">
                 {(['front', 'back'] as const).map((view) => (
                   <figure key={view}>
@@ -73,6 +94,16 @@ export function GalleryPage() {
               </div>
               <GoalNet state={goal} mask={mask} label={`Goal for ${problem.title}, unfolded`} />
               {masked && <p className="muted caption">Grey stickers can be any colour.</p>}
+              {reviewing && ReviewDetails && (
+                <Suspense fallback={<p className="muted">Loading review details…</p>}>
+                  <ReviewDetails
+                    resolved={item}
+                    replaying={replayingId === problem.id}
+                    onReplay={() => setReplayingId(problem.id)}
+                    onCloseReplay={() => setReplayingId(null)}
+                  />
+                </Suspense>
+              )}
             </li>
           );
         })}

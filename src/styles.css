@@ -16,6 +16,8 @@
   --hard: #c62839;
   --success-bg: #e8f6ed;
   --success-border: #9bd3ae;
+  --warn-bg: #fff4e0;
+  --warn-border: #e6b566;
 
   --radius: 10px;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
@@ -38,6 +40,8 @@
     --hard: #f47480;
     --success-bg: #17301f;
     --success-border: #2f6b42;
+    --warn-bg: #33280f;
+    --warn-border: #7a5a1c;
   }
 }
 
@@ -918,4 +922,76 @@ kbd {
 
 .link-button:hover {
   text-decoration: underline;
+}
+
+/* --- Constraints: rules, refused turns, move limit ---------------------- */
+
+.rules {
+  margin: 0 0 20px;
+  padding: 10px 14px 10px 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.95rem;
+}
+
+.stat-limit {
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.move-button.not-allowed {
+  opacity: 0.4;
+}
+
+.notice {
+  padding: 8px 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: 8px;
+  background: var(--warn-bg);
+  font-size: 0.92rem;
+}
+
+.limit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+}
+
+.limit h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+
+/* --- Problem list search ------------------------------------------------ */
+
+.filter input[type='search'] {
+  min-height: 40px;
+  min-width: 190px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+@media (max-width: 600px) {
+  .filter-search {
+    flex: 1 1 100%;
+  }
+
+  .filter input[type='search'] {
+    min-width: 0;
+    width: 100%;
+  }
 }

@@ -19,7 +19,7 @@
  * goal far from the start: a cap of 6 takes about 0.3 s and a cap of 7 about
  * 4 s. Goals where every sticker counts are pruned much harder and run faster.
  */
-import { FACES, STICKER_COUNT, type CubeState, type Mask, type Move, type Turns } from './types';
+import { FACES, STICKER_COUNT, type CubeState, type Face, type Mask, type Move, type Turns } from './types';
 import { STICKERS, inLayer } from './layout';
 import { MOVE_TABLES } from './moves';
 
@@ -53,16 +53,38 @@ const FACE_SETS = Array.from({ length: ALL_FACES }, (_, i) => {
 const isOpposite = (a: number, b: number) => Math.abs(a - b) === 3;
 
 /**
+ * The rule that skips redundant sequences. `face` and `previous` are positions
+ * in FACES; pass -1 as `previous` for the first turn of a sequence.
+ *
+ * A turn is redundant after a turn of the same face (the two merge into one),
+ * and after a turn of the opposite face when it would come second in the
+ * "wrong" order: opposite faces do not affect each other, so "D U" does the
+ * same as "U D" and only one of the two needs to be tried.
+ *
+ * Skipping these loses no cube states; a test checks that directly.
+ */
+export function isRedundantTurn(face: number, previous: number): boolean {
+  return face === previous || (isOpposite(face, previous) && face < previous);
+}
+
+/**
  * The shortest sequence of at most `maxDepth` moves that takes `start` to a
  * state matching `goal` on every sticker the mask counts, or `null` if there is
  * none that short. An empty array means `start` already matches.
+ *
+ * With `allowedFaces`, only turns of those faces are tried, so the result is the
+ * shortest solution under that restriction.
  */
 export function findShortestSolution(
   start: CubeState,
   goal: CubeState,
   mask: Mask | undefined,
   maxDepth: number,
+  allowedFaces?: readonly Face[],
 ): Move[] | null {
+  const usable = allowedFaces
+    ? FACES.reduce((bits, face, i) => (allowedFaces.includes(face) ? bits | (1 << i) : bits), 0)
+    : ALL_FACES;
   const colorIndex = (state: CubeState) => Uint8Array.from(state, (c) => FACES.indexOf(c));
   const target = colorIndex(goal);
   const counted: number[] = [];
@@ -100,11 +122,11 @@ export function findShortestSolution(
     }
 
     // The very last move has to be on a face that holds every wrong sticker.
-    const candidates = remaining === 1 ? facesTouchingAll : ALL_FACES;
+    const candidates = remaining === 1 ? facesTouchingAll & usable : usable;
     const next = states[depth + 1];
     for (let face = 0; face < FACES.length; face++) {
       if ((candidates & (1 << face)) === 0) continue;
-      if (face === lastFace || (isOpposite(face, lastFace) && face < lastFace)) continue;
+      if (isRedundantTurn(face, lastFace)) continue;
       for (let turns = 1; turns <= 3; turns++) {
         const table = MOVE_TABLES[FACES[face]][turns as Turns];
         for (let i = 0; i < STICKER_COUNT; i++) next[i] = state[table[i]];
@@ -117,7 +139,7 @@ export function findShortestSolution(
 
   for (let depth = 0; depth <= maxDepth; depth++) {
     path.length = 0;
-    if (search(0, depth, -99)) return path.slice(0, depth);
+    if (search(0, depth, -1)) return path.slice(0, depth);
   }
   return null;
 }

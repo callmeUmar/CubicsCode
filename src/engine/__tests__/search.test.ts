@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ALL_MOVES,
+  FACES,
+  applyMove,
   applyMoves,
   crossMask,
   findShortestSolution,
   formatMoves,
+  isRedundantTurn,
   matchesGoal,
   randomScramble,
+  seededRandom,
   solvedState,
+  stateToString,
+  type CubeState,
 } from '..';
 
 const solved = solvedState();
@@ -63,5 +70,103 @@ describe('findShortestSolution', () => {
 
   it('respects the depth cap', () => {
     expect(findShortestSolution(applyMoves(solved, randomScramble(20, 1)), solved, undefined, 4)).toBeNull();
+  });
+});
+
+describe('findShortestSolution with only some faces allowed', () => {
+  it('uses only those faces', () => {
+    const start = applyMoves(solved, "R U R' U'");
+    const solution = findShortestSolution(start, solved, undefined, 4, ['R', 'U'])!;
+    expect(formatMoves(solution)).toBe("U R U' R'");
+  });
+
+  it('finds nothing when the needed face is not allowed', () => {
+    const start = applyMoves(solved, 'F');
+    expect(findShortestSolution(start, solved, undefined, 5, ['R', 'U'])).toBeNull();
+    expect(findShortestSolution(start, solved, undefined, 5, ['R', 'F'])).toHaveLength(1);
+  });
+
+  it('can need more moves than the unrestricted answer', () => {
+    // "D2" is one move, but with only U allowed the bottom layer cannot be fixed at all,
+    // while a top-layer half turn is still found.
+    expect(findShortestSolution(applyMoves(solved, 'U2'), solved, undefined, 3, ['U', 'R'])).toHaveLength(1);
+    expect(findShortestSolution(applyMoves(solved, 'D2'), solved, undefined, 3, ['U'])).toBeNull();
+  });
+});
+
+describe('skipping redundant sequences', () => {
+  const index = (face: string) => FACES.indexOf(face as (typeof FACES)[number]);
+
+  it('skips the same face twice in a row, and one order of each opposite pair', () => {
+    expect(isRedundantTurn(index('R'), index('R'))).toBe(true);
+    expect(isRedundantTurn(index('R'), index('U'))).toBe(false);
+    // Exactly one of "U D" and "D U" is kept, and likewise for the other pairs.
+    for (const [a, b] of [['U', 'D'], ['R', 'L'], ['F', 'B']]) {
+      expect(isRedundantTurn(index(a), index(b)) !== isRedundantTurn(index(b), index(a))).toBe(true);
+    }
+    // Nothing is redundant as the first turn.
+    for (let face = 0; face < 6; face++) expect(isRedundantTurn(face, -1)).toBe(false);
+  });
+
+  /** Every state reachable from solved in at most `depth` turns, with or without the rule. */
+  function reachable(depth: number, prune: boolean): Set<string> {
+    const seen = new Set<string>();
+    const walk = (state: CubeState, remaining: number, previous: number) => {
+      seen.add(stateToString(state));
+      if (remaining === 0) return;
+      for (const move of ALL_MOVES) {
+        const face = index(move.face);
+        if (prune && isRedundantTurn(face, previous)) continue;
+        walk(applyMove(state, move), remaining - 1, face);
+      }
+    };
+    walk(solved, depth, -1);
+    return seen;
+  }
+
+  it('loses no states: up to 4 moves, pruned and unpruned search reach the same set', () => {
+    // The engine finds 1, 18, 243, 3240 and 43239 new states at depths 0 to 4, which are
+    // the published counts of positions at each distance in the half-turn metric.
+    const expected = [1, 19, 262, 3502, 46741];
+    for (let depth = 0; depth <= 4; depth++) {
+      const all = reachable(depth, false);
+      const pruned = reachable(depth, true);
+      expect(pruned.size).toBe(all.size);
+      expect([...all].every((state) => pruned.has(state))).toBe(true);
+      expect(all.size).toBe(expected[depth]);
+    }
+  });
+
+  it('the search itself returns the true distance for every state within 3 moves', () => {
+    // Breadth-first search with no pruning gives the true distance of each state.
+    const distance = new Map<string, number>([[stateToString(solved), 0]]);
+    let frontier: CubeState[] = [solved];
+    const byDistance: CubeState[][] = [[solved]];
+    for (let depth = 1; depth <= 4; depth++) {
+      const next: CubeState[] = [];
+      for (const state of frontier) {
+        for (const move of ALL_MOVES) {
+          const moved = applyMove(state, move);
+          const key = stateToString(moved);
+          if (distance.has(key)) continue;
+          distance.set(key, depth);
+          next.push(moved);
+        }
+      }
+      byDistance.push(next);
+      frontier = next;
+    }
+    for (let depth = 0; depth <= 3; depth++) {
+      for (const state of byDistance[depth]) {
+        expect(findShortestSolution(state, solved, undefined, 4)).toHaveLength(depth);
+      }
+    }
+    // And for a seeded sample of the states exactly 4 moves away.
+    const random = seededRandom(4);
+    for (let i = 0; i < 300; i++) {
+      const state = byDistance[4][Math.floor(random() * byDistance[4].length)];
+      expect(findShortestSolution(state, solved, undefined, 3)).toBeNull();
+      expect(findShortestSolution(state, solved, undefined, 4)).toHaveLength(4);
+    }
   });
 });

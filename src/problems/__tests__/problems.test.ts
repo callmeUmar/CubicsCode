@@ -2,35 +2,56 @@ import { describe, expect, it } from 'vitest';
 import Cube from 'cubejs';
 import {
   STICKERS,
+  Z2_RELABEL,
   applyMoves,
   countMoves,
+  crossMask,
   flipAllEdges,
   invert,
   isSolved,
+  layerMask,
   matchesGoal,
   pieceKind,
   randomScramble,
+  relabelMoves,
   solvedState,
   stateToString,
 } from '../../engine';
+import { COLOR_NAMES } from '../../render/colors';
 import {
-  CUBE_SIZES,
+  MATCH_PROBLEMS,
   PROBLEMS,
+  PROVABLE_MOVES,
+  PUZZLES,
+  SKILL_TAGS,
   difficultyForMoves,
-  getProblem,
+  expectedDifficulty,
+  getMatchProblem,
   resolveProblem,
+  summaryRow,
   validateProblem,
   validateProblems,
+  validateSet,
+  type MatchProblem,
   type Problem,
+  type Puzzle,
+  type SkillTag,
 } from '..';
 
 const solved = solvedState();
-const byId = (id: string) => resolveProblem(getProblem(id)!);
+const byId = (id: string) => resolveProblem(getMatchProblem(id)!);
+
+/** The scramble a problem starts from, for problems whose start is written as moves. */
+function scrambleOf(problem: MatchProblem): string {
+  if (problem.start.kind !== 'scramble') throw new Error(`${problem.id} does not start from a scramble`);
+  return problem.start.moves;
+}
 
 describe('every problem', () => {
-  it('there are 10, numbered 1 to 10', () => {
+  it('there are 10, numbered 1 to 10, all of kind "match"', () => {
     expect(PROBLEMS).toHaveLength(10);
     expect(PROBLEMS.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(MATCH_PROBLEMS).toHaveLength(10);
   });
 
   // The same checks as `npm run validate`.
@@ -38,19 +59,46 @@ describe('every problem', () => {
     expect(validateProblems(PROBLEMS)).toEqual([]);
   });
 
-  it.each(PROBLEMS.map((p) => [p.id, p] as const))('%s: reference solves it, and no prefix already does', (_id, problem) => {
-    const { start, goal, mask, reference } = resolveProblem(problem);
-    expect(matchesGoal(applyMoves(start, reference), goal, mask)).toBe(true);
-    for (let n = 0; n < reference.length; n++) {
-      expect(matchesGoal(applyMoves(start, reference.slice(0, n)), goal, mask)).toBe(false);
+  it.each(MATCH_PROBLEMS.map((p) => [p.id, p] as const))(
+    '%s: reference solves it, and no prefix already does',
+    (_id, problem) => {
+      const { start, goal, mask, reference } = resolveProblem(problem);
+      expect(matchesGoal(applyMoves(start, reference), goal, mask)).toBe(true);
+      for (let n = 0; n < reference.length; n++) {
+        expect(matchesGoal(applyMoves(start, reference.slice(0, n)), goal, mask)).toBe(false);
+      }
+      expect(PUZZLES).toContain(problem.puzzle);
+    },
+  );
+
+  it('the first 10 carry the skill tags they were given', () => {
+    const tags = Object.fromEntries(PROBLEMS.map((p) => [p.id, p.tags]));
+    expect(tags).toEqual({
+      'one-twist-away': ['Warm-up'],
+      'undo-the-trigger': ['Warm-up'],
+      checkerboard: ['Patterns'],
+      superflip: ['Patterns'],
+      'white-cross': ['Decompose'],
+      'first-layer': ['Decompose'],
+      'the-full-solve': ['Decompose'],
+      'the-sune': ['Build a tool'],
+      'corner-cycle': ['Build a tool'],
+      'the-t-perm': ['Build a tool'],
+    });
+  });
+
+  it('the three algorithm problems say their starts are not yet independently checked', () => {
+    for (const id of ['the-sune', 'corner-cycle', 'the-t-perm']) {
+      expect(getMatchProblem(id)!.provenance.start.note).toBe(
+        'start built from the algorithm itself; independent check pending Step 8',
+      );
     }
-    expect(CUBE_SIZES).toContain(problem.cubeSize);
   });
 });
 
 describe('validation catches broken problems', () => {
-  const good = getProblem('undo-the-trigger')!;
-  const reasonsFor = (changes: Partial<Problem>) => validateProblem({ ...good, ...changes });
+  const good = getMatchProblem('undo-the-trigger')!;
+  const reasonsFor = (changes: Partial<MatchProblem>) => validateProblem({ ...good, ...changes });
 
   it('accepts a good problem', () => {
     expect(validateProblem(good)).toEqual([]);
@@ -69,13 +117,13 @@ describe('validation catches broken problems', () => {
   });
 
   it('a start that already matches the goal', () => {
-    const reasons = reasonsFor({ start: '', referenceSolution: '', bestKnownMoves: 0 });
+    const reasons = reasonsFor({ start: { kind: 'scramble', moves: '' }, referenceSolution: '', bestKnownMoves: 0 });
     expect(reasons).toContain('the start already matches the goal, so there is nothing to solve');
-    // Also under a mask: a bottom turn leaves the white cross intact.
-    const cross = getProblem('white-cross')!;
-    expect(validateProblem({ ...cross, start: 'D', referenceSolution: "D'", bestKnownMoves: 1 })).toContain(
-      'the start already matches the goal, so there is nothing to solve',
-    );
+    // Also under a mask: a top turn leaves the white cross on the bottom intact.
+    const cross = getMatchProblem('white-cross')!;
+    expect(
+      validateProblem({ ...cross, start: { kind: 'scramble', moves: 'U' }, referenceSolution: "U'", bestKnownMoves: 1 }),
+    ).toContain('the start already matches the goal, so there is nothing to solve');
   });
 
   it('missing title, tags, description or hints', () => {
@@ -100,7 +148,7 @@ describe('validation catches broken problems', () => {
   });
 
   it('moves that cannot be parsed', () => {
-    expect(reasonsFor({ start: 'R X' })[0]).toMatch(/cannot be read: Invalid move "X"/);
+    expect(reasonsFor({ start: { kind: 'scramble', moves: 'R X' } })[0]).toMatch(/cannot be read: Invalid move "X"/);
     expect(reasonsFor({ goal: { kind: 'state', stickers: 'UUU' } })[0]).toMatch(/cannot be read/);
   });
 
@@ -117,8 +165,8 @@ describe('validation catches broken problems', () => {
   });
 
   it('a long reference that claims provenOptimal', () => {
-    const tPerm = getProblem('the-t-perm')!;
-    expect(validateProblem({ ...tPerm, provenOptimal: true })[0]).toMatch(/provenOptimal can only be claimed up to 6 moves/);
+    const tPerm = getMatchProblem('the-t-perm')!;
+    expect(validateProblem({ ...tPerm, provenOptimal: true })[0]).toMatch(/provenOptimal can only be claimed up to 7 moves/);
   });
 
   it('a difficulty that breaks the rule without a written reason', () => {
@@ -134,46 +182,248 @@ describe('validation catches broken problems', () => {
   });
 });
 
+describe('validation: data model v2 checks', () => {
+  const good = getMatchProblem('undo-the-trigger')!;
+  const reasonsFor = (changes: Partial<MatchProblem>) => validateProblem({ ...good, ...changes });
+
+  it('a puzzle that does not exist', () => {
+    expect(reasonsFor({ puzzle: '4x4' as Puzzle })).toEqual(['puzzle must be one of 3x3 (got "4x4")']);
+  });
+
+  it('a tag from outside the closed set', () => {
+    expect(reasonsFor({ tags: ['Warm-up', 'First layer' as SkillTag] })).toEqual([
+      `tag "First layer" is not a skill tag (allowed: ${SKILL_TAGS.join(', ')})`,
+    ]);
+    for (const tag of SKILL_TAGS) expect(reasonsFor({ tags: [tag] })).toEqual([]);
+  });
+
+  it('a kind that is declared but not implemented yet', () => {
+    const { id, number, title, puzzle, difficulty, tags, description, hints, provenance } = good;
+    const common = { id, number, title, puzzle, difficulty, tags, description, hints, provenance };
+    const start = { kind: 'scramble', moves: '' } as const;
+    const goal = { kind: 'solved' } as const;
+    const others: Problem[] = [
+      { ...common, kind: 'predict', start, sequence: 'R U', options: ['R U', "U' R'", "L' U'", 'R'] },
+      { ...common, kind: 'possible', position: stateToString(solved), answer: 'possible', explanation: 'x' },
+      { ...common, kind: 'cycle', sequence: 'R U' },
+      { ...common, kind: 'multi', cubes: [{ start, goal }], moveMode: 'shared', referenceSolutions: ['R'] },
+      { ...common, kind: 'chain', start, stages: [{ title: 'One', goal }], referenceSolutions: ['R'] },
+    ];
+    for (const problem of others) {
+      expect(validateProblem(problem)).toEqual([`kind "${problem.kind}" is not implemented yet`]);
+    }
+  });
+
+  it('a kind that does not exist at all', () => {
+    expect(validateProblem({ ...good, kind: 'riddle' } as unknown as Problem)).toEqual([
+      'kind must be one of match, predict, possible, cycle, multi, chain (got "riddle")',
+    ]);
+  });
+
+  it('a reference that turns the same face twice in a row', () => {
+    // Still solves it, since R R' R is just R.
+    const reasons = reasonsFor({ referenceSolution: "U R R' R U' R'", bestKnownMoves: 6 });
+    expect(reasons).toContain("the reference solution turns the same face twice in a row (R R')");
+  });
+
+  it('a reference that uses a face the constraints do not allow', () => {
+    expect(reasonsFor({ constraints: { allowedMoves: ['R', 'F'] } })).toContain(
+      "the reference solution uses U, U', but only turns of R, F are allowed",
+    );
+    expect(reasonsFor({ constraints: { allowedMoves: ['R', 'U'] } })).toEqual([]);
+  });
+
+  it('a reference that is longer than maxMoves', () => {
+    const reasons = reasonsFor({ constraints: { maxMoves: 3 } });
+    expect(reasons).toContain('the reference solution takes 4 moves, but the limit is 3');
+    expect(reasonsFor({ constraints: { maxMoves: 4 } })).toEqual([]);
+  });
+
+  it('a maxMoves below bestKnownMoves', () => {
+    const reasons = reasonsFor({ bestKnownMoves: 5, constraints: { maxMoves: 4 } });
+    expect(reasons).toContain('maxMoves is 4 but bestKnownMoves is 5, so no known solution fits the limit');
+  });
+
+  it('constraints that make no sense', () => {
+    expect(reasonsFor({ constraints: { allowedMoves: [] } })).toContain(
+      'constraints: allowedMoves must list at least one face',
+    );
+    expect(reasonsFor({ constraints: { allowedMoves: ['R', 'M' as 'R'] } })).toContain(
+      'constraints: allowedMoves contains "M", which is not a face',
+    );
+    for (const maxMoves of [0, -2, 2.5]) {
+      expect(reasonsFor({ constraints: { maxMoves } })).toContain(
+        `constraints: maxMoves must be a whole number of at least 1 (got ${maxMoves})`,
+      );
+    }
+  });
+
+  it('with allowed faces, "shortest" means shortest using those faces', () => {
+    expect(reasonsFor({ constraints: { allowedMoves: ['R', 'U'], maxMoves: 4 } })).toEqual([]);
+  });
+
+  it('the same puzzle twice: same start, goal and mask', () => {
+    const copy = { ...good, id: 'copy', number: 99 };
+    expect(validateSet([good, copy])).toEqual([
+      { problemId: 'copy', reason: 'has the same start, goal and mask as "undo-the-trigger" (number 2)' },
+    ]);
+    // The same start written a different way is still the same puzzle.
+    const rewritten = { ...copy, start: { kind: 'state', stickers: stateToString(applyMoves(solved, "R U R' U'")) } as const };
+    expect(validateSet([good, rewritten])).toHaveLength(1);
+    // A different start is a different puzzle.
+    expect(validateSet([good, { ...copy, start: { kind: 'scramble', moves: 'R U' } as const }])).toEqual([]);
+  });
+
+  it('duplicates are judged on the stickers that count', () => {
+    const cross = getMatchProblem('white-cross')!;
+    const other = { ...cross, id: 'cross-2', number: 98 };
+    // Same mask, and a goal that differs only where the mask does not look: the same puzzle.
+    const goalElsewhere = { kind: 'moves', moves: 'U' } as const;
+    expect(validateSet([cross, { ...other, goal: goalElsewhere }])).toHaveLength(1);
+    // A different mask asks for something else: not a duplicate.
+    expect(validateSet([cross, { ...other, mask: layerMask('D') }])).toEqual([]);
+  });
+
+  it('provenance that is missing or incomplete', () => {
+    const { start, goal, reference } = good.provenance;
+    expect(reasonsFor({ provenance: { goal, reference } })).toEqual(['provenance is missing for "start"']);
+    expect(reasonsFor({ provenance: { start, goal, reference: { source: 'guess' as 'memory' } } })).toEqual([
+      'provenance for "reference" has an unknown source "guess" (allowed: memory, solver, search, constructed, computed, legacy)',
+    ]);
+    expect(reasonsFor({ provenance: { start, goal, reference: { source: 'memory' } } })).toEqual([
+      'provenance for "reference" says it came from memory but not how it was verified',
+    ]);
+    expect(reasonsFor({ provenance: { start: { source: 'constructed' }, goal, reference } })).toEqual([
+      'provenance for "start" says it was constructed but does not name the script and seed',
+    ]);
+    expect(reasonsFor({ provenance: { start: { source: 'legacy' }, goal, reference } })).toEqual([]);
+  });
+
+  it('a start can be a scramble or a sticker state, and nothing else', () => {
+    const stickers = stateToString(applyMoves(solved, "R U R' U'"));
+    expect(reasonsFor({ start: { kind: 'state', stickers } })).toEqual([]);
+    expect(reasonsFor({ start: { kind: 'state', stickers: stickers.slice(1) } })[0]).toMatch(/cannot be read: A state needs 54/);
+    expect(reasonsFor({ start: { kind: 'moves', moves: 'R' } as unknown as MatchProblem['start'] })[0]).toMatch(
+      /cannot be read: Unknown kind of start: "moves"/,
+    );
+    expect(reasonsFor({ start: "R U R' U'" as unknown as MatchProblem['start'] })[0]).toMatch(/cannot be read/);
+  });
+
+  it('a 7-move reference is proven by searching every sequence up to 6 moves', () => {
+    expect(PROVABLE_MOVES).toBe(7);
+    const sune = getMatchProblem('the-sune')!;
+    expect(sune.bestKnownMoves).toBe(7);
+    expect(sune.provenOptimal).toBe(true);
+    expect(validateProblem({ ...sune, provenOptimal: undefined })).toEqual([
+      'the search shows no shorter solution exists, so this should be marked provenOptimal: true',
+    ]);
+  });
+
+  it('the difficulty table, for every kind', () => {
+    const base = { ...good, difficultyNote: undefined };
+    const start = { kind: 'scramble', moves: '' } as const;
+    const goal = { kind: 'solved' } as const;
+    const moves = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? 'R' : 'U')).join(' ');
+
+    expect([8, 9, 14, 15].map((n) => expectedDifficulty({ ...base, bestKnownMoves: n }))).toEqual([
+      'Easy', 'Medium', 'Medium', 'Hard',
+    ]);
+    const predict = (n: number): Problem => ({ ...base, kind: 'predict', start, sequence: moves(n), options: ['R', 'U', 'F', 'B'] });
+    expect([3, 4, 6, 7].map((n) => expectedDifficulty(predict(n)))).toEqual(['Easy', 'Medium', 'Medium', 'Hard']);
+
+    const multi = (moveMode: 'shared' | 'independent', lengths: number[]): Problem => ({
+      ...base, kind: 'multi', moveMode, cubes: lengths.map(() => ({ start, goal })), referenceSolutions: lengths.map(moves),
+    });
+    // Shared: one list turns every cube, so its length is the measure.
+    expect(expectedDifficulty(multi('shared', [8]))).toBe('Easy');
+    expect(expectedDifficulty(multi('shared', [9]))).toBe('Medium');
+    // Independent: the lengths add up.
+    expect(expectedDifficulty(multi('independent', [4, 4]))).toBe('Easy');
+    expect(expectedDifficulty(multi('independent', [8, 7]))).toBe('Hard');
+
+    const chain = (lengths: number[]): Problem => ({
+      ...base, kind: 'chain', start, stages: lengths.map((_, i) => ({ title: `Stage ${i + 1}`, goal })), referenceSolutions: lengths.map(moves),
+    });
+    expect(expectedDifficulty(chain([3, 5]))).toBe('Easy');
+    expect(expectedDifficulty(chain([5, 5, 5]))).toBe('Hard');
+
+    // No rule for these two: the difficulty is set by hand.
+    expect(expectedDifficulty({ ...base, kind: 'cycle', sequence: 'R U' })).toBeNull();
+    expect(
+      expectedDifficulty({ ...base, kind: 'possible', position: stateToString(solved), answer: 'possible', explanation: 'x' }),
+    ).toBeNull();
+  });
+
+  it('the summary row lists what the validate table shows', () => {
+    expect(summaryRow(good)).toEqual({
+      number: 2,
+      id: 'undo-the-trigger',
+      kind: 'match',
+      difficulty: 'Easy',
+      tags: 'Warm-up',
+      bestKnownMoves: '4',
+      provenOptimal: 'yes',
+      constraints: '-',
+    });
+    expect(summaryRow({ ...good, constraints: { allowedMoves: ['R', 'U'], maxMoves: 4 } }).constraints).toBe(
+      'only R U, max 4',
+    );
+    expect(summaryRow(getMatchProblem('the-t-perm')!).provenOptimal).toBe('no');
+  });
+});
+
 describe('specific problems', () => {
   it('3. Checkerboard: each face alternates with its opposite colour', () => {
     const { goal } = byId('checkerboard');
     expect(stateToString(goal)).toBe('UDUDUDUDURLRLRLRLRFBFBFBFBFDUDUDUDUDLRLRLRLRLBFBFBFBFB');
   });
 
-  it('4. White Cross: an 8-move seeded scramble, 14 stickers count', () => {
-    const { problem, mask } = byId('white-cross');
-    expect(problem.start).toBe(randomScramble(8, 3));
+  it('4. White Cross: on the bottom, where white is; a seeded scramble relabelled through z2', () => {
+    const { problem, mask, goal } = byId('white-cross');
+    expect(scrambleOf(problem)).toBe(relabelMoves(randomScramble(8, 3), Z2_RELABEL));
+    expect(mask).toEqual(crossMask('D'));
     expect(mask.filter(Boolean)).toHaveLength(14);
+    // The cross is on the D face, and D is the white face.
+    const crossOnBottom = STICKERS.filter((s) => s.face === 'D' && mask[s.index]);
+    expect(crossOnBottom).toHaveLength(5);
+    expect(crossOnBottom.every((s) => COLOR_NAMES[goal[s.index]] === 'white')).toBe(true);
+    // Its reference is the old top-layer reference with the same relabelling.
+    expect(problem.referenceSolution).toBe(relabelMoves("D B' R2 F2 L'", Z2_RELABEL));
   });
 
-  it('5. First Layer: a seeded scramble, 26 stickers count', () => {
-    const { problem, mask } = byId('first-layer');
-    expect(problem.start).toBe(randomScramble(10, 5));
+  it('5. First Layer: on the bottom; scramble and reference relabelled through z2', () => {
+    const { problem, mask, goal } = byId('first-layer');
+    expect(scrambleOf(problem)).toBe(relabelMoves(randomScramble(10, 5), Z2_RELABEL));
+    expect(mask).toEqual(layerMask('D'));
     expect(mask.filter(Boolean)).toHaveLength(26);
+    expect(STICKERS.filter((s) => s.face === 'D').every((s) => mask[s.index] && COLOR_NAMES[goal[s.index]] === 'white')).toBe(true);
+    expect(problem.referenceSolution).toBe(relabelMoves("U' R D' R' F' U2 R F L", Z2_RELABEL));
   });
 
   it('6. The Sune: start is the inverse of the Sune', () => {
-    expect(getProblem('the-sune')!.start).toBe("R U2 R' U' R U' R'");
+    expect(scrambleOf(getMatchProblem('the-sune')!)).toBe("R U2 R' U' R U' R'");
   });
 
   it('7. Corner Cycle: the rotation-free A-perm moves exactly three top corners', () => {
     const { problem, start } = byId('corner-cycle');
+    const scramble = scrambleOf(problem);
     expect(problem.referenceSolution).toBe("R' F R' B2 R F' R' B2 R2");
-    expect(problem.start).toBe(invert(problem.referenceSolution));
+    expect(scramble).toBe(invert(problem.referenceSolution));
     const changed = STICKERS.filter((s) => start[s.index] !== solved[s.index]);
     const cubies = new Set(changed.map((s) => s.cubie.join(',')));
     expect(cubies.size).toBe(3);
     expect(changed.every((s) => pieceKind(s.cubie) === 'corner' && s.cubie[1] === 1)).toBe(true);
     // A three-cycle: doing it three times is the identity, once or twice is not.
-    const twice = applyMoves(start, problem.start);
+    const twice = applyMoves(start, scramble);
     expect(isSolved(twice)).toBe(false);
-    expect(isSolved(applyMoves(twice, problem.start))).toBe(true);
+    expect(isSolved(applyMoves(twice, scramble))).toBe(true);
   });
 
   it('8. The T-Perm: is its own inverse and swaps two edges and two corners of the top', () => {
     const { problem, start } = byId('the-t-perm');
-    expect(problem.start).toBe("R U R' U' R' F R2 U' R' U' R U R' F'");
-    expect(isSolved(applyMoves(start, problem.start))).toBe(true);
+    const scramble = scrambleOf(problem);
+    expect(scramble).toBe("R U R' U' R' F R2 U' R' U' R U R' F'");
+    expect(isSolved(applyMoves(start, scramble))).toBe(true);
     const changed = STICKERS.filter((s) => start[s.index] !== solved[s.index]);
     const kinds = new Map(changed.map((s) => [s.cubie.join(','), pieceKind(s.cubie)]));
     expect([...kinds.values()].sort()).toEqual(['corner', 'corner', 'edge', 'edge']);
@@ -189,10 +439,11 @@ describe('specific problems', () => {
 
   it('10. The Full Solve: a seeded 20-move scramble, and cubejs agrees the reference solves it', () => {
     const { problem } = byId('the-full-solve');
-    expect(problem.start).toBe(randomScramble(20, 2026));
-    expect(countMoves(problem.start)).toBe(20);
+    const scramble = scrambleOf(problem);
+    expect(scramble).toBe(randomScramble(20, 2026));
+    expect(countMoves(scramble)).toBe(20);
     const cube = new Cube();
-    cube.move(problem.start);
+    cube.move(scramble);
     cube.move(problem.referenceSolution);
     expect(cube.isSolved()).toBe(true);
   });

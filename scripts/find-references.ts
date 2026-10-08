@@ -6,8 +6,15 @@
  * Nothing here ships to the browser. The output is pasted into the problem
  * data files, and src/problems/__tests__/problems.test.ts verifies it.
  *
- *  - White Cross / First Layer: shortest solution for the masked goal, found
- *    with an iterative-deepening search guided by exact distance tables.
+ *  - White Cross and First Layer are built on the bottom (D) layer. Their
+ *    scrambles are seeded random scrambles relabelled through z2 (the whole cube
+ *    turned upside down: U<->D, R<->L, F and B unchanged, directions unchanged),
+ *    which is how they were moved from the top layer to the bottom.
+ *  - White Cross: the shortest solution, from the engine's findShortestSolution.
+ *  - First Layer: the shortest solution, from the iterative-deepening search in
+ *    this file, which is guided by exact distance tables and so reaches deeper
+ *    than the engine's search can. It is found for the top-layer version and
+ *    relabelled through z2 together with the scramble.
  *  - The Full Solve: the Kociemba two-phase solver from the `cubejs` package
  *    (short, but not guaranteed shortest).
  */
@@ -19,14 +26,17 @@ import {
   applyMoves,
   countMoves,
   crossMask,
+  findShortestSolution,
   flipAllEdges,
   formatMoves,
   layerMask,
   matchesGoal,
   pieceKind,
   randomScramble,
+  relabelMoves,
   solvedState,
   stateToString,
+  Z2_RELABEL,
   type CubeState,
   type Mask,
   type Move,
@@ -111,13 +121,21 @@ function report(title: string, scramble: string, solution: string) {
   console.log(`  solution: ${solution}   (${countMoves(solution)} moves)`);
 }
 
-// Problem 4: White Cross
-const crossScramble = randomScramble(CROSS_SCRAMBLE.length, CROSS_SCRAMBLE.seed);
-report('4. White Cross', crossScramble, shortestSolution(crossScramble, crossMask('U'), CROSS_SCRAMBLE.length));
+// Problem 4: White Cross (on the bottom layer)
+const crossScramble = relabelMoves(randomScramble(CROSS_SCRAMBLE.length, CROSS_SCRAMBLE.seed), Z2_RELABEL);
+const crossSolution = findShortestSolution(applyMoves(solved, crossScramble), solved, crossMask('D'), 6);
+if (!crossSolution) throw new Error('White Cross: no solution within 6 moves');
+report('4. White Cross', crossScramble, formatMoves(crossSolution));
 
-// Problem 5: First Layer
-const layerScramble = randomScramble(LAYER_SCRAMBLE.length, LAYER_SCRAMBLE.seed);
-report('5. First Layer', layerScramble, shortestSolution(layerScramble, layerMask('U'), LAYER_SCRAMBLE.length));
+// Problem 5: First Layer (on the bottom layer). Solved for the top layer, as it was
+// first made, and then both the scramble and the solution are relabelled through z2.
+const topLayerScramble = randomScramble(LAYER_SCRAMBLE.length, LAYER_SCRAMBLE.seed);
+const topLayerSolution = shortestSolution(topLayerScramble, layerMask('U'), LAYER_SCRAMBLE.length);
+report(
+  '5. First Layer',
+  relabelMoves(topLayerScramble, Z2_RELABEL),
+  relabelMoves(topLayerSolution, Z2_RELABEL),
+);
 
 // Problem 9: Superflip goal state and the known 20-move sequence
 const superflip = flipAllEdges(solved);

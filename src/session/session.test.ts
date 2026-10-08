@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { applyMoves, formatMoves, matchesGoal, parseMoves, simplifyMoves, type Move } from '../engine';
-import { PROBLEMS, getProblem, resolveProblem } from '../problems';
+import { MATCH_PROBLEMS, getMatchProblem, resolveProblem, type MatchProblem } from '../problems';
 import { buildAttempt } from './attempt';
 import { createSessionReducer, initialSession, moveCount, type SessionAction, type SessionState } from './session';
 
 /** The session actions that need a timestamp, written without one; `play` fills it in. */
 type Step = string | 'undo' | 'double' | SessionAction;
 
-/** Plays moves and actions against a problem, 500 ms apart, starting at `startTime`. */
-function play(id: string, steps: Step[], startTime = 1000) {
-  const problem = resolveProblem(getProblem(id)!);
+/**
+ * Plays moves and actions against a problem, 500 ms apart, starting at `startTime`.
+ * `changes` alters the problem first, for example to give it constraints.
+ */
+function play(id: string, steps: Step[], startTime = 1000, changes: Partial<MatchProblem> = {}) {
+  const problem = resolveProblem({ ...getMatchProblem(id)!, ...changes });
   const reduce = createSessionReducer(problem);
   let now = startTime;
   let state: SessionState = initialSession(problem);
@@ -60,7 +63,7 @@ describe('session', () => {
   });
 
   it('solving every problem with its reference solution reports bestKnownMoves', () => {
-    for (const p of PROBLEMS) {
+    for (const p of MATCH_PROBLEMS) {
       const { state } = play(p.id, [p.referenceSolution]);
       expect(state.status).toBe('solved');
       expect(state.result?.moves).toBe(p.bestKnownMoves);
@@ -68,9 +71,9 @@ describe('session', () => {
   });
 
   it('accepts a masked goal reached a different way', () => {
-    // The white cross can be finished with extra bottom-layer turns in between.
-    // "D D'" is one visit to the bottom face, so it counts as one move.
-    const { state } = play('white-cross', ["D B' R2 F2 D D' L'"]);
+    // The white cross on the bottom can be finished with extra top-layer turns in between.
+    // "U U'" is one visit to the top face, so it counts as one move.
+    const { state } = play('white-cross', ["U B' L2 F2 U U' R'"]);
     expect(state.status).toBe('solved');
     expect(state.moves).toHaveLength(7);
     expect(state.result?.moves).toBe(6);
@@ -265,7 +268,7 @@ describe('whether the reference solution was viewed', () => {
 });
 
 describe('buildAttempt', () => {
-  const problemOf = (id: string) => getProblem(id)!;
+  const problemOf = (id: string) => getMatchProblem(id)!;
 
   it('is null before the first move', () => {
     expect(buildAttempt(problemOf('one-twist-away'), play('one-twist-away', []).state)).toBeNull();
@@ -300,5 +303,109 @@ describe('buildAttempt', () => {
       timeMs: 1000,
       solutionViewed: true,
     });
+  });
+});
+
+describe('constraints: allowed faces', () => {
+  const onlyRU = { constraints: { allowedMoves: ['R', 'U'] } } as const;
+
+  it('a turn of a face that is not allowed does not happen and is not recorded', () => {
+    const { state, problem } = play('undo-the-trigger', ['F'], 1000, onlyRU);
+    expect(state.cube).toEqual(problem.start);
+    expect(state.moves).toEqual([]);
+    expect(state.status).toBe('ready');
+    expect(state.startedAt).toBeNull();
+    expect(state.rejected).toEqual({ face: 'F', seq: 1 });
+  });
+
+  it('refusals are numbered, and an accepted turn clears the notice', () => {
+    const { state: twice } = play('undo-the-trigger', ["F L'"], 1000, onlyRU);
+    expect(twice.rejected).toEqual({ face: 'L', seq: 2 });
+    const { state: after } = play('undo-the-trigger', ['F U'], 1000, onlyRU);
+    expect(after.rejected).toBeNull();
+    expect(recorded(after)).toBe('U');
+  });
+
+  it('the problem can still be solved with the allowed faces', () => {
+    const { state } = play('undo-the-trigger', ["U F R B2 U' R'"], 1000, onlyRU);
+    expect(state.status).toBe('solved');
+    expect(recorded(state)).toBe("U R U' R'");
+    expect(state.result?.moves).toBe(4);
+  });
+
+  it('with no constraints nothing is refused', () => {
+    const { state } = play('undo-the-trigger', ['F']);
+    expect(state.rejected).toBeNull();
+    expect(recorded(state)).toBe('F');
+  });
+});
+
+describe('constraints: move limit', () => {
+  const max4 = { constraints: { maxMoves: 4 } } as const;
+
+  it('solving within the limit is a normal solve', () => {
+    const { state } = play('undo-the-trigger', ["U R U' R'"], 1000, max4);
+    expect(state.status).toBe('solved');
+    expect(state.result?.moves).toBe(4);
+  });
+
+  it('passing the limit ends the attempt, with the turn made and recorded', () => {
+    const { state, problem, reduce } = play('undo-the-trigger', ['F B L D U'], 1000, max4);
+    expect(state.status).toBe('limit');
+    expect(state.result).toBeNull();
+    expect(recorded(state)).toBe('F B L D U');
+    expect(moveCount(state)).toBe(5);
+    expect(state.cube).toEqual(applyMoves(problem.start, 'F B L D U'));
+    // Input is locked until reset.
+    expect(reduce(state, { type: 'move', move: move('R'), now: 9999 })).toBe(state);
+    expect(reduce(state, { type: 'undo', now: 9999 })).toBe(state);
+    expect(reduce(state, { type: 'reset' }).status).toBe('ready');
+  });
+
+  it('turning the same face again at the limit does not end the attempt', () => {
+    const { state } = play('undo-the-trigger', ['F B L D D D'], 1000, max4);
+    expect(state.status).toBe('playing');
+    expect(moveCount(state)).toBe(4);
+  });
+
+  it('reaching the goal one move too late is not a solve', () => {
+    // Five moves: a wasted D D' pair of visits would be one move, so waste two different faces.
+    const { state } = play('undo-the-trigger', ["D D' U R U' R'"], 1000, max4);
+    expect(state.status).toBe('limit');
+    expect(state.result).toBeNull();
+  });
+
+  it('an undo that passes the limit ends the attempt too', () => {
+    // Four moves, then the first undo joins the last visit (D D'), which is still four...
+    const { state: oneUndo } = play('undo-the-trigger', ['F B L D', 'undo'], 1000, max4);
+    expect(oneUndo.status).toBe('playing');
+    expect(moveCount(oneUndo)).toBe(4);
+    // ...but the second undo turns a different face (L'), which makes five.
+    const { state } = play('undo-the-trigger', ['F B L D', 'undo', 'undo'], 1000, max4);
+    expect(recorded(state)).toBe("F B L D D' L'");
+    expect(state.status).toBe('limit');
+  });
+
+  it('an attempt ended by the limit is stored as unsolved', () => {
+    const { state } = play('undo-the-trigger', ['F B L D U'], 1000, max4);
+    expect(buildAttempt(getMatchProblem('undo-the-trigger')!, state)).toMatchObject({ solved: false, moveCount: 5 });
+  });
+});
+
+describe('replay before solving (review mode only)', () => {
+  it('is refused by default and allowed with the replayAnytime option', () => {
+    const problem = resolveProblem(getMatchProblem('the-sune')!);
+    const fresh = initialSession(problem);
+    const start = { type: 'replayStart', source: 'reference', moves: problem.reference } as const;
+    expect(createSessionReducer(problem)(fresh, start)).toBe(fresh);
+
+    const reduce = createSessionReducer(problem, { replayAnytime: true });
+    let state = reduce(fresh, start);
+    expect(state.status).toBe('replaying');
+    while (state.status === 'replaying') state = reduce(state, { type: 'replayStep' });
+    expect(matchesGoal(state.cube, problem.goal, problem.mask)).toBe(true);
+    // Nothing was recorded as an attempt.
+    expect(state.moves).toEqual([]);
+    expect(state.result).toBeNull();
   });
 });

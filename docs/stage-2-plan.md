@@ -119,7 +119,7 @@ as in standard notation.
 **Colour scheme (Decision 1, from Step 3 on):** U yellow, D white, F green, B blue,
 R orange, L red. This is the standard scheme (white U, green F, red R) with the whole
 cube turned by z2, so the first layer on D is white and the last layer on U is yellow.
-Until Step 3 lands, the code still has white on U.
+The code has used this scheme since Step 3.
 
 **Numbering:** existing problems keep their numbers. New problems get the next
 numbers in the order they are added. Ids are stable kebab-case slugs.
@@ -679,3 +679,40 @@ left open for the owner.
 - Commits: the owner committed the work as e3198a1 ("Adding new layers"); the
   approval was then recorded as "Stage 2 – Step 2: Silent move recording and
   Algorithm panel".
+
+### 2026-10-08 – Step 3: Data model v2, skill tags, constraints, filters, review mode (awaiting approval)
+
+- Data model v2 (section C): `puzzle`, `kind`, start as scramble or sticker state,
+  constraints, provenance, and the difficulty table for all six kinds. All six kinds
+  are declared; only "match" is implemented, and validate fails the others with
+  `kind "..." is not implemented yet`.
+- The 10 problems were converted to kind "match" and re-tagged with the skill tags.
+  None needed the "legacy" provenance value: every origin is known.
+- Decision 1 (colours): the scheme is now U yellow, D white, F green, B blue,
+  R orange, L red, with a test that derives it from the standard scheme by a z2
+  turn using the engine's geometry. White Cross and First Layer moved to D by
+  relabelling through z2 (`relabelMoves`, applied by `scripts/find-references.ts`).
+  For White Cross the engine's search on the D version gives the same reference as
+  the relabelled one.
+- Decision 3 (proof limit 7): `PROVABLE_MOVES` is 7. The Sune (7 moves) is now
+  proven optimal by the depth-6 search. A test shows the search's pruning loses no
+  states up to depth 4, and another checks the search returns the true distance for
+  every state within 3 moves and a sample at 4.
+- Decision 4: Sune, Corner Cycle and T-Perm carry the provenance note "start built
+  from the algorithm itself; independent check pending Step 8".
+- Constraints: `judgeMove` and `constraintViolations` in the engine; the session
+  refuses turns of faces that are not allowed and ends the attempt with "Move limit
+  reached" when the count passes `maxMoves`. No stored problem has constraints yet.
+- Validator: the eight new checks, plus provenance completeness and well-formed
+  constraints; a summary table at the end.
+- Problem list: title search plus combinable puzzle, difficulty, tag and status
+  filters. Gallery chips use the skill tags.
+- Review mode at `/gallery?review=1`, development builds only: start picture,
+  scramble, reference, optimality, validator result, provenance and "Replay
+  reference". The production bundle contains none of it; the one trace is an unused
+  `replayAnytime` option on the session reducer.
+- Correction: a count typed from memory in a new test (43,254 positions at distance
+  4) was wrong; the engine computes 43,239, which is the published figure.
+- Checks: `npm test` 170 passed (116 before); `npm run validate` exit 0, 10 of 10;
+  `npm run build` succeeds.
+- Next: Step 4 – Batch 1: Warm-up. Not started.

@@ -12,7 +12,7 @@ import cornerCycle from './data/07-corner-cycle';
 import theTPerm from './data/08-the-t-perm';
 import superflip from './data/09-superflip';
 import theFullSolve from './data/10-the-full-solve';
-import type { Problem } from './types';
+import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
   oneTwistAway,
@@ -31,8 +31,17 @@ export function getProblem(id: string): Problem | undefined {
   return PROBLEMS.find((p) => p.id === id);
 }
 
-/** Every tag in use, in order of first appearance. */
-export const ALL_TAGS: readonly string[] = [...new Set(PROBLEMS.flatMap((p) => p.tags))];
+/** Like getProblem, but only for problems of kind "match". */
+export function getMatchProblem(id: string): MatchProblem | undefined {
+  const problem = getProblem(id);
+  return problem && isMatchProblem(problem) ? problem : undefined;
+}
+
+/** The skill tags that at least one problem uses, in the order of the closed set. */
+export const ALL_TAGS: readonly SkillTag[] = SKILL_TAGS.filter((tag) => PROBLEMS.some((p) => p.tags.includes(tag)));
+
+/** The problems the app can play today. */
+export const MATCH_PROBLEMS: readonly MatchProblem[] = PROBLEMS.filter(isMatchProblem);
 
 export * from './types';
 export * from './resolve';

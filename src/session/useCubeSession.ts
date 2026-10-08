@@ -1,17 +1,24 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Move } from '../engine';
-import type { Problem, ResolvedProblem } from '../problems';
+import type { MatchProblem, ResolvedProblem } from '../problems';
 import { store } from '../storage';
 import { buildAttempt } from './attempt';
-import { createSessionReducer, initialSession, type ReplaySource, type SessionState } from './session';
+import {
+  createSessionReducer,
+  initialSession,
+  type ReplaySource,
+  type SessionOptions,
+  type SessionState,
+} from './session';
 
 /** Pause before the first replayed move, then the gap between moves. */
 const REPLAY_LEAD_MS = 700;
 const REPLAY_STEP_MS = 520;
 
 /** One attempt at a problem: the session state plus the actions the UI can take. */
-export function useCubeSession(problem: ResolvedProblem) {
-  const reducer = useMemo(() => createSessionReducer(problem), [problem]);
+export function useCubeSession(problem: ResolvedProblem, options?: SessionOptions) {
+  const replayAnytime = options?.replayAnytime;
+  const reducer = useMemo(() => createSessionReducer(problem, { replayAnytime }), [problem, replayAnytime]);
   const [state, dispatch] = useReducer(reducer, problem, (p) => initialSession(p));
 
   const actions = useMemo(
@@ -44,7 +51,7 @@ export function useCubeSession(problem: ResolvedProblem) {
  * goal is reached. The returned function stores an unfinished attempt as
  * abandoned; call it before Reset. It also runs by itself when the page is left.
  */
-export function useAttemptRecorder(problem: Problem, state: SessionState): () => void {
+export function useAttemptRecorder(problem: MatchProblem, state: SessionState): () => void {
   const latest = useRef(state);
   latest.current = state;
 
@@ -64,11 +71,12 @@ export function useAttemptRecorder(problem: Problem, state: SessionState): () =>
   return saveIfAbandoned;
 }
 
-/** Milliseconds on the clock: zero before the first move, frozen once solved. */
+/** Milliseconds on the clock: zero before the first move, frozen once the attempt has ended. */
 export function useElapsed(state: SessionState): number {
   const { startedAt, result } = state;
   const [now, setNow] = useState(() => Date.now());
-  const running = startedAt !== null && result === null;
+  const ended = result !== null || state.status === 'limit';
+  const running = startedAt !== null && !ended;
 
   useEffect(() => {
     if (!running) return;
@@ -79,6 +87,8 @@ export function useElapsed(state: SessionState): number {
 
   if (result) return result.timeMs;
   if (startedAt === null) return 0;
+  // Ended by the move limit: the clock stopped at the last turn.
+  if (ended) return state.moves[state.moves.length - 1]?.t ?? 0;
   return Math.max(0, now - startedAt);
 }
 

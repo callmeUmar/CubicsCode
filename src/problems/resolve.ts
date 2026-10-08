@@ -5,21 +5,35 @@ import {
   parseMoves,
   solvedState,
   stateFromString,
+  type Constraints,
   type CubeState,
   type Mask,
   type Move,
 } from '../engine';
-import type { GoalSpec, Problem } from './types';
+import type { GoalSpec, MatchProblem, StartSpec } from './types';
 
+/** A match problem with its start, goal and reference worked out. */
 export interface ResolvedProblem {
-  readonly problem: Problem;
+  readonly problem: MatchProblem;
   readonly start: CubeState;
   readonly goal: CubeState;
   readonly mask: Mask;
   readonly reference: readonly Move[];
+  readonly constraints: Constraints | undefined;
 }
 
-function resolveGoal(goal: GoalSpec): CubeState {
+export function resolveStart(start: StartSpec): CubeState {
+  switch (start.kind) {
+    case 'scramble':
+      return applyMoves(solvedState(), start.moves);
+    case 'state':
+      return stateFromString(start.stickers);
+    default:
+      throw new Error(`Unknown kind of start: ${JSON.stringify((start as { kind?: unknown })?.kind)}`);
+  }
+}
+
+export function resolveGoal(goal: GoalSpec): CubeState {
   switch (goal.kind) {
     case 'solved':
       return solvedState();
@@ -27,15 +41,18 @@ function resolveGoal(goal: GoalSpec): CubeState {
       return applyMoves(solvedState(), goal.moves);
     case 'state':
       return stateFromString(goal.stickers);
+    default:
+      throw new Error(`Unknown kind of goal: ${JSON.stringify((goal as { kind?: unknown })?.kind)}`);
   }
 }
 
-export function resolveProblem(problem: Problem): ResolvedProblem {
+export function resolveProblem(problem: MatchProblem): ResolvedProblem {
   return {
     problem,
-    start: applyMoves(solvedState(), problem.start),
+    start: resolveStart(problem.start),
     goal: resolveGoal(problem.goal),
     mask: problem.mask ?? fullMask(),
     reference: parseMoves(problem.referenceSolution),
+    constraints: problem.constraints,
   };
 }

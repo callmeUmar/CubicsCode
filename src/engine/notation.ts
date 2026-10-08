@@ -100,6 +100,23 @@ export function simplify(moves: string): string {
   return formatMoves(simplifyMoves(parseMoves(moves)));
 }
 
+/**
+ * Where each face ends up when the whole cube is turned upside down about the
+ * axis through the front and back faces (the rotation written "z2"): top and
+ * bottom swap, right and left swap, front and back stay.
+ */
+export const Z2_RELABEL: Record<Face, Face> = { U: 'D', D: 'U', R: 'L', L: 'R', F: 'F', B: 'B' };
+
+/**
+ * Rewrite a sequence for a cube held in a different orientation. Each turn
+ * keeps its direction and amount; only its face letter changes, following
+ * `faceMap`. The map must describe a whole-cube rotation (such as Z2_RELABEL),
+ * not a mirror image, or directions would have to flip as well.
+ */
+export function relabelMoves(moves: string, faceMap: Record<Face, Face>): string {
+  return formatMoves(parseMoves(moves).map((move) => ({ face: faceMap[move.face], turns: move.turns })));
+}
+
 /** All 18 moves, grouped by face in the order U D L R F B. */
 export const ALL_MOVES: readonly Move[] = (['U', 'D', 'L', 'R', 'F', 'B'] as const).flatMap((face) =>
   ([1, 3, 2] as const).map((turns) => ({ face, turns })),

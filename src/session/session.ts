@@ -7,7 +7,16 @@
  * the user resets. Every turn is recorded with its time, including the turns
  * that Undo makes. Nothing is ever removed from the record.
  */
-import { applyMove, countMoves, invertMove, matchesGoal, type CubeState, type Move } from '../engine';
+import {
+  applyMove,
+  countMoves,
+  invertMove,
+  judgeMove,
+  matchesGoal,
+  type CubeState,
+  type Face,
+  type Move,
+} from '../engine';
 import type { ResolvedProblem } from '../problems';
 
 export type SessionStatus =
@@ -16,6 +25,8 @@ export type SessionStatus =
   | 'playing'
   /** The goal was reached; input is locked until Reset. */
   | 'solved'
+  /** The attempt used more moves than the problem allows; input is locked until Reset. */
+  | 'limit'
   /** A sequence is being played back on the cube; input is locked. */
   | 'replaying'
   | 'replayed';
@@ -71,7 +82,21 @@ export interface SessionState {
    */
   readonly solutionViewed: boolean;
   readonly replay: Replay | null;
+  /**
+   * The last turn that was refused because the problem does not allow that
+   * face, or null once a turn has been made since. `seq` changes on every
+   * refusal, so the same face refused twice is announced twice.
+   */
+  readonly rejected: { readonly face: Face; readonly seq: number } | null;
   readonly transition: Transition;
+}
+
+export interface SessionOptions {
+  /**
+   * Allow replays before the problem has been solved. The review page uses
+   * this to play reference solutions; the problem page never sets it.
+   */
+  readonly replayAnytime?: boolean;
 }
 
 export type SessionAction =
@@ -98,6 +123,7 @@ export function initialSession(problem: ResolvedProblem, seq = 0, solutionViewed
     canDouble: false,
     solutionViewed,
     replay: null,
+    rejected: null,
     transition: { seq, kind: 'jump' },
   };
 }
@@ -111,8 +137,12 @@ export function moveCount(state: SessionState): number {
   return state.result ? state.result.moves : countMoves(state.moves.map((m) => m.move));
 }
 
-export function createSessionReducer(problem: ResolvedProblem) {
-  /** Make a turn, record it, and work out whether that finished the problem. */
+export function createSessionReducer(problem: ResolvedProblem, options: SessionOptions = {}) {
+  /**
+   * Put a turn to the judge. A refused turn changes nothing but the notice.
+   * An accepted turn is made and recorded, and then either reaches the goal,
+   * passes the move limit (which ends the attempt), or leaves play going.
+   */
   function afterTurn(
     state: SessionState,
     turn: Move,
@@ -120,25 +150,32 @@ export function createSessionReducer(problem: ResolvedProblem) {
     now: number,
     canDouble: boolean,
   ): SessionState {
+    const judgement = judgeMove(
+      state.moves.map((m) => m.move),
+      turn,
+      problem.constraints,
+    );
+    if (!judgement.accepted) {
+      return { ...state, rejected: { face: judgement.face, seq: (state.rejected?.seq ?? 0) + 1 } };
+    }
+
     const cube = applyMove(state.cube, turn);
     const startedAt = state.startedAt ?? now;
     const moves = [...state.moves, { move: turn, t: now - startedAt }];
-    const solved = matchesGoal(cube, problem.goal, problem.mask);
+    // Reaching the goal with too many moves does not count as solving it.
+    const solved = !judgement.overLimit && matchesGoal(cube, problem.goal, problem.mask);
     return {
       ...state,
       cube,
       moves,
       undoStack,
       startedAt,
-      status: solved ? 'solved' : 'playing',
+      status: judgement.overLimit ? 'limit' : solved ? 'solved' : 'playing',
       result: solved
-        ? {
-            moves: countMoves(moves.map((m) => m.move)),
-            timeMs: now - startedAt,
-            solutionViewed: state.solutionViewed,
-          }
+        ? { moves: judgement.moveCount, timeMs: now - startedAt, solutionViewed: state.solutionViewed }
         : null,
-      canDouble: canDouble && !solved,
+      canDouble: canDouble && !solved && !judgement.overLimit,
+      rejected: null,
       transition: { seq: state.transition.seq + 1, kind: 'turn', move: turn },
     };
   }
@@ -164,7 +201,7 @@ export function createSessionReducer(problem: ResolvedProblem) {
       case 'solutionViewed':
         return state.solutionViewed ? state : { ...state, solutionViewed: true };
       case 'replayStart':
-        if (state.result === null) return state;
+        if (state.result === null && !options.replayAnytime) return state;
         return {
           ...state,
           cube: problem.start,

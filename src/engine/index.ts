@@ -10,3 +10,4 @@ export * from './cube';
 export * from './masks';
 export * from './scramble';
 export * from './search';
+export * from './constraints';

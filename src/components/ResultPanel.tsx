@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMove, type Move } from '../engine';
-import type { Problem } from '../problems';
+import type { MatchProblem, Problem } from '../problems';
 import type { SessionState } from '../session/session';
 import { formatTime } from '../session/useCubeSession';
 import type { ProblemProgress } from '../storage';
 import { AlgorithmPanel } from './AlgorithmPanel';
 
 interface Props {
-  problem: Problem;
+  problem: MatchProblem;
   reference: readonly Move[];
   session: SessionState;
   best: ProblemProgress | undefined;
@@ -23,7 +23,7 @@ interface Props {
   onRetry(): void;
 }
 
-function compare(used: number, problem: Problem): string {
+function compare(used: number, problem: MatchProblem): string {
   const best = problem.bestKnownMoves;
   if (problem.provenOptimal) {
     return used === best ? 'That is the fewest moves possible.' : `${used - best} more than the fewest possible.`;

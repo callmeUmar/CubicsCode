@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import type { Problem } from '../problems';
+import type { MatchProblem } from '../problems';
 
 interface Props {
-  problem: Problem;
+  problem: MatchProblem;
   /** Called when the last hint, which shows the full reference solution, is revealed. */
   onSolutionRevealed(): void;
 }

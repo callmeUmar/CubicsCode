@@ -13,6 +13,7 @@ import {
   formatMoves,
   matchesGoal,
   parseMoves,
+  solvedState,
   stateToString,
   STICKER_COUNT,
   type Constraints,
@@ -168,6 +169,20 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
       reasons.push(
         `maxMoves is ${constraints.maxMoves} but bestKnownMoves is ${problem.bestKnownMoves}, so no known solution fits the limit`,
       );
+    }
+  }
+
+  // --- What the description promises about the start must be true of the start ---
+  for (const promise of problem.alreadySolved ?? []) {
+    if (!isText(promise?.what) || !Array.isArray(promise.mask) || promise.mask.length !== STICKER_COUNT) {
+      reasons.push('alreadySolved: each entry needs a "what" in words and a mask of the right size');
+      continue;
+    }
+    if (!String(problem.description).toLowerCase().includes(promise.what.toLowerCase())) {
+      reasons.push(`the description does not mention "${promise.what}", which the problem promises already solved at the start`);
+    }
+    if (!matchesGoal(start, solvedState(), promise.mask)) {
+      reasons.push(`the description promises "${promise.what}" already solved at the start, but the start does not have it solved`);
     }
   }
 

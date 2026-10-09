@@ -852,3 +852,34 @@ left open for the owner.
 - Commits: the owner committed the work as 983c9e2 ("New step commit"); the
   additions, the notes for later steps and the approval were committed as
   "Stage 2 – Step 6: Cubie layer and verification tools".
+
+### 2026-10-09 – Step 7: Batch 3: Decompose (awaiting approval)
+
+- Eight new problems, numbers 26 to 33 (33 in total): Daisy, Cross Plus One Corner,
+  2x2x2 Block, 2x2x3 Block, First Two Layers, Middle-Layer Edge Insertion, Yellow
+  Cross, Yellow Face. All are kind "match", tag Decompose, masked goals, first layer
+  on D and last layer on U. No title's colour is wrong under the colour scheme.
+- Built backwards from recipes in `scripts/decompose-recipes.ts`: Y is a seeded
+  random cube with the goal's pieces held solved, M the intended solution, and the
+  start is Y with M undone, stored as a sticker state. A test rebuilds every start.
+- References: five are M itself (cross plus one corner, first two layers,
+  middle-layer edge insertion, yellow cross, yellow face); three come from the
+  search, which found something shorter than the seeded M (daisy, 2x2x2, 2x2x3).
+  All eight are 4 to 7 moves and proven optimal by validation.
+- New validator check `alreadySolved`: what a description promises about the start
+  is checked against the start, and the description must mention it. Used by six of
+  the eight problems.
+- New in `src/cube3x3/masks.ts`: masks by piece and by face. `randomScramble` can
+  now be limited to some faces (existing scrambles are unchanged; a test pins them).
+- Yellow Cross and Yellow Face are Medium with a difficultyNote (6 and 7 moves would
+  be Easy by the rule), for the same reason as the Sune in problem 6.
+- Correction: a test showed my first Yellow Face explanation was wrong (the Sune does
+  not leave the front-left corner in place: it carries it to the back right, still
+  yellow side up). The hint was rewritten to say what happens.
+- Exploration showed that for a goal that asks about few pieces, the search often
+  beats the textbook sequence, so two goals were made stricter than first planned:
+  Middle-Layer Edge Insertion counts the whole bottom two layers, not just the first
+  layer and one edge.
+- Checks: `npm test` 345 passed (313 before); `npm run validate` exit 0, 33 of 33,
+  0.6 s; `npm run build` succeeds.
+- Next: Step 8 – Batch 4: Build a tool. Not started.

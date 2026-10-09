@@ -27,6 +27,14 @@ import verticalStripes from './data/22-vertical-stripes';
 import tetris from './data/23-tetris';
 import anaconda from './data/24-anaconda';
 import python from './data/25-python';
+import daisy from './data/26-daisy';
+import crossPlusOneCorner from './data/27-cross-plus-one-corner';
+import block2x2x2 from './data/28-block-2x2x2';
+import block2x2x3 from './data/29-block-2x2x3';
+import firstTwoLayers from './data/30-first-two-layers';
+import middleLayerEdgeInsertion from './data/31-middle-layer-edge-insertion';
+import yellowCross from './data/32-yellow-cross';
+import yellowFace from './data/33-yellow-face';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -55,6 +63,14 @@ export const PROBLEMS: readonly Problem[] = [
   tetris,
   anaconda,
   python,
+  daisy,
+  crossPlusOneCorner,
+  block2x2x2,
+  block2x2x3,
+  firstTwoLayers,
+  middleLayerEdgeInsertion,
+  yellowCross,
+  yellowFace,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {

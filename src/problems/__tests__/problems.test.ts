@@ -26,8 +26,22 @@ import {
   type CubeState,
   type Face,
 } from '../../engine';
-import { INVARIANT_RULE, PATTERN_CHECKS, buildEffect } from '../../cube3x3';
+import {
+  CORNER_NAMES,
+  EDGE_NAMES,
+  INVARIANT_RULE,
+  PATTERN_CHECKS,
+  buildEffect,
+  checkReachable,
+  cornerIndex,
+  describeEffect,
+  edgeIndex,
+  piecesMask,
+  stickersOfPiece,
+  toCubies,
+} from '../../cube3x3';
 import { getSolver } from '../../cube3x3/solverNode';
+import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
 import { COLOR_NAMES } from '../../render/colors';
 import {
   MATCH_PROBLEMS,
@@ -59,10 +73,10 @@ function scrambleOf(problem: MatchProblem): string {
 }
 
 describe('every problem', () => {
-  it('there are 25, numbered 1 to 25, all of kind "match"', () => {
-    expect(PROBLEMS).toHaveLength(25);
-    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
-    expect(MATCH_PROBLEMS).toHaveLength(25);
+  it('there are 33, numbered 1 to 33, all of kind "match"', () => {
+    expect(PROBLEMS).toHaveLength(33);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 33 }, (_, i) => i + 1));
+    expect(MATCH_PROBLEMS).toHaveLength(33);
   });
 
   // The same checks as `npm run validate`.
@@ -441,6 +455,37 @@ describe('validation: data model v2 checks', () => {
     expect(validateProblem({ ...cross, goal: { kind: 'state', stickers: oddGoal }, mask: undefined })).toContain(
       `the goal cannot be reached by turning a real cube: ${INVARIANT_RULE['corner-twist']}`,
     );
+  });
+
+  it('a promise about the start that is not true', () => {
+    // The white cross starts with nothing solved, so promising the cross is solved is false.
+    const cross = getMatchProblem('white-cross')!;
+    const withPromise = (what: string, description = cross.description) =>
+      validateProblem({ ...cross, description, alreadySolved: [{ what, mask: crossMask('D') }] });
+    expect(withPromise('the white cross')).toEqual([
+      'the description promises "the white cross" already solved at the start, but the start does not have it solved',
+    ]);
+    // A promise that holds: the six centres are always solved (an empty piece list leaves just them).
+    expect(
+      validateProblem({ ...cross, alreadySolved: [{ what: 'the white cross', mask: piecesMask([]) }] }),
+    ).toEqual([]);
+  });
+
+  it('a promise about the start that the description never makes', () => {
+    const cross = getMatchProblem('white-cross')!;
+    expect(
+      validateProblem({ ...cross, alreadySolved: [{ what: 'the middle layer', mask: piecesMask([]) }] }),
+    ).toEqual(['the description does not mention "the middle layer", which the problem promises already solved at the start']);
+  });
+
+  it('a malformed promise about the start', () => {
+    const cross = getMatchProblem('white-cross')!;
+    expect(validateProblem({ ...cross, alreadySolved: [{ what: ' ', mask: piecesMask([]) }] })).toEqual([
+      'alreadySolved: each entry needs a "what" in words and a mask of the right size',
+    ]);
+    expect(validateProblem({ ...cross, alreadySolved: [{ what: 'the white cross', mask: [true] }] })).toEqual([
+      'alreadySolved: each entry needs a "what" in words and a mask of the right size',
+    ]);
   });
 
   it('a Patterns problem that does not say how its picture is verified', () => {
@@ -956,5 +1001,255 @@ describe('Patterns batch (problems 17 to 25)', () => {
     expect((['U', 'D'] as const).every(straight)).toBe(true);
     expect((['F', 'R', 'B', 'L'] as const).some(straight)).toBe(false);
     expect(FACES.every((face) => ringStickers.filter((s) => s.face === face).length === 2)).toBe(true);
+  });
+});
+
+describe('Decompose batch (problems 26 to 33)', () => {
+  const batch = MATCH_PROBLEMS.filter((p) => p.number >= 26 && p.number <= 33);
+  const recipeOf = (id: string) => RECIPES.find((r) => r.id === id)!;
+
+  // --- Following pieces around ---
+  /** Where a piece is now: the position it sits in, named by that position's faces. */
+  const positionOf = (state: CubeState, piece: string): string => {
+    const cubies = toCubies(state);
+    return piece.length === 3
+      ? CORNER_NAMES[cubies.corners.findIndex((c) => c.piece === cornerIndex(piece))]
+      : EDGE_NAMES[cubies.edges.findIndex((e) => e.piece === edgeIndex(piece))];
+  };
+  /** The face on which a piece shows one of its colours (colours are named by their home face). */
+  const faceShowing = (state: CubeState, piece: string, colour: Face): Face =>
+    STICKERS[stickersOfPiece(positionOf(state, piece)).find((i) => state[i] === colour)!].face;
+  /** Whether a piece is in its own place, the right way round. */
+  const home = (state: CubeState, piece: string) => stickersOfPiece(piece).every((i) => state[i] === STICKERS[i].face);
+  /** The states after each move of a problem's reference solution; index 0 is the start. */
+  const steps = (id: string): CubeState[] => {
+    const { start, reference } = byId(id);
+    return reference.reduce<CubeState[]>((states, move) => [...states, applyMoves(states[states.length - 1], [move])], [start]);
+  };
+  const colourNames = (piece: string) => [...piece].map((f) => COLOR_NAMES[f as Face]).join(', ');
+
+  it('has eight problems: Decompose, each with a masked goal and a proven-optimal reference', () => {
+    expect(batch.map((p) => p.id)).toEqual([
+      'daisy',
+      'cross-plus-one-corner',
+      'block-2x2x2',
+      'block-2x2x3',
+      'first-two-layers',
+      'middle-layer-edge-insertion',
+      'yellow-cross',
+      'yellow-face',
+    ]);
+    for (const p of batch) {
+      expect(p.tags).toEqual(['Decompose']);
+      expect(p.mask!.some((counts) => !counts), p.id).toBe(true);
+      expect(p.provenOptimal, p.id).toBe(true);
+      expect(p.start.kind).toBe('state');
+      // Easy by the rule (all are 8 moves or fewer), or Medium with a written reason.
+      expect(difficultyForMoves(p.bestKnownMoves)).toBe('Easy');
+      if (p.difficulty !== 'Easy') expect(p.difficultyNote, p.id).toBeTruthy();
+    }
+    expect(batch.filter((p) => p.difficulty === 'Medium').map((p) => p.id)).toEqual(['yellow-cross', 'yellow-face']);
+  });
+
+  it('every start is exactly what its recipe builds: a goal state Y with the intended solution M undone', () => {
+    expect(RECIPES.map((r) => r.id)).toEqual(batch.map((p) => p.id));
+    for (const p of batch) {
+      const recipe = recipeOf(p.id);
+      const { start, goal, mask } = resolveProblem(p);
+      const y = buildY(recipe);
+      // Y satisfies the goal and is a real cube; undoing M from it gives the stored start; M takes it back.
+      expect(matchesGoal(y, goal, mask), p.id).toBe(true);
+      expect(checkReachable(y).reachable, p.id).toBe(true);
+      expect(start, p.id).toEqual(buildStart(recipe));
+      expect(start, p.id).toEqual(applyMoves(y, invert(movesOf(recipe))));
+      expect(applyMoves(start, movesOf(recipe)), p.id).toEqual(y);
+      // The recipe and the problem agree on the goal, the mask and the promises.
+      expect(goal).toEqual(goalOf(recipe));
+      expect(mask).toEqual(recipe.mask);
+      expect(p.alreadySolved ?? []).toEqual(recipe.promises);
+    }
+  });
+
+  it('the reference is M, unless the search found something shorter, and then it is the search output', { timeout: 60_000 }, () => {
+    for (const p of batch) {
+      const recipe = recipeOf(p.id);
+      const { start, goal, mask } = resolveProblem(p);
+      const m = movesOf(recipe);
+      const shortest = formatMoves(findShortestSolution(start, goal, mask, countMoves(m))!);
+      expect(countMoves(shortest), p.id).toBe(p.bestKnownMoves);
+      if (p.provenance.reference.source === 'search') {
+        expect(p.referenceSolution, p.id).toBe(shortest);
+        expect(p.bestKnownMoves).toBeLessThan(countMoves(m));
+      } else {
+        expect(p.provenance.reference.source).toBe('constructed');
+        expect(p.referenceSolution, p.id).toBe(m);
+      }
+    }
+  });
+
+  it('a seeded M uses the first seed whose start needs exactly the target number of moves', { timeout: 60_000 }, () => {
+    for (const recipe of RECIPES) {
+      if (typeof recipe.m === 'string') continue;
+      const optimum = (seed: number) =>
+        findShortestSolution(buildStart(recipe, seed), goalOf(recipe), recipe.mask, recipe.targetOptimum!)?.length;
+      expect(getMatchProblem(recipe.id)!.bestKnownMoves).toBe(recipe.targetOptimum);
+      expect(optimum(recipe.m.seed), recipe.id).toBe(recipe.targetOptimum);
+      for (let seed = 1; seed < recipe.m.seed; seed++) expect(optimum(seed), `${recipe.id} seed ${seed}`).not.toBe(recipe.targetOptimum);
+    }
+  });
+
+  it('26. Daisy: the goal is four white stickers around the yellow centre', () => {
+    const { goal, mask } = byId('daisy');
+    const petals = STICKERS.filter((s) => mask[s.index] && pieceKind(s.cubie) === 'edge');
+    expect(petals).toHaveLength(4);
+    expect(petals.every((s) => s.face === 'U' && COLOR_NAMES[goal[s.index]] === 'white')).toBe(true);
+    expect(COLOR_NAMES.U).toBe('yellow');
+  });
+
+  it('26. Daisy: what the hints say about the start and about each move', () => {
+    const states = steps('daisy');
+    const whiteEdges = ['DF', 'DR', 'DB', 'DL'];
+    const petals = (state: CubeState) =>
+      whiteEdges.filter((e) => positionOf(state, e).startsWith('U') && faceShowing(state, e, 'D') === 'U').map((e) => positionOf(state, e)).sort();
+    // One petal already up; the other three stand in the middle layer with white on a side face.
+    expect(petals(states[0])).toEqual(['UL']);
+    const others = whiteEdges.filter((e) => !positionOf(states[0], e).startsWith('U'));
+    expect(others.map((e) => positionOf(states[0], e)).sort()).toEqual(['BL', 'BR', 'FL']);
+    expect(others.every((e) => 'FRBL'.includes(faceShowing(states[0], e, 'D')))).toBe(true);
+    // U: the petal goes round to the back. R': one comes up at the right. L: one comes up at the left...
+    expect(petals(states[1])).toEqual(['UB']);
+    expect(petals(states[2])).toEqual(['UB', 'UR']);
+    expect(petals(states[3])).toEqual(['UB', 'UL', 'UR']);
+    // ...and the last white edge is now on the bottom left, white facing down.
+    const last = whiteEdges.find((e) => !positionOf(states[3], e).startsWith('U'))!;
+    expect([positionOf(states[3], last), faceShowing(states[3], last, 'D')]).toEqual(['DL', 'D']);
+    // U: the left spot is empty again. L2: the last edge comes up into it.
+    expect(petals(states[4])).toEqual(['UB', 'UF', 'UR']);
+    expect(petals(states[5])).toEqual(['UB', 'UF', 'UL', 'UR']);
+  });
+
+  it('27. Cross Plus One Corner: the corner goes above its place, then down in three moves', () => {
+    const states = steps('cross-plus-one-corner');
+    expect(colourNames('DFR')).toBe('white, green, orange');
+    expect(['DF', 'DR', 'DB', 'DL'].every((e) => home(states[0], e))).toBe(true);
+    expect(positionOf(states[0], 'DFR')).toBe('UFL');
+    // After U' it is directly above its place, white facing right.
+    expect([positionOf(states[1], 'DFR'), faceShowing(states[1], 'DFR', 'D')]).toEqual(['URF', 'R']);
+    // R carries it to the back, U slides it forward again, R' takes it down.
+    expect(positionOf(states[2], 'DFR')).toBe('UBR');
+    expect(positionOf(states[3], 'DFR')).toBe('URF');
+    expect(home(states[4], 'DFR')).toBe(true);
+    // The cross is broken only between R and R'.
+    expect(['DF', 'DR', 'DB', 'DL'].every((e) => home(states[2], e))).toBe(false);
+    expect(['DF', 'DR', 'DB', 'DL'].every((e) => home(states[4], e))).toBe(true);
+  });
+
+  it('28. 2x2x2 Block: the corner and two white edges are joined on top, then swung home', () => {
+    const states = steps('block-2x2x2');
+    expect(colourNames('DBL')).toBe('white, blue, red');
+    expect(colourNames('BL')).toBe('blue, red');
+    expect(['DL', 'DB'].every((e) => colourNames(e).startsWith('white'))).toBe(true);
+    // F2 puts one white edge on the bottom, white down.
+    const onBottom = ['DL', 'DB'].filter((e) => positionOf(states[1], e).startsWith('D') && faceShowing(states[1], e, 'D') === 'D');
+    expect(onBottom).toEqual(['DL']);
+    // After R U2 B the corner and the other white edge are side by side on top, on the left, matching.
+    expect([positionOf(states[4], 'DBL'), positionOf(states[4], 'DB')]).toEqual(['ULB', 'UL']);
+    expect([faceShowing(states[4], 'DBL', 'D'), faceShowing(states[4], 'DB', 'D')]).toEqual(['U', 'U']);
+    expect([faceShowing(states[4], 'DBL', 'B'), faceShowing(states[4], 'DB', 'B')]).toEqual(['L', 'L']);
+    // L2 takes those two to the bottom and brings the blue-red edge home; D' finishes.
+    expect(home(states[4], 'BL')).toBe(false);
+    expect(home(states[5], 'BL')).toBe(true);
+    expect(['DBL', 'DL', 'DB'].every((p) => positionOf(states[5], p).startsWith('D'))).toBe(true);
+    expect(['DBL', 'DL', 'DB', 'BL'].every((p) => home(states[6], p))).toBe(true);
+  });
+
+  it('29. 2x2x3 Block: only U, R and F are turned, the small block is never touched, and F\' finishes', () => {
+    const { reference } = byId('block-2x2x3');
+    const states = steps('block-2x2x3');
+    expect(colourNames('DLF')).toBe('white, red, green');
+    expect(reference.every((move) => 'URF'.includes(move.face))).toBe(true);
+    for (const state of states) expect(['DBL', 'DL', 'DB', 'BL'].every((p) => home(state, p))).toBe(true);
+    // The three missing pieces all belong in the front layer.
+    expect(['DLF', 'DF', 'FL'].every((p) => p.includes('F'))).toBe(true);
+    // Just before the last move they sit together on the front face, a quarter turn from home.
+    const before = states[states.length - 2];
+    expect(['DLF', 'DF', 'FL'].map((p) => positionOf(before, p))).toEqual(['UFL', 'FL', 'UF']);
+    expect(['DLF', 'DF', 'FL'].some((p) => home(before, p))).toBe(false);
+    expect(formatMoves(reference.slice(-1))).toBe("F'");
+    expect(['DLF', 'DF', 'FL'].every((p) => home(states[states.length - 1], p))).toBe(true);
+  });
+
+  it('30. First Two Layers: the corner is turned onto its side, paired with the edge, and put in', () => {
+    const states = steps('first-two-layers');
+    expect(colourNames('FR')).toBe('green, orange');
+    // Both missing pieces are on top, next to each other, the corner with white facing up.
+    expect([positionOf(states[0], 'DFR'), positionOf(states[0], 'FR')]).toEqual(['URF', 'UR']);
+    expect(faceShowing(states[0], 'DFR', 'D')).toBe('U');
+    // After R U2 R' white no longer faces up.
+    expect(faceShowing(states[3], 'DFR', 'D')).not.toBe('U');
+    // After U' R they are side by side with matching colours on both faces they share: a pair.
+    expect([positionOf(states[5], 'DFR'), positionOf(states[5], 'FR')]).toEqual(['UBR', 'UB']);
+    for (const colour of ['F', 'R'] as const) {
+      expect(faceShowing(states[5], 'DFR', colour)).toBe(faceShowing(states[5], 'FR', colour));
+    }
+    expect(home(states[7], 'DFR') && home(states[7], 'FR')).toBe(true);
+  });
+
+  it('31. Middle-Layer Edge Insertion: the corner is taken out, paired with the edge, and both go back', () => {
+    const states = steps('middle-layer-edge-insertion');
+    // The edge starts on top, on the left; its corner is at home.
+    expect(positionOf(states[0], 'FR')).toBe('UL');
+    expect(home(states[0], 'DFR')).toBe(true);
+    // After R U' R' the corner is on top beside the edge, colours matching: a pair.
+    expect([positionOf(states[3], 'DFR'), positionOf(states[3], 'FR')]).toEqual(['URF', 'UF']);
+    for (const colour of ['F', 'R'] as const) {
+      expect(faceShowing(states[3], 'DFR', colour)).toBe(faceShowing(states[3], 'FR', colour));
+    }
+    // U' moves the pair aside; U brings it back; F takes it down.
+    expect([positionOf(states[4], 'DFR'), positionOf(states[4], 'FR')]).toEqual(['UBR', 'UR']);
+    expect([positionOf(states[6], 'DFR'), positionOf(states[6], 'FR')]).toEqual(['URF', 'UF']);
+    expect(home(states[7], 'DFR') && home(states[7], 'FR')).toBe(true);
+  });
+
+  it('32. Yellow Cross: a left-to-right bar becomes a cross, and the two layers below come back', () => {
+    const states = steps('yellow-cross');
+    const yellowUp = (state: CubeState, position: string) => state[stickersOfPiece(position)[0]] === 'U';
+    expect(['UL', 'UR'].every((p) => yellowUp(states[0], p))).toBe(true);
+    expect(['UF', 'UB'].some((p) => yellowUp(states[0], p))).toBe(false);
+    // F brings the front top edge round to the right-hand side.
+    const frontTop = EDGE_NAMES[toCubies(states[0]).edges[edgeIndex('UF')].piece];
+    expect(positionOf(states[1], frontTop)).toBe('FR');
+    // The sandwich: F, then the trigger of problem 2, then F'.
+    expect(getMatchProblem('yellow-cross')!.referenceSolution).toBe(`F ${scrambleOf(getMatchProblem('undo-the-trigger')!)} F'`);
+    const end = states[states.length - 1];
+    expect(['UF', 'UR', 'UB', 'UL'].every((p) => yellowUp(end, p))).toBe(true);
+    const twoLayers = ['DF', 'DR', 'DB', 'DL', 'DFR', 'DLF', 'DBL', 'DRB', 'FR', 'FL', 'BL', 'BR'];
+    expect(twoLayers.every((p) => home(states[0], p)) && twoLayers.every((p) => home(end, p))).toBe(true);
+  });
+
+  it('33. Yellow Face: one corner is already yellow on top; the Sune turns the other three the same way', () => {
+    const states = steps('yellow-face');
+    const sune = getMatchProblem('the-sune')!.referenceSolution;
+    expect(getMatchProblem('yellow-face')!.referenceSolution).toBe(sune);
+    // At the start only the front-left corner shows yellow on top, and the cross is there.
+    const top = toCubies(states[0]).corners.slice(0, 4).map((c, i) => [CORNER_NAMES[i], c.twist]);
+    expect(top).toEqual([['URF', 2], ['UFL', 0], ['ULB', 2], ['UBR', 2]]);
+    expect(['UF', 'UR', 'UB', 'UL'].every((p) => states[0][stickersOfPiece(p)[0]] === 'U')).toBe(true);
+    // What the Sune does to a solved cube: the front-left corner is carried to the back right
+    // without being turned; the other three each get a third of a turn, all the same way; no edge is flipped.
+    const suneCubies = toCubies(applyMoves(solved, sune));
+    expect(suneCubies.corners[cornerIndex('UBR')]).toEqual({ piece: cornerIndex('UFL'), twist: 0 });
+    const effect = describeEffect(applyMoves(solved, sune));
+    expect(Object.values(effect.cornerTwists!)).toEqual(['clockwise', 'clockwise', 'clockwise']);
+    expect(Object.keys(effect.cornerTwists!)).not.toContain('UBR');
+    expect(effect.edgeFlips).toEqual([]);
+    // In this problem: the corner that starts yellow side up at the front left ends at the back right, still yellow side up.
+    const alreadyRight = CORNER_NAMES[toCubies(states[0]).corners[cornerIndex('UFL')].piece];
+    expect(positionOf(states[states.length - 1], alreadyRight)).toBe('UBR');
+    expect(faceShowing(states[states.length - 1], alreadyRight, 'U')).toBe('U');
+    // Afterwards all nine top stickers are yellow and the two layers below are as they were.
+    const end = states[states.length - 1];
+    expect(STICKERS.filter((s) => s.face === 'U').every((s) => end[s.index] === 'U')).toBe(true);
+    expect(STICKERS.filter((s) => s.cubie[1] !== 1).every((s) => end[s.index] === s.face)).toBe(true);
   });
 });

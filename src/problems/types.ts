@@ -154,6 +154,19 @@ export interface MatchProblem extends ProblemBase {
    *    The text says why, and what to look for.
    */
   readonly pattern?: PatternVerification;
+  /**
+   * What the description promises is already solved when the problem starts,
+   * for example the first layer in a problem about the middle layer. Validation
+   * checks each promise against the start, and that the description mentions it.
+   */
+  readonly alreadySolved?: readonly StartPromise[];
+}
+
+export interface StartPromise {
+  /** What is solved, in the words the description uses, e.g. "the first layer". */
+  readonly what: string;
+  /** The stickers that must already be as on a solved cube. */
+  readonly mask: Mask;
 }
 
 export type PatternVerification = { readonly check: PatternId } | { readonly visualOnly: string };

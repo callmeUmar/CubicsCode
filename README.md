@@ -19,8 +19,8 @@ npm run build      # type-check and build into dist/
 ```
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
-(serve the built site), and `npm run find-references` and
-`npm run pattern-references` (see
+(serve the built site), and `npm run find-references`,
+`npm run pattern-references` and `npm run decompose-problems` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
@@ -123,6 +123,7 @@ pure TypeScript with no React. Its main functions:
 | `buildEffect(effect)`                  | A state from a description: which pieces cycle, twist or flip       |
 | `describeEffect(state)`                | The reverse: the description of a state                             |
 | `PATTERN_CHECKS`                       | Plain-language checks for named patterns                            |
+| `piecesMask(pieces)`, `faceMask(face, parts)`, `combineMasks(...)` | Masks for partial goals, by piece ("DF", "DFR") or by what one face shows |
 
 **Which positions are reachable.** A cube taken apart and reassembled at random
 can be solved only one time in twelve. A position is reachable exactly when
@@ -217,11 +218,40 @@ runtime, so every user sees the same problem:
 the goal picture and ignored when checking:
 
 ```ts
-import { crossMask } from '../../engine';
+import { FIRST_TWO_LAYERS, combineMasks, faceMask, piecesMask } from '../../cube3x3';
 // ...
 goal: { kind: 'solved' },
-mask: crossMask('D'),   // or layerMask('D'), or maskFromString('...')
+mask: piecesMask(['DF', 'DR', 'DB', 'DL', 'DFR']),            // the white cross and one corner
+// or: the bottom two layers, plus only the top stickers of the four top edges
+mask: combineMasks(piecesMask(FIRST_TWO_LAYERS), faceMask('U', ['edges'])),
 ```
+
+Pieces are named by the faces they touch. The engine also has `crossMask(face)`,
+`layerMask(face)` and `maskFromString(text)`.
+
+**A promise about the start.** When the description says something is already
+solved at the start ("the first layer is solved"), say so in the data too:
+
+```ts
+alreadySolved: [{ what: 'the first layer', mask: piecesMask(FIRST_LAYER) }],
+```
+
+Validation checks that the start really has those stickers solved, and that the
+description contains the words in `what`.
+
+**Building a partial-goal problem backwards.** The Decompose problems are made
+by `scripts/decompose-recipes.ts` and `npm run decompose-problems`:
+
+1. Y is a state that satisfies the goal: a seeded random cube with the goal's
+   pieces held solved, so that everything else looks scrambled.
+2. M is the intended solution, either written out or a seeded scramble.
+3. The start is Y with M undone, stored as a 54-letter state.
+4. The reference is M, unless the search finds something shorter, in which case
+   it is the search's solution. Every reference of 7 moves or fewer is then
+   proven optimal by validation.
+
+A test rebuilds every start from its recipe, so the stored state cannot drift
+from the recipe that produced it.
 
 **Constraints** are optional rules on the moves:
 
@@ -319,6 +349,8 @@ fails, naming the problem id and the reason, unless:
   shorter than that scramble;
 - a problem tagged Patterns says how its goal picture is verified, and if that
   is a pattern check, the goal passes it;
+- whatever the problem promises is already solved at the start really is, and
+  the description mentions it;
 - the title, difficulty, at least one tag, the description, all three hint tiers
   and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.
@@ -366,6 +398,10 @@ scheme was turned over they moved to the bottom, where white now is, by
 relabelling their moves through the same whole-cube turn (U and D swap, R and L
 swap, F and B stay, directions unchanged). `relabelMoves` in the engine does
 this, and the script applies it, so no sequence was edited by hand.
+
+`npm run decompose-problems` builds the Decompose problems from their recipes
+(see "Building a partial-goal problem backwards") and prints, for each one, the
+start, the reference and what every move of the reference gets done.
 
 `npm run pattern-references` does the same for the patterns. It applies each
 remembered sequence to a solved cube, runs the pattern's check, prints the

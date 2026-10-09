@@ -324,6 +324,22 @@ describe('randomScramble', () => {
     expect(randomScramble(20, 42)).not.toBe(randomScramble(20, 43));
   });
 
+  it('can be limited to some faces, and is unchanged when it is not', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const moves = parseMoves(randomScramble(15, seed, ['U', 'R', 'F']));
+      expect(moves).toHaveLength(15);
+      expect(moves.every((m) => 'URF'.includes(m.face))).toBe(true);
+      for (let i = 1; i < moves.length; i++) expect(moves[i].face).not.toBe(moves[i - 1].face);
+      // Naming all six faces is the same as naming none.
+      expect(randomScramble(20, seed, FACES)).toBe(randomScramble(20, seed));
+    }
+    // The seeded scrambles existing problems were built from must never change.
+    expect(randomScramble(20, 2026)).toBe("F D2 U L' R U2 F R F' D R L' B' R F D' R' U F' L2");
+    expect(randomScramble(8, 3)).toBe("L F L2 F R2 L2 D' B");
+    expect(() => randomScramble(5, 1, ['R'])).toThrow(/at least two different faces/);
+    expect(randomScramble(1, 1, ['R'])).toMatch(/^R/);
+  });
+
   it('has the requested length and no wasted moves', () => {
     const opposite: Record<string, string> = { U: 'D', D: 'U', L: 'R', R: 'L', F: 'B', B: 'F' };
     for (let seed = 0; seed < 50; seed++) {

@@ -73,6 +73,11 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
           'Given as a sticker state.'
         )}
       </p>
+      {problem.alreadySolved?.map((promise) => (
+        <p className="muted review-line" key={promise.what}>
+          Promised by the description and checked by the validator: {promise.what} already solved at the start.
+        </p>
+      ))}
       {problem.scrambleShown && (
         <p className="muted review-line">
           The description shows this scramble

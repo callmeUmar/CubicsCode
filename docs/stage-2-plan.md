@@ -982,5 +982,44 @@ left open for the owner.
 - Checks: `npm test` 471 passed (393 before), about 11 s; `npm run validate` exit 0,
   43 of 43 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
   review code in the bundle.
-- Commit: the owner staged the work and approved it; it was committed as one commit,
-  "Stage 2 – Step 9: Answer formats: predict, possible, cycle".
+- Commits: the owner committed the work as c84ccb0 ("Samples added"); the approval
+  was then recorded as "Stage 2 – Step 9: Answer formats: predict, possible, cycle".
+  (That commit's own log line said the step went in as one commit; this line
+  corrects it.)
+
+### 2026-10-09 – Step 10: Batch 5: New formats
+
+- Ten new problems, numbers 44 to 53 (53 in total), the first of the kinds that are
+  answered instead of played.
+- Predict, tag Visualize: After Two Half Turns (R2 L2, Easy), After the Trigger
+  (R U R' U', Medium), After Five Turns (F R U R' U', Medium), After the Sune
+  (R U R' U R U2 R', Hard). Difficulty follows the rule for sequence length in all
+  four. The right picture is at D, A, C and B.
+- Possible, tag "Impossible or not?": One Twisted Corner, Two Flipped Edges, Two
+  Swapped Edges. The checker agrees with the owner on all three: impossible (the
+  corner twists do not add up), possible, impossible (edges and corners swapped an
+  unequal number of times). The possible one carries the cubejs solver's 17-move
+  solution; the solver was not run on the other two.
+- Cycle, tag Cycles: Repeat the Trigger (R U R' U'), Repeat Two Turns (R U), Repeat
+  Five Turns (R U2 D' B D'). Quoted against computed: 6 and 6, 105 and 105, 1260 and
+  1260, by repeating and from the cycle structure alike. None was held back. No
+  problem carries its answer, in a field or in its words (a test checks).
+- Choices that were mine: the five-move sequence is F followed by the four turns of
+  problem 45, so that it can be taken in two steps; the fourth predict problem is the
+  Sune, so that seven turns can be reasoned about (only the top layer changes, one
+  corner stays yellow) instead of followed one by one. For R2 L2 the usual wrong
+  options (backwards, mirrored) give the right picture, so two others stand in.
+- `scripts/answer-recipes.ts` lists the sequences, seeds, positions, the owner's
+  expectations and the quoted numbers; `npm run answer-problems` prints and checks
+  them. The problem files hold the options and positions written out, and a test
+  compares each with its recipe.
+- Every statement in the descriptions, hints and difficulty notes about what moves
+  where is checked by a test against the engine.
+- Hints for these kinds stop short of the answer: the third gives what is needed to
+  work it out.
+- The tags Visualize, "Impossible or not?" and Cycles are now in use, so the list
+  and the gallery offer them.
+- Checks: `npm test` 487 passed (471 before), about 11 s; `npm run validate` exit 0,
+  53 of 53 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
+  review code in the bundle.
+- Not committed; waiting for approval. Step 11 has not been started.

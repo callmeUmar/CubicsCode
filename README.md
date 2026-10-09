@@ -20,8 +20,8 @@ npm run build      # type-check and build into dist/
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 (serve the built site), and `npm run find-references`,
-`npm run pattern-references`, `npm run decompose-problems` and
-`npm run tool-problems` (see
+`npm run pattern-references`, `npm run decompose-problems`,
+`npm run tool-problems` and `npm run answer-problems` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
@@ -353,7 +353,14 @@ the engine, each time it is needed; validation fails a problem that carries an
 is the author's claim: validation fails unless the reachability checker says the
 same. The solver is never run on a position the checker calls unreachable.
 
-`src/dev/samples.ts` has a working example of each. Those samples are not
+Problems 44 to 53 are of these kinds. Their sequences, seeds and positions are
+listed in `scripts/answer-recipes.ts`; the problem files hold the options and
+positions written out, and a test checks each file against its recipe, so a
+change to the option builder cannot change a problem unnoticed. Hints for these
+kinds stop short of the answer: the third one gives everything needed to work it
+out, not the answer itself.
+
+`src/dev/samples.ts` has a further example of each. Those samples are not
 problems (they are not in `PROBLEMS`), but `npm run validate` checks them and
 lists them under their own heading.
 
@@ -512,6 +519,7 @@ exactly the same cube states are reached for every depth up to 4.
 | Named algorithm (Sune, T-perm, ...)     | The standard sequence, checked against a start built from a written effect and never from the sequence itself |
 | Flip two edges, twist two corners       | No remembered sequence: a commutator built from a part found by `findShortestSolution`, or the solver's solution if that is shorter |
 | Possible position (kind "possible")     | The solver, and only when the checker says the position can be reached |
+| Predict and cycle problems              | Nothing to find: the right picture and the number of repeats are computed from the sequence whenever they are needed |
 | Pattern (checkerboard, ...)             | Goal = a remembered sequence applied to solved, verified by a pattern check; reference = that sequence or the solver's way to the same state, whichever is shorter |
 | Full-state goal                         | The Kociemba two-phase solver in the `cubejs` package                  |
 | Partial (masked) goal                   | `findShortestSolution`, with a depth cap; scrambles are chosen to fit  |
@@ -551,6 +559,15 @@ search for their parts (about 10 seconds, too slow for the test suite), builds
 the commutators and compares with the cubejs solver. It exits with an error if
 anything is not as recorded. A test re-checks everything in the record except
 that one long search.
+
+`npm run answer-problems` covers the problems that are answered (44 to 53). For
+each predict problem it prints the four options with what each wrong one is and
+the right picture. For each possible problem it prints the position, what the
+owner expected next to what the checker says, the rule that is broken, and the
+solver's solution if the position can be reached (the solver is not run on one
+that cannot). For each cycle problem it prints the number of repeats computed
+both ways next to the number usually quoted for that sequence. It exits with an
+error if any of these disagree or if a problem file differs from its recipe.
 
 ## Review mode
 

@@ -21,6 +21,7 @@ import {
   orderByRepeating,
   parseMoves,
   pieceKind,
+  predictCandidates,
   predictOptions,
   randomScramble,
   relabelMoves,
@@ -28,6 +29,7 @@ import {
   solvedState,
   stateFromString,
   stateToString,
+  stickerIndex,
   type CubeState,
   type Face,
 } from '../../engine';
@@ -44,15 +46,18 @@ import {
   checkReachable,
   cornerIndex,
   describeCycles,
+  cycleStructure,
   describeEffect,
   edgeIndex,
   orderFromCycles,
+  permutationParity,
   piecesMask,
   stickersOfPiece,
   toCubies,
 } from '../../cube3x3';
 import { getSolver } from '../../cube3x3/solverNode';
 import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
+import { CYCLE_RECIPES, POSSIBLE_RECIPES, PREDICT_RECIPES } from '../../../scripts/answer-recipes';
 import { TOOL_CASES, TOP_LAYER, repairsThatWork } from '../../../scripts/tool-candidates';
 import { SAMPLE_PROBLEMS, sampleCycle, samplePossibleNo, samplePossibleYes, samplePredict } from '../../dev/samples';
 import { COLOR_NAMES } from '../../render/colors';
@@ -61,6 +66,7 @@ import {
   PROBLEMS,
   PROVABLE_MOVES,
   PUZZLES,
+  ALL_TAGS,
   SKILL_TAGS,
   computedAnswer,
   difficultyForMoves,
@@ -77,6 +83,7 @@ import {
   validateSet,
   type CycleProblem,
   type MatchProblem,
+  type PossibleProblem,
   type PredictProblem,
   type Problem,
   type Puzzle,
@@ -94,11 +101,31 @@ function scrambleOf(problem: MatchProblem): string {
   return problem.start.moves;
 }
 
+// --- Following pieces around ---
+/** Where a piece is now: the position it sits in, named by that position's faces. */
+const positionOf = (state: CubeState, piece: string): string => {
+  const cubies = toCubies(state);
+  return piece.length === 3
+    ? CORNER_NAMES[cubies.corners.findIndex((c) => c.piece === cornerIndex(piece))]
+    : EDGE_NAMES[cubies.edges.findIndex((e) => e.piece === edgeIndex(piece))];
+};
+/** The face on which a piece shows one of its colours (colours are named by their home face). */
+const faceShowing = (state: CubeState, piece: string, colour: Face): Face =>
+  STICKERS[stickersOfPiece(positionOf(state, piece)).find((i) => state[i] === colour)!].face;
+/** Whether a piece is in its own place, the right way round. */
+const home = (state: CubeState, piece: string) => stickersOfPiece(piece).every((i) => state[i] === STICKERS[i].face);
+/** The pieces of a list that are not at home. */
+const notHome = (state: CubeState, pieces: readonly string[]) => pieces.filter((piece) => !home(state, piece));
+/** A cycle list with the order inside and between cycles ignored: good for comparing swaps. */
+const swaps = (cycles: readonly (readonly string[])[] | undefined) => (cycles ?? []).map((c) => [...c].sort().join('-')).sort();
+
 describe('every problem', () => {
-  it('there are 43, numbered 1 to 43, all of kind "match"', () => {
-    expect(PROBLEMS).toHaveLength(43);
-    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 43 }, (_, i) => i + 1));
+  it('there are 53, numbered 1 to 53: 43 that are played and 10 that are answered', () => {
+    expect(PROBLEMS).toHaveLength(53);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 53 }, (_, i) => i + 1));
     expect(MATCH_PROBLEMS).toHaveLength(43);
+    const kinds = (kind: string) => PROBLEMS.filter((p) => p.kind === kind).length;
+    expect([kinds('match'), kinds('predict'), kinds('possible'), kinds('cycle'), kinds('multi'), kinds('chain')]).toEqual([43, 4, 3, 3, 0, 0]);
   });
 
   // The same checks as `npm run validate`.
@@ -842,7 +869,7 @@ describe('the dev-only samples', () => {
     expect(SAMPLE_PROBLEMS.map((p) => p.kind)).toEqual(['predict', 'possible', 'possible', 'cycle']);
     expect(SAMPLE_PROBLEMS.every((p) => p.id.startsWith('sample-') && p.title.startsWith('Sample: '))).toBe(true);
     expect(SAMPLE_PROBLEMS.every(isAnswerProblem)).toBe(true);
-    expect(PROBLEMS.some(isAnswerProblem)).toBe(false);
+    expect(PROBLEMS.filter(isAnswerProblem)).toHaveLength(10);
   });
 
   it('are not problems: none is in the problem list, and their ids and numbers clash with nothing', () => {
@@ -1469,19 +1496,6 @@ describe('Decompose batch (problems 26 to 33)', () => {
   const batch = MATCH_PROBLEMS.filter((p) => p.number >= 26 && p.number <= 33);
   const recipeOf = (id: string) => RECIPES.find((r) => r.id === id)!;
 
-  // --- Following pieces around ---
-  /** Where a piece is now: the position it sits in, named by that position's faces. */
-  const positionOf = (state: CubeState, piece: string): string => {
-    const cubies = toCubies(state);
-    return piece.length === 3
-      ? CORNER_NAMES[cubies.corners.findIndex((c) => c.piece === cornerIndex(piece))]
-      : EDGE_NAMES[cubies.edges.findIndex((e) => e.piece === edgeIndex(piece))];
-  };
-  /** The face on which a piece shows one of its colours (colours are named by their home face). */
-  const faceShowing = (state: CubeState, piece: string, colour: Face): Face =>
-    STICKERS[stickersOfPiece(positionOf(state, piece)).find((i) => state[i] === colour)!].face;
-  /** Whether a piece is in its own place, the right way round. */
-  const home = (state: CubeState, piece: string) => stickersOfPiece(piece).every((i) => state[i] === STICKERS[i].face);
   /** The states after each move of a problem's reference solution; index 0 is the start. */
   const steps = (id: string): CubeState[] => {
     const { start, reference } = byId(id);
@@ -1722,22 +1736,6 @@ describe('Build a tool batch (problems 6 to 8 and 34 to 43)', () => {
   const referenceOf = (id: string) => getMatchProblem(id)!.referenceSolution;
   const after = (moves: string) => applyMoves(solved, moves);
 
-  // --- Following pieces around ---
-  /** Where a piece is now: the position it sits in, named by that position's faces. */
-  const positionOf = (state: CubeState, piece: string): string => {
-    const cubies = toCubies(state);
-    return piece.length === 3
-      ? CORNER_NAMES[cubies.corners.findIndex((c) => c.piece === cornerIndex(piece))]
-      : EDGE_NAMES[cubies.edges.findIndex((e) => e.piece === edgeIndex(piece))];
-  };
-  /** The face on which a piece shows one of its colours (colours are named by their home face). */
-  const faceShowing = (state: CubeState, piece: string, colour: Face): Face =>
-    STICKERS[stickersOfPiece(positionOf(state, piece)).find((i) => state[i] === colour)!].face;
-  /** Whether a piece is in its own place, the right way round. */
-  const home = (state: CubeState, piece: string) => stickersOfPiece(piece).every((i) => state[i] === STICKERS[i].face);
-  const notHome = (state: CubeState, pieces: readonly string[]) => pieces.filter((piece) => !home(state, piece));
-  /** A cycle list with the order inside and between cycles ignored: good for comparing swaps. */
-  const swaps = (cycles: readonly (readonly string[])[] | undefined) => (cycles ?? []).map((c) => [...c].sort().join('-')).sort();
 
   // The places of the top layer in clockwise order, seen from above. The move U is a clockwise
   // turn of the top, so it must carry each piece to the next place in these lists.
@@ -2131,5 +2129,336 @@ describe('Build a tool batch (problems 6 to 8 and 34 to 43)', () => {
     expect(findShortestSolution(start, goal, mask, 7)).toBeNull();
     expect(problem.provenOptimal).toBeUndefined();
     expect(PROVABLE_MOVES).toBe(7);
+  });
+});
+
+describe('New formats batch (problems 44 to 53)', () => {
+  const batch = PROBLEMS.filter((p) => p.number >= 44 && p.number <= 53);
+  const predicts = batch.filter((p): p is PredictProblem => p.kind === 'predict');
+  const possibles = batch.filter((p): p is PossibleProblem => p.kind === 'possible');
+  const cycles = batch.filter((p): p is CycleProblem => p.kind === 'cycle');
+  const predict = (id: string) => resolvePredict(predicts.find((p) => p.id === id)!);
+  const possible = (id: string) => resolvePossible(possibles.find((p) => p.id === id)!);
+  const cycle = (id: string) => resolveCycle(cycles.find((p) => p.id === id)!);
+  const after = (moves: string) => applyMoves(solved, moves);
+
+  // --- Reading a picture ---
+  /** A row of a face as three letters, as the unfolded picture shows it. Row 0 is the top one. */
+  const row = (state: CubeState, face: Face, r: number) => [0, 1, 2].map((c) => state[stickerIndex(face, r, c)]).join('');
+  /** A column of a face as three letters, top to bottom. Column 0 is the left one. */
+  const column = (state: CubeState, face: Face, c: number) => [0, 1, 2].map((r) => state[stickerIndex(face, r, c)]).join('');
+  /** How many stickers are not where a solved cube has them. */
+  const changed = (state: CubeState) => state.filter((color, i) => color !== solved[i]).length;
+  /** The top corners that still show yellow on top. */
+  const yellowTopCorners = (state: CubeState) => ['URF', 'UFL', 'ULB', 'UBR'].filter((place) => state[stickersOfPiece(place)[0]] === 'U');
+  /** The groups of a cycle structure as "corner 5 turned", sorted. */
+  const groups = (id: string) => cycle(id).cycles.map((c) => `${c.kind} ${c.places.length}${c.turned ? ' turned' : ''}`).sort();
+  const piecesIn = (id: string) => cycle(id).cycles.reduce((sum, c) => sum + c.places.length, 0);
+
+  it('has ten problems: four predict, three possible, three cycle', () => {
+    expect(batch.map((p) => `${p.number} ${p.id}: ${p.kind}, ${p.difficulty}`)).toEqual([
+      '44 after-two-half-turns: predict, Easy',
+      '45 after-the-trigger: predict, Medium',
+      '46 after-five-turns: predict, Medium',
+      '47 after-the-sune: predict, Hard',
+      '48 one-twisted-corner: possible, Easy',
+      '49 two-flipped-edges: possible, Medium',
+      '50 two-swapped-edges: possible, Medium',
+      '51 repeat-the-trigger: cycle, Medium',
+      '52 repeat-two-turns: cycle, Hard',
+      '53 repeat-five-turns: cycle, Hard',
+    ]);
+    for (const p of predicts) expect(p.tags, p.id).toEqual(['Visualize']);
+    for (const p of possibles) expect(p.tags, p.id).toEqual(['Impossible or not?']);
+    for (const p of cycles) expect(p.tags, p.id).toEqual(['Cycles']);
+    expect(batch.every(isAnswerProblem)).toBe(true);
+    // The three tags are in use for the first time, so the list and the gallery now offer them.
+    const newTags = ['Visualize', 'Impossible or not?', 'Cycles'] as const;
+    for (const tag of newTags) {
+      expect(ALL_TAGS, tag).toContain(tag);
+      expect(PROBLEMS.filter((p) => p.number < 44 && p.tags.includes(tag)), tag).toEqual([]);
+    }
+  });
+
+  // --- predict ---
+
+  it('predict: the sequences and options are exactly what the recipes give', () => {
+    expect(PREDICT_RECIPES.map((r) => r.id)).toEqual(predicts.map((p) => p.id));
+    for (const recipe of PREDICT_RECIPES) {
+      const problem = predicts.find((p) => p.id === recipe.id)!;
+      expect(problem.sequence, recipe.id).toBe(recipe.sequence);
+      expect(problem.options, recipe.id).toEqual(predictOptions(recipe.sequence, recipe.seed));
+      expect(problem.start, recipe.id).toEqual({ kind: 'scramble', moves: '' });
+      expect(problem.provenance.options.note, recipe.id).toContain(`seed ${recipe.seed} `);
+    }
+    // Written out, so that a change to the option builder cannot change a problem unnoticed.
+    expect(Object.fromEntries(predicts.map((p) => [p.id, p.options]))).toEqual({
+      'after-two-half-turns': ['L2', 'R2', 'R2 L', 'R2 L2'],
+      'after-the-trigger': ["R U R' U'", "U R U' R'", "R U R'", "L' U' L U"],
+      'after-five-turns': ["F R U R'", "U R U' R' F'", "F R U R' U'", "F' L' U' L U"],
+      'after-the-sune': ["R U2 R' U' R U' R'", "R U R' U R U2 R'", "R U R' U R U2", "L' U' L U' L' U2 L"],
+    });
+  });
+
+  it('predict: the right picture is in a different place in each problem, and difficulty follows the number of moves', () => {
+    expect(predicts.map((p) => 'ABCD'[resolvePredict(p).correct[0]])).toEqual(['D', 'A', 'C', 'B']);
+    expect(predicts.map((p) => [parseMoves(p.sequence).length, p.difficulty, expectedDifficulty(p)])).toEqual([
+      [2, 'Easy', 'Easy'],
+      [4, 'Medium', 'Medium'],
+      [5, 'Medium', 'Medium'],
+      [7, 'Hard', 'Hard'],
+    ]);
+    for (const p of predicts) expect(p.difficultyNote, p.id).toBeUndefined();
+  });
+
+  it('predict: every wrong option is one of the listed mistakes, as its provenance says', () => {
+    const mistakes = (p: PredictProblem) => {
+      const { correct } = resolvePredict(p);
+      return p.options.flatMap((option, i) => (correct.includes(i) ? [] : [predictCandidates(p.sequence).find((c) => c.moves === option)!.what]));
+    };
+    const usual = ['the sequence played backwards', 'the sequence without its last move', 'the mirror image of the sequence'];
+    expect(mistakes(predicts[1]).sort()).toEqual([...usual].sort());
+    expect(mistakes(predicts[2]).sort()).toEqual([...usual].sort());
+    expect(mistakes(predicts[3]).sort()).toEqual([...usual].sort());
+    // R2 L2 backwards or mirrored is the same picture, so two other mistakes stand in.
+    expect(after(invert('R2 L2'))).toEqual(after('R2 L2'));
+    expect(after(mirror('R2 L2'))).toEqual(after('R2 L2'));
+    expect(mistakes(predicts[0]).sort()).toEqual([
+      'the sequence with move 2 made a quarter turn',
+      'the sequence without its last move',
+      'the sequence without move 1',
+    ]);
+  });
+
+  it('44. After Two Half Turns: four faces keep their colour only down the middle, with the opposite colour beside it', () => {
+    const { result, options, problem } = predict('after-two-half-turns');
+    const columns = (state: CubeState, face: Face) => [0, 1, 2].map((c) => column(state, face, c));
+    for (const face of ['U', 'D', 'F', 'B'] as const) {
+      const opposite = OPPOSITE_FACE[face];
+      expect(columns(result, face), face).toEqual([opposite.repeat(3), face.repeat(3), opposite.repeat(3)]);
+    }
+    // White beside yellow on top, blue beside green in front; right and left faces one colour.
+    expect([COLOR_NAMES.U, COLOR_NAMES.D, COLOR_NAMES.F, COLOR_NAMES.B]).toEqual(['yellow', 'white', 'green', 'blue']);
+    for (const face of ['R', 'L'] as const) expect(columns(result, face)).toEqual([face.repeat(3), face.repeat(3), face.repeat(3)]);
+    // What each turn does alone: R2 swaps right-hand columns with the opposite face, L2 the left-hand ones.
+    expect(columns(after('R2'), 'U')).toEqual(['UUU', 'UUU', 'DDD']);
+    expect(columns(after('L2'), 'U')).toEqual(['DDD', 'UUU', 'UUU']);
+    expect(columns(after('R2'), 'F')).toEqual(['FFF', 'FFF', 'BBB']);
+    // The wrong pictures: two have only one changed column on top, and the third shows a neighbouring colour.
+    const top = (option: string) => columns(options[problem.options.indexOf(option)], 'U');
+    expect(top('R2')).toEqual(['UUU', 'UUU', 'DDD']);
+    expect(top('L2')).toEqual(['DDD', 'UUU', 'UUU']);
+    expect(top('R2 L')).toEqual(['BBB', 'UUU', 'DDD']);
+    expect(OPPOSITE_FACE.U).not.toBe('B');
+  });
+
+  it('45. After the Trigger: three edges trade places, four corners swap in pairs, and the left face loses one sticker', () => {
+    const { result, sequence, problem } = predict('after-the-trigger');
+    // It is the start of problem 2, which is about undoing these four turns.
+    expect(problem.sequence).toBe("R U R' U'");
+    expect(result).toEqual(byId('undo-the-trigger').start);
+    // Most of the cube ends where it began: 12 of the 54 stickers have changed.
+    expect(changed(result)).toBe(12);
+    // Only the right face and the top are turned.
+    expect(sequence.every((move) => 'RU'.includes(move.face))).toBe(true);
+    // The front-right edge (green and orange): lifted by R into the top layer, and never brought down again.
+    expect([COLOR_NAMES.F, COLOR_NAMES.R]).toEqual(['green', 'orange']);
+    const path = sequence.map((_, i) => positionOf(applyMoves(solved, sequence.slice(0, i + 1)), 'FR'));
+    expect(path).toEqual(['UR', 'UF', 'UF', 'UR']);
+    // Where the three edges end, and which way up.
+    expect([positionOf(result, 'FR'), faceShowing(result, 'FR', 'F')]).toEqual(['UR', 'U']);
+    expect(positionOf(result, 'UR')).toBe('UB');
+    expect([positionOf(result, 'UB'), faceShowing(result, 'UB', 'U')]).toEqual(['FR', 'F']);
+    const effect = describeEffect(result);
+    expect(swaps(effect.edgeCycles)).toEqual(['FR-UB-UR']);
+    expect(swaps(effect.cornerCycles)).toEqual(['DFR-URF', 'UBR-ULB']);
+    // The left face keeps all its stickers but one.
+    expect([0, 1, 2].map((r) => row(result, 'L', r)).join('').split('').filter((c) => c === 'L')).toHaveLength(8);
+  });
+
+  it('46. After Five Turns: F, then the four turns of problem 45, and the white column on the left face survives', () => {
+    const { result, options, correct, problem } = predict('after-five-turns');
+    expect(problem.sequence).toBe(`F ${predict('after-the-trigger').problem.sequence}`);
+    // What F does alone, as the second hint tells it.
+    const afterF = after('F');
+    expect(column(afterF, 'R', 0)).toBe('UUU'); // the top's front row has gone to the right face
+    expect(row(afterF, 'D', 0)).toBe('RRR'); // the right face's nearest column has gone to the bottom
+    expect(column(afterF, 'L', 2)).toBe('DDD'); // the bottom's front row has gone to the left face
+    expect(row(afterF, 'U', 2)).toBe('LLL'); // the left face's nearest column has gone up to the top
+    expect([0, 1, 2].map((r) => row(afterF, 'F', r))).toEqual(['FFF', 'FFF', 'FFF']);
+    expect(COLOR_NAMES.D).toBe('white');
+    // The four turns after F never turn the left face, and their two turns of the top cancel.
+    const rest = parseMoves(problem.sequence).slice(1);
+    expect(rest.some((move) => move.face === 'L')).toBe(false);
+    expect(rest.filter((move) => move.face === 'U').reduce((sum, move) => sum + move.turns, 0) % 4).toBe(0);
+    // So the white column is still whole at the end, and only the right picture has it.
+    expect(column(result, 'L', 2)).toBe('DDD');
+    expect(options.flatMap((state, i) => (column(state, 'L', 2) === 'DDD' ? [i] : []))).toEqual([...correct]);
+  });
+
+  it('47. After the Sune: only the top layer changes, one top corner stays yellow, and it came from the front left', () => {
+    const { result, options, correct, sequence, problem } = predict('after-the-sune');
+    expect(problem.sequence).toBe(getMatchProblem('the-sune')!.referenceSolution);
+    // The picture is the start of problem 34, whose description says where it comes from.
+    expect(result).toEqual(byId('the-anti-sune').start);
+    // One picture has the lower two layers disturbed: the sequence with its last move missing.
+    const disturbed = options.flatMap((state, i) => (notHome(state, FIRST_TWO_LAYERS).length > 0 ? [i] : []));
+    expect(disturbed.map((i) => problem.options[i])).toEqual(["R U R' U R U2"]);
+    // In the other three, every top edge has yellow on top and exactly one top corner does: a different one each time.
+    const remaining = problem.options.map((_, i) => i).filter((i) => !disturbed.includes(i));
+    for (const i of remaining) {
+      expect(['UF', 'UR', 'UB', 'UL'].every((edge) => options[i][stickersOfPiece(edge)[0]] === 'U'), problem.options[i]).toBe(true);
+    }
+    expect(Object.fromEntries(remaining.map((i) => [problem.options[i], yellowTopCorners(options[i])]))).toEqual({
+      "R U R' U R U2 R'": ['UBR'],
+      "R U2 R' U' R U' R'": ['UFL'],
+      "L' U' L U' L' U2 L": ['ULB'],
+    });
+    expect(yellowTopCorners(options[correct[0]])).toEqual(['UBR']);
+    // The corner from the top front left: to the back left, to the back right, down, and straight back up.
+    const path = sequence.map((_, i) => positionOf(applyMoves(solved, sequence.slice(0, i + 1)), 'UFL'));
+    expect(path).toEqual(['UFL', 'ULB', 'ULB', 'UBR', 'DRB', 'DRB', 'UBR']);
+    expect(toCubies(result).corners[cornerIndex('UBR')]).toEqual({ piece: cornerIndex('UFL'), twist: 0 });
+    expect(formatMoves(sequence.slice(5, 6))).toBe('U2');
+  });
+
+  // --- possible ---
+
+  it('possible: each position is what its recipe builds, and the checker agrees with what the owner expected', () => {
+    expect(POSSIBLE_RECIPES.map((r) => r.id)).toEqual(possibles.map((p) => p.id));
+    for (const recipe of POSSIBLE_RECIPES) {
+      const { problem, position, verdict } = possible(recipe.id);
+      expect(stateToString(position), recipe.id).toBe(stateToString(buildEffect(recipe.effect, { allowUnreachable: true })));
+      expect(verdict.reachable ? 'possible' : 'impossible', recipe.id).toBe(recipe.ownerExpects);
+      expect(problem.answer, recipe.id).toBe(recipe.ownerExpects);
+      expect(problem.provenance.answer.note, recipe.id).toBe(`The owner expected ${recipe.ownerExpects}.`);
+      expect(problem.difficultyNote, recipe.id).toBeTruthy();
+    }
+    // Which rule each impossible one breaks: exactly one, and a different one each.
+    const broken = (id: string) => {
+      const { verdict } = possible(id);
+      return verdict.physical ? [...verdict.failed] : null;
+    };
+    expect(possibles.map((p) => [p.id, broken(p.id)])).toEqual([
+      ['one-twisted-corner', ['corner-twist']],
+      ['two-flipped-edges', []],
+      ['two-swapped-edges', ['permutation-parity']],
+    ]);
+    // Only the possible one has a solution, and it works.
+    expect(possibles.filter((p) => p.referenceSolution !== undefined).map((p) => p.id)).toEqual(['two-flipped-edges']);
+    const flipped = possible('two-flipped-edges');
+    expect(isSolved(applyMoves(flipped.position, flipped.problem.referenceSolution!))).toBe(true);
+  });
+
+  it('possible: the positions are what the descriptions say', () => {
+    // 48: the top front-right corner twisted clockwise, its yellow sticker facing right; nothing else changed.
+    const twisted = possible('one-twisted-corner').position;
+    expect(describeEffect(twisted)).toEqual({ cornerCycles: [], edgeCycles: [], cornerTwists: { URF: 'clockwise' }, edgeFlips: [] });
+    expect(faceShowing(twisted, 'URF', 'U')).toBe('R');
+    expect(possible('one-twisted-corner').verdict).toMatchObject({ cornerTwistSum: 1 });
+    // 49: the front and right top edges flipped where they sit: yellow on the side, the side colour on top.
+    const flipped = possible('two-flipped-edges').position;
+    expect(describeEffect(flipped)).toEqual({ cornerCycles: [], edgeCycles: [], cornerTwists: {}, edgeFlips: ['UR', 'UF'] });
+    expect([faceShowing(flipped, 'UF', 'U'), faceShowing(flipped, 'UF', 'F')]).toEqual(['F', 'U']);
+    expect([faceShowing(flipped, 'UR', 'U'), faceShowing(flipped, 'UR', 'R')]).toEqual(['R', 'U']);
+    // 50: the same two edges traded places, both still yellow on top.
+    const swapped = possible('two-swapped-edges').position;
+    expect(swaps(describeEffect(swapped).edgeCycles)).toEqual(['UF-UR']);
+    expect(describeEffect(swapped)).toMatchObject({ cornerCycles: [], cornerTwists: {}, edgeFlips: [] });
+    expect([positionOf(swapped, 'UF'), faceShowing(swapped, 'UF', 'U'), faceShowing(swapped, 'UR', 'U')]).toEqual(['UR', 'U', 'U']);
+    // "The edges are one swap from solved and the corners none."
+    expect(possible('two-swapped-edges').verdict).toMatchObject({ edgeParity: 1, cornerParity: 0 });
+    // Problem 41, which 49 points to, is also about two flipped edges, though not the same two.
+    expect(getMatchProblem('flip-two-edges')!.effect!.shape).toBe('two-edges-flipped');
+    expect(stateToString(flipped)).not.toBe(stateToString(byId('flip-two-edges').start));
+  });
+
+  it('possible: single turns do what the explanations say they do', () => {
+    const cubiesAfter = (move: string) => toCubies(after(move));
+    for (const face of FACES) {
+      const { corners, edges } = cubiesAfter(face);
+      const twists = corners.map((c) => c.twist).filter((twist) => twist !== 0).sort();
+      const flips = edges.filter((e) => e.flip !== 0).length;
+      // Top and bottom twist nothing; any other quarter turn twists four corners, two each way.
+      expect(twists, face).toEqual(face === 'U' || face === 'D' ? [] : [1, 1, 2, 2]);
+      expect(twists.reduce((sum, twist) => sum + twist, 0) % 3, face).toBe(0);
+      // Front and back flip exactly four edges; the other four faces flip none.
+      expect(flips, face).toBe(face === 'F' || face === 'B' ? 4 : 0);
+      // A quarter turn moves four corners and four edges round in a loop: an odd number of swaps each.
+      expect(cycleStructure(after(face)).map((c) => `${c.kind} ${c.places.length}`).sort(), face).toEqual(['corner 4', 'edge 4']);
+      expect([permutationParity(corners.map((c) => c.piece)), permutationParity(edges.map((e) => e.piece))], face).toEqual([1, 1]);
+      // A half turn twists and flips nothing and is an even number of swaps of each.
+      const half = cubiesAfter(`${face}2`);
+      expect(half.corners.every((c) => c.twist === 0) && half.edges.every((e) => e.flip === 0), face).toBe(true);
+      expect([permutationParity(half.corners.map((c) => c.piece)), permutationParity(half.edges.map((e) => e.piece))], face).toEqual([0, 0]);
+    }
+    // "A loop of four is the same as three swaps": an odd number.
+    expect(permutationParity([1, 2, 3, 0])).toBe(1);
+  });
+
+  it("possible: the solution of the reachable one is the solver's, and the solver refuses the other two", { timeout: 60_000 }, async () => {
+    const solver = await getSolver();
+    const flipped = possible('two-flipped-edges');
+    expect(await solver.solve(flipped.position)).toBe(flipped.problem.referenceSolution);
+    expect(countMoves(flipped.problem.referenceSolution!)).toBe(17);
+    await expect(solver.solve(possible('one-twisted-corner').position)).rejects.toThrow();
+    await expect(solver.solve(possible('two-swapped-edges').position)).rejects.toThrow();
+  });
+
+  // --- cycle ---
+
+  it('cycle: the number usually quoted and the number computed agree, both ways', () => {
+    expect(CYCLE_RECIPES.map((r) => r.id)).toEqual(cycles.map((p) => p.id));
+    const table = CYCLE_RECIPES.map((recipe) => {
+      const { problem, order, cycles: structure } = cycle(recipe.id);
+      expect(problem.sequence, recipe.id).toBe(recipe.sequence);
+      return [recipe.sequence, recipe.quoted, order, orderFromCycles(structure), orderByRepeating(recipe.sequence)];
+    });
+    expect(table).toEqual([
+      ["R U R' U'", 6, 6, 6, 6],
+      ['R U', 105, 105, 105, 105],
+      ["R U2 D' B D'", 1260, 1260, 1260, 1260],
+    ]);
+  });
+
+  it('cycle: no problem carries its answer, in a field or in its words', () => {
+    for (const problem of cycles) {
+      const { order } = resolveCycle(problem);
+      expect(Object.keys(problem).sort(), problem.id).toEqual(
+        ['description', 'difficulty', 'difficultyNote', 'hints', 'id', 'kind', 'number', 'provenance', 'puzzle', 'sequence', 'tags', 'title'].sort(),
+      );
+      expect(JSON.stringify(problem), problem.id).not.toMatch(new RegExp(`\\b${order}\\b`));
+    }
+  });
+
+  it('cycle: the groups of pieces are what the hints and the difficulty notes say', () => {
+    // 51: three edges in a loop; four corners in two pairs that come home twisted; seven pieces in all.
+    expect(groups('repeat-the-trigger')).toEqual(['corner 2 turned', 'corner 2 turned', 'edge 3']);
+    expect(piecesIn('repeat-the-trigger')).toBe(7);
+    // 52: seven edges; five corners that come home twisted; one corner twisting where it sits; thirteen pieces.
+    expect(groups('repeat-two-turns')).toEqual(['corner 1 turned', 'corner 5 turned', 'edge 7']);
+    expect(piecesIn('repeat-two-turns')).toBe(13);
+    // 53: corners in a five and a three, both twisted; edges in a seven that is flipped, a plain pair and a
+    // flipped pair; nineteen of the twenty pieces; five groups, four of them turned; one edge at rest.
+    expect(groups('repeat-five-turns')).toEqual(['corner 3 turned', 'corner 5 turned', 'edge 2', 'edge 2 turned', 'edge 7 turned']);
+    expect(piecesIn('repeat-five-turns')).toBe(19);
+    expect(CORNER_NAMES.length + EDGE_NAMES.length).toBe(20);
+    const five = cycle('repeat-five-turns');
+    expect(five.cycles).toHaveLength(5);
+    expect(five.cycles.filter((c) => c.turned)).toHaveLength(4);
+    expect(notHome(five.after, EDGE_NAMES)).toHaveLength(11);
+    expect(notHome(five.after, CORNER_NAMES)).toHaveLength(8);
+    // The counts the hints lead to: a twisted loop of corners takes three trips, a flipped loop of edges two.
+    expect(five.cycles.map((c) => c.order).sort((a, b) => a - b)).toEqual([2, 4, 9, 14, 15]);
+    expect(cycle('repeat-two-turns').cycles.map((c) => c.order).sort((a, b) => a - b)).toEqual([3, 7, 15]);
+    expect(cycle('repeat-the-trigger').cycles.map((c) => c.order).sort((a, b) => a - b)).toEqual([3, 6, 6]);
+  });
+
+  it('cycle: the explanation shown after a right answer ends on the answer', () => {
+    for (const problem of cycles) {
+      const { order, cycles: structure } = resolveCycle(problem);
+      const sentences = describeCycles(structure);
+      expect(sentences[sentences.length - 1], problem.id).toContain(`which is ${order}.`);
+    }
   });
 });

@@ -45,6 +45,16 @@ import theZPerm from './data/40-the-z-perm';
 import flipTwoEdges from './data/41-flip-two-edges';
 import twistTwoCorners from './data/42-twist-two-corners';
 import cornerCommutator from './data/43-corner-commutator';
+import afterTwoHalfTurns from './data/44-after-two-half-turns';
+import afterTheTrigger from './data/45-after-the-trigger';
+import afterFiveTurns from './data/46-after-five-turns';
+import afterTheSune from './data/47-after-the-sune';
+import oneTwistedCorner from './data/48-one-twisted-corner';
+import twoFlippedEdges from './data/49-two-flipped-edges';
+import twoSwappedEdges from './data/50-two-swapped-edges';
+import repeatTheTrigger from './data/51-repeat-the-trigger';
+import repeatTwoTurns from './data/52-repeat-two-turns';
+import repeatFiveTurns from './data/53-repeat-five-turns';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -91,6 +101,16 @@ export const PROBLEMS: readonly Problem[] = [
   flipTwoEdges,
   twistTwoCorners,
   cornerCommutator,
+  afterTwoHalfTurns,
+  afterTheTrigger,
+  afterFiveTurns,
+  afterTheSune,
+  oneTwistedCorner,
+  twoFlippedEdges,
+  twoSwappedEdges,
+  repeatTheTrigger,
+  repeatTwoTurns,
+  repeatFiveTurns,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {
@@ -106,7 +126,7 @@ export function getMatchProblem(id: string): MatchProblem | undefined {
 /** The skill tags that at least one problem uses, in the order of the closed set. */
 export const ALL_TAGS: readonly SkillTag[] = SKILL_TAGS.filter((tag) => PROBLEMS.some((p) => p.tags.includes(tag)));
 
-/** The problems the app can play today. */
+/** The problems that are played by turning a cube until it matches a goal. */
 export const MATCH_PROBLEMS: readonly MatchProblem[] = PROBLEMS.filter(isMatchProblem);
 
 export * from './types';

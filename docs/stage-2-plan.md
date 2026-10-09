@@ -987,7 +987,7 @@ left open for the owner.
   (That commit's own log line said the step went in as one commit; this line
   corrects it.)
 
-### 2026-10-09 – Step 10: Batch 5: New formats
+### 2026-10-09 – Step 10: Batch 5: New formats (approved)
 
 - Ten new problems, numbers 44 to 53 (53 in total), the first of the kinds that are
   answered instead of played.
@@ -1022,4 +1022,5 @@ left open for the owner.
 - Checks: `npm test` 487 passed (471 before), about 11 s; `npm run validate` exit 0,
   53 of 53 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
   review code in the bundle.
-- Not committed; waiting for approval. Step 11 has not been started.
+- Commits: the owner committed the work as 18c9176 ("Step 10"); the approval was
+  then recorded as "Stage 2 – Step 10: Batch 5: New formats".

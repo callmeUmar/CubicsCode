@@ -6,7 +6,7 @@
  * All six kinds are declared here. Only "match" is implemented so far; the
  * validator rejects the others until their step lands.
  */
-import type { PatternId } from '../cube3x3';
+import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
 
 // --- Common vocabulary ------------------------------------------------------
@@ -160,6 +160,34 @@ export interface MatchProblem extends ProblemBase {
    * checks each promise against the start, and that the description mentions it.
    */
   readonly alreadySolved?: readonly StartPromise[];
+  /**
+   * For a start that is built from a description of what has happened to the
+   * pieces, and not from a move sequence. The reference solution then has to
+   * prove itself against a start it had no part in making. Validation checks
+   * that the start is exactly the state this effect builds.
+   */
+  readonly effect?: WrittenEffect;
+  /**
+   * For a reference solution that is a commutator: its parts. Validation checks
+   * that the reference is exactly S A B A' B' S'.
+   */
+  readonly commutator?: CommutatorParts;
+}
+
+export interface WrittenEffect {
+  /** What has happened to the cube at the start, in plain physical terms. */
+  readonly says: string;
+  /** The same thing in the form the effect builder takes (see cube3x3/effects.ts). */
+  readonly effect: Effect;
+  /** The kind of effect this is, if it is one of the named kinds. Validation checks the start against it. */
+  readonly shape?: EffectShapeId;
+}
+
+export interface CommutatorParts {
+  readonly a: string;
+  readonly b: string;
+  /** Moves made first and undone last, to bring the pieces to where the commutator acts. */
+  readonly setup?: string;
 }
 
 export interface StartPromise {

@@ -8,7 +8,7 @@ import { Cube3D } from '../components/Cube3D';
 import { GoalCube } from '../components/GoalCube';
 import { GoalNet } from '../components/GoalNet';
 import { formatMove, fullMask } from '../engine';
-import { PATTERN_CHECKS } from '../cube3x3';
+import { EFFECT_SHAPES, PATTERN_CHECKS } from '../cube3x3';
 import { PROVABLE_MOVES, describeConstraints, type ResolvedProblem } from '../problems';
 import { VIEW_FACES } from '../render/staticCube';
 import { useCubeSession } from '../session/useCubeSession';
@@ -73,6 +73,11 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
           'Given as a sticker state.'
         )}
       </p>
+      {problem.effect && (
+        <p className="review-line review-effect">
+          <strong>Written effect.</strong> {problem.effect.says}
+        </p>
+      )}
       {problem.alreadySolved?.map((promise) => (
         <p className="muted review-line" key={promise.what}>
           Promised by the description and checked by the validator: {promise.what} already solved at the start.
@@ -109,6 +114,20 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
             Failed: {failure}
           </li>
         ))}
+        {problem.effect && (
+          <li>
+            The start is built from the written effect, not from the reference solution; the validator checks that the
+            two are the same state.
+            {problem.effect.shape && ` Kind of effect, also checked: ${EFFECT_SHAPES[problem.effect.shape].says}`}
+          </li>
+        )}
+        {problem.commutator && (
+          <li>
+            The reference is a commutator, checked by the validator: A = {problem.commutator.a}, B ={' '}
+            {problem.commutator.b}
+            {problem.commutator.setup ? `, set-up ${problem.commutator.setup}` : ''}.
+          </li>
+        )}
         {problem.pattern && 'check' in problem.pattern && (
           <li>
             Pattern check &quot;{problem.pattern.check}&quot;, run by the validator on the goal:{' '}

@@ -35,6 +35,16 @@ import firstTwoLayers from './data/30-first-two-layers';
 import middleLayerEdgeInsertion from './data/31-middle-layer-edge-insertion';
 import yellowCross from './data/32-yellow-cross';
 import yellowFace from './data/33-yellow-face';
+import theAntiSune from './data/34-the-anti-sune';
+import theYPerm from './data/35-the-y-perm';
+import theJPerm from './data/36-the-j-perm';
+import uPermCounterclockwise from './data/37-u-perm-counterclockwise';
+import uPermClockwise from './data/38-u-perm-clockwise';
+import theHPerm from './data/39-the-h-perm';
+import theZPerm from './data/40-the-z-perm';
+import flipTwoEdges from './data/41-flip-two-edges';
+import twistTwoCorners from './data/42-twist-two-corners';
+import cornerCommutator from './data/43-corner-commutator';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -71,6 +81,16 @@ export const PROBLEMS: readonly Problem[] = [
   middleLayerEdgeInsertion,
   yellowCross,
   yellowFace,
+  theAntiSune,
+  theYPerm,
+  theJPerm,
+  uPermCounterclockwise,
+  uPermClockwise,
+  theHPerm,
+  theZPerm,
+  flipTwoEdges,
+  twistTwoCorners,
+  cornerCommutator,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {

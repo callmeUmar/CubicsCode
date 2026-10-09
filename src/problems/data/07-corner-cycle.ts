@@ -1,4 +1,3 @@
-import { invert } from '../../engine';
 import type { MatchProblem } from '../types';
 
 /**
@@ -18,18 +17,26 @@ const problem: MatchProblem = {
   tags: ['Build a tool'],
   description:
     'Everything is solved except three corners of the top layer, which have traded places in a cycle. Send each one home without disturbing anything else.',
-  start: { kind: 'scramble', moves: invert(A_PERM) },
+  start: { kind: 'state', stickers: 'UUUUUUUUU LRFRRRRRR FFBFFFFFF DDDDDDDDD BLLLLLLLL RBRBBBBBB' },
+  effect: {
+    says: 'Seen from above, three top corners have gone round counterclockwise: front-right to back-right, back-right to back-left, back-left to front-right. The front-left corner and all the edges have not moved, and all four corners still have yellow on top.',
+    effect: { cornerCycles: [['URF', 'UBR', 'ULB']] },
+    shape: 'top-layer-permutation',
+  },
   goal: { kind: 'solved' },
   referenceSolution: A_PERM,
   bestKnownMoves: 9,
   provenance: {
-    start: { source: 'computed', note: 'start built from the algorithm itself; independent check pending Step 8' },
+    start: {
+      source: 'constructed',
+      note: 'Built by the effect builder from the written effect, never from the reference solution (scripts/tool-problems.ts; no seed). That an A-perm cycles three top corners and turns nothing is its definition; which three, and which way round, was worked out by hand, one move at a time.',
+      verifiedBy: 'validate: the start is the state the written effect builds, and it is of the kind "top-layer-permutation"',
+    },
     goal: { source: 'computed', note: 'The solved cube.' },
     reference: {
       source: 'memory',
       note: "The A-perm, typed by hand as face turns from its usual form with a whole-cube rotation (x R' U R' D2 R U' R' D2 R2 x').",
-      verifiedBy:
-        'test: it moves exactly three top-layer corners, in a 3-cycle, and nothing else (problems.test.ts). validate: takes the start to solved, but the start is the inverse of this same sequence.',
+      verifiedBy: 'validate: takes the effect-built start to solved. test: it moves exactly three top-layer corners, in a 3-cycle, and nothing else (problems.test.ts)',
     },
   },
   hints: {

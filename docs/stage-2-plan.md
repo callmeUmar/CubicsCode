@@ -884,3 +884,52 @@ left open for the owner.
   0.6 s; `npm run build` succeeds.
 - Commits: the owner committed the work as b4326a5 ("Fixing out problems"); the
   approval was then recorded as "Stage 2 – Step 7: Batch 3: Decompose".
+
+### 2026-10-09 – Step 8: Batch 4: Build a tool
+
+- Ten new problems, numbers 34 to 43 (43 in total): The Anti-Sune, The Y-Perm, The
+  J-Perm, U-Perm: Counterclockwise, U-Perm: Clockwise, The H-Perm, The Z-Perm, Flip
+  Two Edges, Twist Two Corners, Corner Commutator. All are kind "match", goal solved,
+  tag Build a tool.
+- Every start in the batch is built by the effect builder from a written effect and
+  stored as a sticker state; no start comes from its own algorithm. Decision 4 is
+  done: the starts of problems 6, 7 and 8 were rebuilt the same way. The rebuild
+  changed no start (a test compares each with the old scramble) and showed no
+  algorithm to be wrong.
+- New: `commutator(a, b, setup)` in the engine; `EFFECT_SHAPES` in `src/cube3x3`
+  (five named kinds of effect, each a check in plain words); the problem fields
+  `effect` (words, builder form, kind) and `commutator` (parts); validator checks
+  that a start is exactly what its written effect builds, that it is of the kind it
+  names, and that a commutator reference is exactly what its parts give. Review mode
+  shows the written effect, the kind and the parts.
+- `scripts/tool-candidates.ts` records every remembered sequence that was tried and
+  what happened; `npm run tool-problems` re-runs it all and prints the starts.
+- Corrections. J-perm: as first remembered (13 moves) it left the top a quarter turn
+  off; with a final U' (14 moves, as published lists give it) it solves the start.
+  Z-perm: neither remembered version solved the start; one works with a final U2
+  (16 moves, used), the other with U before and after (17 moves, not used). The two
+  U-perms were assigned to their directions by validation, not by memory. No
+  algorithm failed on orientation alone, and no effect was rewritten to fit one.
+- Flip Two Edges and Twist Two Corners have no remembered sequence. Each is built
+  from a part found by `findShortestSolution` (one edge flipped, or one corner
+  twisted, with the rest of the top layer kept) used twice as a commutator. For the
+  twist the cubejs solver's solution is one move shorter (13 against 14), so that is
+  the reference and the commutator is what the hints teach.
+- Corner Commutator stores its parts (A = R U R', B = D); the reference is generated
+  from them. A test shows no solution of 7 moves or fewer exists; it does not claim
+  provenOptimal because validation proves references of up to 7 moves only.
+- Face turns only (A4): the H-perm and Z-perm are usually written with middle-layer
+  turns; the versions used were remembered as face-turn sequences and proven by
+  validation, not translated. The usual edge flipper also needs middle-layer turns
+  and was not used. The A-perm of problem 7, typed by hand from its rotated form in
+  the first build, is now proven against an effect-built start.
+- Open points for the owner: four effects were worked out by hand from the algorithm
+  (Sune and Anti-Sune piece moves, the A-perm's corners, the corner commutator), so
+  they are less independent than the others; references are the standard algorithms,
+  so "best known" is their length even where shorter published sequences exist; the
+  search for the flip part takes too long for the test suite (25 s there, 6 s in the
+  script) and is re-run by `npm run tool-problems` only.
+- Checks: `npm test` 393 passed (345 before), 10 to 17 s (8 s before); `npm run validate` exit 0,
+  43 of 43, 0.3 s; `npm run build` succeeds, with no solver or review code in the
+  bundle.
+- Not committed; waiting for approval. Step 9 has not been started.

@@ -7,6 +7,7 @@ import {
   STICKERS,
   Z2_RELABEL,
   applyMoves,
+  commutator,
   countMoves,
   crossMask,
   findShortestSolution,
@@ -29,7 +30,11 @@ import {
 import {
   CORNER_NAMES,
   EDGE_NAMES,
+  EFFECT_SHAPES,
+  FIRST_LAYER,
+  FIRST_TWO_LAYERS,
   INVARIANT_RULE,
+  MIDDLE_EDGES,
   PATTERN_CHECKS,
   buildEffect,
   checkReachable,
@@ -42,6 +47,7 @@ import {
 } from '../../cube3x3';
 import { getSolver } from '../../cube3x3/solverNode';
 import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
+import { TOOL_CASES, TOP_LAYER, mirror, repairsThatWork } from '../../../scripts/tool-candidates';
 import { COLOR_NAMES } from '../../render/colors';
 import {
   MATCH_PROBLEMS,
@@ -73,10 +79,10 @@ function scrambleOf(problem: MatchProblem): string {
 }
 
 describe('every problem', () => {
-  it('there are 33, numbered 1 to 33, all of kind "match"', () => {
-    expect(PROBLEMS).toHaveLength(33);
-    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 33 }, (_, i) => i + 1));
-    expect(MATCH_PROBLEMS).toHaveLength(33);
+  it('there are 43, numbered 1 to 43, all of kind "match"', () => {
+    expect(PROBLEMS).toHaveLength(43);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 43 }, (_, i) => i + 1));
+    expect(MATCH_PROBLEMS).toHaveLength(43);
   });
 
   // The same checks as `npm run validate`.
@@ -112,11 +118,14 @@ describe('every problem', () => {
     });
   });
 
-  it('the three algorithm problems say their starts are not yet independently checked', () => {
+  it('the three algorithm problems now start from a written effect, not from their own algorithm', () => {
     for (const id of ['the-sune', 'corner-cycle', 'the-t-perm']) {
-      expect(getMatchProblem(id)!.provenance.start.note).toBe(
-        'start built from the algorithm itself; independent check pending Step 8',
-      );
+      const problem = getMatchProblem(id)!;
+      expect(problem.start.kind, id).toBe('state');
+      expect(problem.effect, id).toBeDefined();
+      expect(problem.provenance.start.source, id).toBe('constructed');
+      expect(problem.provenance.start.note, id).toContain('never from the reference solution');
+      expect(problem.provenance.start.note, id).not.toContain('pending');
     }
   });
 });
@@ -551,6 +560,110 @@ describe('validation: data model v2 checks', () => {
   });
 });
 
+describe('validation: written effects and commutators', () => {
+  const tPerm = getMatchProblem('the-t-perm')!;
+  const jPerm = getMatchProblem('the-j-perm')!;
+  const aPerm = getMatchProblem('corner-cycle')!;
+  const cornerCommutator = getMatchProblem('corner-commutator')!;
+
+  it('accepts the problems the fixtures below are made from', () => {
+    for (const problem of [tPerm, jPerm, aPerm, cornerCommutator]) expect(validateProblem(problem), problem.id).toEqual([]);
+  });
+
+  it('a start that is not the state its written effect builds', () => {
+    // The T-perm's start with the J-perm's effect written next to it.
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, effect: jPerm.effect!.effect } })).toEqual([
+      'the start is not the state its written effect builds',
+    ]);
+    // An effect that is right about which pieces move but wrong about a twist.
+    const sune = getMatchProblem('the-sune')!;
+    const wrongTwist = { ...sune.effect!.effect, cornerTwists: { URF: 'clockwise', ULB: 'clockwise', UBR: 'clockwise' } } as const;
+    expect(validateProblem({ ...sune, effect: { ...sune.effect!, effect: wrongTwist } })).toEqual([
+      'the start is not the state its written effect builds',
+    ]);
+  });
+
+  it('a remembered algorithm that is wrong fails against the effect-built start', () => {
+    // The J-perm as it was first remembered, without its final U'.
+    expect(validateProblem({ ...jPerm, referenceSolution: "R U R' F' R U R' U' R' F R2 U' R'", bestKnownMoves: 13 })).toEqual([
+      'the reference solution does not take the start to the goal',
+    ]);
+    // The T-perm does not solve the J-perm's start, alike as the two cases are.
+    expect(validateProblem({ ...jPerm, referenceSolution: tPerm.referenceSolution })).toEqual([
+      'the reference solution does not take the start to the goal',
+    ]);
+  });
+
+  it('a written effect with no words', () => {
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, says: ' ' } })).toEqual([
+      'effect: "says" must describe the effect in words',
+    ]);
+  });
+
+  it('a written effect that cannot be built', () => {
+    // One corner twisted alone: no real cube can show it.
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, effect: { cornerTwists: { URF: 'clockwise' } } } })).toEqual([
+      `the written effect cannot be built: This effect cannot happen on a real cube: ${INVARIANT_RULE['corner-twist']}.`,
+    ]);
+    // Two corners swapped and nothing else.
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, effect: { cornerCycles: [['URF', 'UBR']] } } })).toEqual([
+      `the written effect cannot be built: This effect cannot happen on a real cube: ${INVARIANT_RULE['permutation-parity']}.`,
+    ]);
+    // A piece that does not exist.
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, effect: { edgeCycles: [['UL', 'UX']] } } })).toEqual([
+      `the written effect cannot be built: "UX" is not an edge. Edges are: ${EDGE_NAMES.join(', ')}.`,
+    ]);
+  });
+
+  it('a kind of effect that does not exist, or that the start is not', () => {
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, shape: 'swap' as 'top-layer-permutation' } })).toEqual([
+      `effect shape "swap" does not exist (known: ${Object.keys(EFFECT_SHAPES).join(', ')})`,
+    ]);
+    expect(validateProblem({ ...tPerm, effect: { ...tPerm.effect!, shape: 'two-edges-flipped' } })).toEqual([
+      `the start is not of the kind "two-edges-flipped". It should be: ${EFFECT_SHAPES['two-edges-flipped'].says}`,
+    ]);
+    // Three corners cycling inside the top layer are not a cycle that leaves it.
+    expect(validateProblem({ ...aPerm, effect: { ...aPerm.effect!, shape: 'corner-3-cycle-outside-top' } })).toEqual([
+      `the start is not of the kind "corner-3-cycle-outside-top". It should be: ${EFFECT_SHAPES['corner-3-cycle-outside-top'].says}`,
+    ]);
+  });
+
+  it('a commutator whose reference is not built from its parts', () => {
+    expect(validateProblem({ ...cornerCommutator, commutator: { a: "R U R'", b: "D'" } })).toEqual([
+      "the reference solution is not the commutator of its parts; that would be R U R' D' R U' R' D",
+    ]);
+    // A setup move that the reference does not have.
+    expect(validateProblem({ ...cornerCommutator, commutator: { ...cornerCommutator.commutator!, setup: 'F' } })).toEqual([
+      "the reference solution is not the commutator of its parts; that would be F R U R' D R U' R' D' F'",
+    ]);
+  });
+
+  it('commutator parts that are missing or cannot be read', () => {
+    expect(validateProblem({ ...cornerCommutator, commutator: { a: '', b: 'D' } })).toEqual([
+      'the commutator parts cannot be read: parts a and b must both be given',
+    ]);
+    const reasons = validateProblem({ ...cornerCommutator, commutator: { a: 'M', b: 'D' } });
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toMatch(/^the commutator parts cannot be read: .*M/);
+  });
+
+  it('a commutator problem that does not say what its start is', () => {
+    const reason = 'a commutator problem must build its start from a written effect and say what kind of effect it is';
+    expect(validateProblem({ ...cornerCommutator, effect: undefined })).toEqual([reason]);
+    expect(validateProblem({ ...cornerCommutator, effect: { ...cornerCommutator.effect!, shape: undefined } })).toEqual([reason]);
+  });
+
+  it('two problems with the same start are still caught as duplicates when the starts come from effects', () => {
+    const clockwise = getMatchProblem('u-perm-clockwise')!;
+    const other = getMatchProblem('u-perm-counterclockwise')!;
+    expect(validateSet([clockwise, other])).toEqual([]);
+    const twin = { ...other, start: clockwise.start, effect: clockwise.effect, referenceSolution: clockwise.referenceSolution };
+    expect(validateSet([clockwise, twin])).toEqual([
+      { problemId: 'u-perm-counterclockwise', reason: 'has the same start, goal and mask as "u-perm-clockwise" (number 38)' },
+    ]);
+  });
+});
+
 describe('specific problems', () => {
   it('3. Checkerboard: each face alternates with its opposite colour', () => {
     const { goal } = byId('checkerboard');
@@ -579,15 +692,18 @@ describe('specific problems', () => {
     expect(problem.referenceSolution).toBe(relabelMoves("U' R D' R' F' U2 R F L", Z2_RELABEL));
   });
 
-  it('6. The Sune: start is the inverse of the Sune', () => {
-    expect(scrambleOf(getMatchProblem('the-sune')!)).toBe("R U2 R' U' R U' R'");
+  it('6. The Sune: the start is where the Sune played backwards leaves a solved cube', () => {
+    const { problem, start } = byId('the-sune');
+    expect(problem.referenceSolution).toBe("R U R' U R U2 R'");
+    expect(start).toEqual(applyMoves(solved, "R U2 R' U' R U' R'"));
   });
 
   it('7. Corner Cycle: the rotation-free A-perm moves exactly three top corners', () => {
     const { problem, start } = byId('corner-cycle');
-    const scramble = scrambleOf(problem);
     expect(problem.referenceSolution).toBe("R' F R' B2 R F' R' B2 R2");
-    expect(scramble).toBe(invert(problem.referenceSolution));
+    // The A-perm played backwards: it makes this start from a solved cube.
+    const scramble = invert(problem.referenceSolution);
+    expect(start).toEqual(applyMoves(solved, scramble));
     const changed = STICKERS.filter((s) => start[s.index] !== solved[s.index]);
     const cubies = new Set(changed.map((s) => s.cubie.join(',')));
     expect(cubies.size).toBe(3);
@@ -600,8 +716,10 @@ describe('specific problems', () => {
 
   it('8. The T-Perm: is its own inverse and swaps two edges and two corners of the top', () => {
     const { problem, start } = byId('the-t-perm');
-    const scramble = scrambleOf(problem);
+    // The T-perm itself makes this start from a solved cube, and solves it again.
+    const scramble = problem.referenceSolution;
     expect(scramble).toBe("R U R' U' R' F R2 U' R' U' R U R' F'");
+    expect(start).toEqual(applyMoves(solved, scramble));
     expect(isSolved(applyMoves(start, scramble))).toBe(true);
     const changed = STICKERS.filter((s) => start[s.index] !== solved[s.index]);
     const kinds = new Map(changed.map((s) => [s.cubie.join(','), pieceKind(s.cubie)]));
@@ -1251,5 +1369,424 @@ describe('Decompose batch (problems 26 to 33)', () => {
     const end = states[states.length - 1];
     expect(STICKERS.filter((s) => s.face === 'U').every((s) => end[s.index] === 'U')).toBe(true);
     expect(STICKERS.filter((s) => s.cubie[1] !== 1).every((s) => end[s.index] === s.face)).toBe(true);
+  });
+});
+
+describe('Build a tool batch (problems 6 to 8 and 34 to 43)', () => {
+  const batch = MATCH_PROBLEMS.filter((p) => p.tags.includes('Build a tool'));
+  const caseOf = (id: string) => TOOL_CASES.find((c) => c.id === id)!;
+  const startOf = (id: string) => byId(id).start;
+  const referenceOf = (id: string) => getMatchProblem(id)!.referenceSolution;
+  const after = (moves: string) => applyMoves(solved, moves);
+
+  // --- Following pieces around ---
+  /** Where a piece is now: the position it sits in, named by that position's faces. */
+  const positionOf = (state: CubeState, piece: string): string => {
+    const cubies = toCubies(state);
+    return piece.length === 3
+      ? CORNER_NAMES[cubies.corners.findIndex((c) => c.piece === cornerIndex(piece))]
+      : EDGE_NAMES[cubies.edges.findIndex((e) => e.piece === edgeIndex(piece))];
+  };
+  /** The face on which a piece shows one of its colours (colours are named by their home face). */
+  const faceShowing = (state: CubeState, piece: string, colour: Face): Face =>
+    STICKERS[stickersOfPiece(positionOf(state, piece)).find((i) => state[i] === colour)!].face;
+  /** Whether a piece is in its own place, the right way round. */
+  const home = (state: CubeState, piece: string) => stickersOfPiece(piece).every((i) => state[i] === STICKERS[i].face);
+  const notHome = (state: CubeState, pieces: readonly string[]) => pieces.filter((piece) => !home(state, piece));
+  /** A cycle list with the order inside and between cycles ignored: good for comparing swaps. */
+  const swaps = (cycles: readonly (readonly string[])[] | undefined) => (cycles ?? []).map((c) => [...c].sort().join('-')).sort();
+
+  // The places of the top layer in clockwise order, seen from above. The move U is a clockwise
+  // turn of the top, so it must carry each piece to the next place in these lists.
+  const EDGES_CLOCKWISE = ['UF', 'UL', 'UB', 'UR'];
+  const CORNERS_CLOCKWISE = ['URF', 'UFL', 'ULB', 'UBR'];
+  /** Whether the pieces of a ring that moved each went to the next moved place clockwise. */
+  const wentClockwise = (state: CubeState, ring: readonly string[]) => {
+    const moved = ring.filter((piece) => positionOf(state, piece) !== piece);
+    return moved.length > 0 && moved.every((piece, i) => positionOf(state, piece) === moved[(i + 1) % moved.length]);
+  };
+  const wentCounterclockwise = (state: CubeState, ring: readonly string[]) => wentClockwise(state, [...ring].reverse());
+
+  it('has thirteen problems: three rebuilt and ten new, each starting from a written effect', () => {
+    expect(batch.map((p) => [p.number, p.id])).toEqual([
+      [6, 'the-sune'],
+      [7, 'corner-cycle'],
+      [8, 'the-t-perm'],
+      [34, 'the-anti-sune'],
+      [35, 'the-y-perm'],
+      [36, 'the-j-perm'],
+      [37, 'u-perm-counterclockwise'],
+      [38, 'u-perm-clockwise'],
+      [39, 'the-h-perm'],
+      [40, 'the-z-perm'],
+      [41, 'flip-two-edges'],
+      [42, 'twist-two-corners'],
+      [43, 'corner-commutator'],
+    ]);
+    for (const p of batch) {
+      expect(p.tags, p.id).toEqual(['Build a tool']);
+      expect(p.goal, p.id).toEqual({ kind: 'solved' });
+      expect(p.mask, p.id).toBeUndefined();
+      expect(p.constraints, p.id).toBeUndefined();
+      // The start is written out, comes with its effect in words, and names the kind of effect it is.
+      expect(p.start.kind, p.id).toBe('state');
+      expect(p.effect!.says.length, p.id).toBeGreaterThan(100);
+      expect(p.effect!.shape, p.id).toBeDefined();
+      expect(p.provenance.start.source, p.id).toBe('constructed');
+      expect(p.provenance.start.note, p.id).toContain('never from the reference solution');
+      if (p.difficulty !== difficultyForMoves(p.bestKnownMoves)) expect(p.difficultyNote, p.id).toBeTruthy();
+    }
+    expect(Object.fromEntries(batch.map((p) => [p.id, `${p.bestKnownMoves} ${p.difficulty}`]))).toEqual({
+      'the-sune': '7 Medium',
+      'corner-cycle': '9 Medium',
+      'the-t-perm': '14 Medium',
+      'the-anti-sune': '7 Medium',
+      'the-y-perm': '17 Hard',
+      'the-j-perm': '14 Medium',
+      'u-perm-counterclockwise': '11 Medium',
+      'u-perm-clockwise': '11 Medium',
+      'the-h-perm': '10 Medium',
+      'the-z-perm': '16 Hard',
+      'flip-two-edges': '17 Hard',
+      'twist-two-corners': '13 Medium',
+      'corner-commutator': '8 Medium',
+    });
+    // Only the two 7-move ones are short enough to be proven; the three that depart from the rule say why.
+    expect(batch.filter((p) => p.provenOptimal).map((p) => p.id)).toEqual(['the-sune', 'the-anti-sune']);
+    expect(batch.filter((p) => p.difficultyNote).map((p) => p.id)).toEqual(['the-sune', 'the-anti-sune', 'corner-commutator']);
+  });
+
+  it('every start is exactly what its written effect builds, and is of the kind it names', () => {
+    for (const p of batch) {
+      const { start } = resolveProblem(p);
+      expect(stateToString(start), p.id).toBe(stateToString(buildEffect(p.effect!.effect)));
+      expect(EFFECT_SHAPES[p.effect!.shape!].test(start), p.id).toBe(true);
+      expect(checkReachable(start).reachable, p.id).toBe(true);
+    }
+    expect(Object.fromEntries(batch.map((p) => [p.id, p.effect!.shape]))).toEqual({
+      'the-sune': 'three-corners-twisted',
+      'corner-cycle': 'top-layer-permutation',
+      'the-t-perm': 'top-layer-permutation',
+      'the-anti-sune': 'three-corners-twisted',
+      'the-y-perm': 'top-layer-permutation',
+      'the-j-perm': 'top-layer-permutation',
+      'u-perm-counterclockwise': 'top-layer-permutation',
+      'u-perm-clockwise': 'top-layer-permutation',
+      'the-h-perm': 'top-layer-permutation',
+      'the-z-perm': 'top-layer-permutation',
+      'flip-two-edges': 'two-edges-flipped',
+      'twist-two-corners': 'two-corners-twisted',
+      'corner-commutator': 'corner-3-cycle-outside-top',
+    });
+  });
+
+  it('the rebuild changed no start: 6, 7 and 8 start exactly where their old scrambles put them', () => {
+    // Before Step 8 these three starts were written as scrambles made from the algorithms themselves.
+    const oldScrambles = {
+      'the-sune': "R U2 R' U' R U' R'",
+      'corner-cycle': "R2 B2 R F R' B2 R F' R",
+      'the-t-perm': "R U R' U' R' F R2 U' R' U' R U R' F'",
+    };
+    expect(oldScrambles['corner-cycle']).toBe(invert("R' F R' B2 R F' R' B2 R2"));
+    for (const [id, scramble] of Object.entries(oldScrambles)) expect(startOf(id), id).toEqual(after(scramble));
+  });
+
+  it('the record of what was tried is true: each remembered sequence solves or fails as recorded', () => {
+    expect(TOOL_CASES.map((c) => c.id)).toEqual(batch.map((p) => p.id));
+    for (const toolCase of TOOL_CASES) {
+      const start = startOf(toolCase.id);
+      for (const candidate of toolCase.remembered) {
+        const label = `${toolCase.id}: ${candidate.name}`;
+        expect(isSolved(applyMoves(start, candidate.sequence)), label).toBe(candidate.outcome === 'solves');
+        if (candidate.repair) {
+          expect(candidate.outcome, label).toBe('fails');
+          expect(repairsThatWork(start, candidate.sequence), label).toContainEqual(candidate.repair);
+        }
+      }
+      // The reference is the shortest of what was remembered and works, as remembered or repaired.
+      const usable = toolCase.remembered.flatMap((c) => (c.outcome === 'solves' ? [c.sequence] : c.repair ? [c.repair.sequence] : []));
+      const problem = getMatchProblem(toolCase.id)!;
+      if (toolCase.remembered.length > 0) {
+        expect(usable, toolCase.id).toContain(problem.referenceSolution);
+        expect(problem.bestKnownMoves, toolCase.id).toBe(Math.min(...usable.map((moves) => countMoves(moves))));
+      } else {
+        // Nothing was remembered: the reference is built from a searched part, or is the solver's.
+        expect(toolCase.parts!.length, toolCase.id).toBeGreaterThan(0);
+        expect(['constructed', 'solver'], toolCase.id).toContain(problem.provenance.reference.source);
+      }
+    }
+    expect(TOOL_CASES.filter((c) => c.remembered.length === 0).map((c) => c.id)).toEqual(['flip-two-edges', 'twist-two-corners']);
+  });
+
+  it("the corrections: the J-perm needed its final U', and the Z-perm a final U2", () => {
+    // J-perm: as first remembered it leaves the cube solved except that the top is a quarter turn off.
+    const jRemembered = "R U R' F' R U R' U' R' F R2 U' R'";
+    expect(applyMoves(startOf('the-j-perm'), jRemembered)).toEqual(after('U'));
+    expect(repairsThatWork(startOf('the-j-perm'), jRemembered)).toEqual([{ what: "U' added after", sequence: `${jRemembered} U'` }]);
+    expect(referenceOf('the-j-perm')).toBe(`${jRemembered} U'`);
+    // The other J-perm is for the mirror-image case, and its mirror image is this very sequence.
+    expect(mirror("L' U' L F L' U' L U L F' L2 U L U")).toBe(referenceOf('the-j-perm'));
+
+    // Z-perm: as remembered it leaves the top half a turn off.
+    const zRemembered = "R U R' U R' U' R' U R U' R' U' R2 U R";
+    expect(applyMoves(startOf('the-z-perm'), zRemembered)).toEqual(after('U2'));
+    expect(referenceOf('the-z-perm')).toBe(`${zRemembered} U2`);
+    // The other remembered version needs a quarter turn before and after, which is one move longer.
+    const zOther = "R' U' R U' R U R U' R' U R U R2 U' R'";
+    expect(isSolved(applyMoves(startOf('the-z-perm'), zOther))).toBe(false);
+    expect(isSolved(applyMoves(startOf('the-z-perm'), `U ${zOther} U`))).toBe(true);
+    expect(countMoves(`U ${zOther} U`)).toBe(17);
+  });
+
+  it('mirror: left and right trade places and every turn goes the other way', () => {
+    expect(mirror("R U' L2 F B' D")).toBe("L' U R2 F' B D'");
+    expect(mirror(mirror(referenceOf('the-y-perm')))).toBe(referenceOf('the-y-perm'));
+    // A mirrored sequence does the mirror-image job: the mirrored Sune twists three top corners the other way.
+    const twists = (moves: string) => Object.values(describeEffect(after(moves)).cornerTwists ?? {});
+    expect(twists(referenceOf('the-sune'))).toEqual(['clockwise', 'clockwise', 'clockwise']);
+    expect(twists(mirror(referenceOf('the-sune')))).toEqual(['counterclockwise', 'counterclockwise', 'counterclockwise']);
+  });
+
+  it("no reference is longer than the cubejs solver's solution, and for 42 the solver's solution is the reference", { timeout: 60_000 }, async () => {
+    const solver = await getSolver();
+    for (const p of batch) {
+      const fromSolver = await solver.solve(resolveProblem(p).start);
+      expect(countMoves(fromSolver), p.id).toBeGreaterThanOrEqual(p.bestKnownMoves);
+      if (p.provenance.reference.source === 'solver') expect(p.referenceSolution, p.id).toBe(fromSolver);
+    }
+    expect(batch.filter((p) => p.provenance.reference.source === 'solver').map((p) => p.id)).toEqual(['twist-two-corners']);
+  });
+
+  it('clockwise and counterclockwise mean what the move U says they mean', () => {
+    // U turns the top clockwise, seen from above: front to left, left to back, and so on.
+    for (const ring of [EDGES_CLOCKWISE, CORNERS_CLOCKWISE]) {
+      ring.forEach((piece, i) => expect(positionOf(after('U'), piece)).toBe(ring[(i + 1) % 4]));
+      expect(wentClockwise(after('U'), ring)).toBe(true);
+      expect(wentCounterclockwise(after("U'"), ring)).toBe(true);
+      expect(wentClockwise(after("U'"), ring)).toBe(false);
+    }
+    // A clockwise twist of a top corner carries its top sticker to the next face round, clockwise
+    // as seen looking at that corner: at the front right, from the top to the right-hand face.
+    const twisted = buildEffect({ cornerTwists: { URF: 'clockwise', UBR: 'counterclockwise' } });
+    expect(faceShowing(twisted, 'URF', 'U')).toBe('R');
+    expect(faceShowing(twisted, 'UBR', 'U')).toBe('R');
+  });
+
+  it('the starts go round the way their descriptions say', () => {
+    // 6: three edges clockwise. 34: the same three counterclockwise. 7: three corners counterclockwise.
+    expect(wentClockwise(startOf('the-sune'), EDGES_CLOCKWISE)).toBe(true);
+    expect(getMatchProblem('the-sune')!.effect!.says).toContain('Three top edges have gone round clockwise');
+    expect(wentCounterclockwise(startOf('the-anti-sune'), EDGES_CLOCKWISE)).toBe(true);
+    expect(getMatchProblem('the-anti-sune')!.effect!.says).toContain('Three top edges have gone round counterclockwise');
+    expect(wentCounterclockwise(startOf('corner-cycle'), CORNERS_CLOCKWISE)).toBe(true);
+    expect(getMatchProblem('corner-cycle')!.effect!.says).toContain('three top corners have gone round counterclockwise');
+    // In each the fourth piece of the ring stays: the front edge, the front edge, the front-left corner.
+    expect(notHome(startOf('the-sune'), EDGES_CLOCKWISE)).not.toContain('UF');
+    expect(notHome(startOf('the-anti-sune'), EDGES_CLOCKWISE)).not.toContain('UF');
+    expect(notHome(startOf('corner-cycle'), CORNERS_CLOCKWISE)).toEqual(['URF', 'ULB', 'UBR']);
+  });
+
+  it('34. The Anti-Sune: a different problem from the Sune, and each undoes the other', () => {
+    const sune = referenceOf('the-sune');
+    const antiSune = referenceOf('the-anti-sune');
+    expect(antiSune).toBe(invert(sune));
+    expect(startOf('the-anti-sune')).not.toEqual(startOf('the-sune'));
+    expect(isSolved(applyMoves(startOf('the-anti-sune'), sune))).toBe(false);
+    expect(isSolved(applyMoves(startOf('the-sune'), antiSune))).toBe(false);
+    // The description: this is the position the Sune leaves behind on a solved cube.
+    expect(startOf('the-anti-sune')).toEqual(after(sune));
+    // Three corners twisted clockwise and the back-right one yellow up; in the Sune's own start,
+    // three counterclockwise and the front-left one yellow up. (Twist 1 is clockwise, 2 counterclockwise.)
+    const topTwists = (id: string) => toCubies(startOf(id)).corners.slice(0, 4).map((c, i) => `${CORNER_NAMES[i]} ${c.twist}`);
+    expect(topTwists('the-anti-sune')).toEqual(['URF 1', 'UFL 1', 'ULB 1', 'UBR 0']);
+    expect(topTwists('the-sune')).toEqual(['URF 2', 'UFL 0', 'ULB 2', 'UBR 2']);
+    const yellowUp = (id: string) => CORNERS_CLOCKWISE.filter((position) => startOf(id)[stickersOfPiece(position)[0]] === 'U');
+    expect(yellowUp('the-anti-sune')).toEqual(['UBR']);
+    expect(yellowUp('the-sune')).toEqual(['UFL']);
+    // The hint: the Sune ends with R', so this begins with R, and the U2 stays a U2.
+    expect(sune.endsWith("U2 R'")).toBe(true);
+    expect(antiSune.startsWith('R U2')).toBe(true);
+    // Both are proven shortest, and both are Medium for the same written reason.
+    expect(getMatchProblem('the-anti-sune')!.difficultyNote).toContain('like the Sune in problem 6');
+  });
+
+  it('35. The Y-Perm: its first nine moves stay in the top layer and leave it worse than before', () => {
+    const { start, reference } = byId('the-y-perm');
+    expect(notHome(start, TOP_LAYER)).toEqual(['URF', 'ULB', 'UL', 'UB']);
+    expect(formatMoves(reference.slice(0, 9))).toBe("F R U' R' U' R U R' F'");
+    expect(getMatchProblem('the-y-perm')!.hints.firstSteps).toContain("F R U' R' U' R U R' F'");
+    const partWay = applyMoves(start, reference.slice(0, 9));
+    expect(notHome(partWay, FIRST_TWO_LAYERS)).toEqual([]);
+    expect(notHome(partWay, TOP_LAYER).length).toBeGreaterThan(4);
+    // It only swaps, so doing it twice changes nothing.
+    expect(isSolved(applyMoves(after(referenceOf('the-y-perm')), referenceOf('the-y-perm')))).toBe(true);
+  });
+
+  it('36. The J-Perm: the left side of the top stays, and it opens like the T-perm', () => {
+    const { start, reference } = byId('the-j-perm');
+    expect(notHome(start, TOP_LAYER)).toEqual(['URF', 'UBR', 'UR', 'UF']);
+    expect(notHome(start, ['UFL', 'UL', 'ULB'])).toEqual([]);
+    expect(formatMoves(reference.slice(0, 8))).toBe("R U R' F' R U R' U'");
+    expect(getMatchProblem('the-j-perm')!.hints.firstSteps).toContain("R U R' F' R U R' U'");
+    expect(referenceOf('the-t-perm').startsWith("R U R'")).toBe(true);
+    // Its last move only turns the top back into line.
+    expect(formatMoves(reference.slice(-1))).toBe("U'");
+    expect(applyMoves(start, reference.slice(0, -1))).toEqual(after('U'));
+  });
+
+  it('37 and 38. The two U-perms: different problems that go opposite ways round', () => {
+    const counter = getMatchProblem('u-perm-counterclockwise')!;
+    const clock = getMatchProblem('u-perm-clockwise')!;
+    expect(startOf(counter.id)).not.toEqual(startOf(clock.id));
+    expect(isSolved(applyMoves(startOf(counter.id), clock.referenceSolution))).toBe(false);
+    expect(isSolved(applyMoves(startOf(clock.id), counter.referenceSolution))).toBe(false);
+    // Each is named for the way its sequence takes the edges; its start has gone the other way.
+    expect(wentCounterclockwise(after(counter.referenceSolution), EDGES_CLOCKWISE)).toBe(true);
+    expect(wentClockwise(startOf(counter.id), EDGES_CLOCKWISE)).toBe(true);
+    expect(wentClockwise(after(clock.referenceSolution), EDGES_CLOCKWISE)).toBe(true);
+    expect(wentCounterclockwise(startOf(clock.id), EDGES_CLOCKWISE)).toBe(true);
+    // The texts say which way.
+    expect(counter.title).toBe('U-Perm: Counterclockwise');
+    expect(counter.description).toContain('they have gone round clockwise');
+    expect(counter.description).toContain('Send them back round, counterclockwise.');
+    expect(counter.effect!.says).toContain('three top edges have gone round clockwise');
+    expect(clock.title).toBe('U-Perm: Clockwise');
+    expect(clock.description).toContain('they have gone round counterclockwise');
+    expect(clock.description).toContain('Send them back round, clockwise.');
+    expect(clock.effect!.says).toContain('three top edges have gone round counterclockwise');
+    // The same three edges in both; the back edge and every corner stay.
+    for (const p of [counter, clock]) expect(notHome(startOf(p.id), TOP_LAYER), p.id).toEqual(['UR', 'UF', 'UL']);
+    // Only R and U are turned; one is the other played backwards; one done twice is the other done once.
+    for (const p of [counter, clock]) expect(parseMoves(p.referenceSolution).every((move) => 'RU'.includes(move.face)), p.id).toBe(true);
+    expect(clock.referenceSolution).toBe(invert(counter.referenceSolution));
+    expect(after(`${counter.referenceSolution} ${counter.referenceSolution}`)).toEqual(after(clock.referenceSolution));
+    expect(counter.referenceSolution.startsWith("R U' R U R U ")).toBe(true);
+    expect(counter.hints.firstSteps).toContain("R U' R U R U.");
+    expect(clock.referenceSolution.startsWith("R2 U R U R' U' ")).toBe(true);
+    expect(clock.hints.firstSteps).toContain("R2 U R U R' U'.");
+  });
+
+  it('39. The H-Perm: each half swaps one pair of top edges, and the second half undoes the damage of the first', () => {
+    expect(referenceOf('the-h-perm')).toBe("L R U2 L' R' F' B' U2 F B");
+    const first = describeEffect(after("L R U2 L' R'"));
+    const second = describeEffect(after("F' B' U2 F B"));
+    expect(swaps(first.edgeCycles)).toEqual(['BL-FR', 'UB-UF']);
+    expect(swaps(second.edgeCycles)).toEqual(['BL-FR', 'UL-UR']);
+    // The other pieces each half swaps are the same ones, so two halves put them back.
+    expect(swaps(first.cornerCycles)).toEqual(['DBL-DFR', 'ULB-URF']);
+    expect(swaps(second.cornerCycles)).toEqual(swaps(first.cornerCycles));
+    expect([first, second].every((e) => Object.keys(e.cornerTwists ?? {}).length + (e.edgeFlips ?? []).length === 0)).toBe(true);
+    // The nudge: a half turn of the top swaps the same edges but takes the corners along.
+    const halfTurn = describeEffect(after('U2'));
+    expect(swaps(halfTurn.edgeCycles)).toEqual(['UB-UF', 'UL-UR']);
+    expect(swaps(halfTurn.cornerCycles)).toHaveLength(2);
+    expect(swaps(describeEffect(startOf('the-h-perm')).edgeCycles)).toEqual(['UB-UF', 'UL-UR']);
+    expect(describeEffect(startOf('the-h-perm')).cornerCycles).toEqual([]);
+  });
+
+  it('40. The Z-Perm: only R and U, and the last move only turns the top back into line', () => {
+    const { start, reference } = byId('the-z-perm');
+    expect(swaps(describeEffect(start).edgeCycles)).toEqual(['UB-UL', 'UF-UR']);
+    expect(describeEffect(start).cornerCycles).toEqual([]);
+    expect(reference.every((move) => 'RU'.includes(move.face))).toBe(true);
+    expect(formatMoves(reference.slice(0, 8))).toBe("R U R' U R' U' R' U");
+    expect(getMatchProblem('the-z-perm')!.hints.firstSteps).toContain("R U R' U R' U' R' U.");
+    expect(formatMoves(reference.slice(-1))).toBe('U2');
+    expect(applyMoves(start, reference.slice(0, -1))).toEqual(after('U2'));
+  });
+
+  it('41. Flip Two Edges: the searched part flips one top edge, and the commutator spends it twice', { timeout: 60_000 }, () => {
+    const problem = getMatchProblem('flip-two-edges')!;
+    const start = startOf(problem.id);
+    const [part] = caseOf(problem.id).parts!;
+    // The start: the front and back top edges show their side colour on top and yellow on the side.
+    expect(notHome(start, [...TOP_LAYER, ...FIRST_TWO_LAYERS])).toEqual(['UF', 'UB']);
+    expect([positionOf(start, 'UF'), faceShowing(start, 'UF', 'U')]).toEqual(['UF', 'F']);
+    expect([positionOf(start, 'UB'), faceShowing(start, 'UB', 'U')]).toEqual(['UB', 'B']);
+    // The part does its job in 8 moves, and nothing of 6 moves or fewer does. The search that found
+    // it goes two moves deeper than that, which takes too long for this file: `npm run tool-problems`
+    // re-runs it and fails if its answer is not this sequence or if anything of 7 moves turns up.
+    const target = buildEffect(part.topLayerEffect, { allowUnreachable: true });
+    expect(matchesGoal(after(part.found), target, piecesMask(TOP_LAYER))).toBe(true);
+    expect(parseMoves(part.found)).toHaveLength(8);
+    expect(part.noneWithin).toBe(7);
+    expect(findShortestSolution(solved, target, piecesMask(TOP_LAYER), 6)).toBeNull();
+    // On a solved cube it flips the front top edge, leaves the rest of the top layer, and wrecks the layers below.
+    expect(notHome(after(part.found), TOP_LAYER)).toEqual(['UF']);
+    expect(faceShowing(after(part.found), 'UF', 'U')).toBe('F');
+    expect(notHome(after(part.found), FIRST_TWO_LAYERS).length).toBeGreaterThan(6);
+    // The reference: the part, a half turn of the top, the part undone, the half turn undone.
+    const whole = commutator(part.found, 'U2');
+    expect(whole).toBe(`${part.found} U2 ${invert(part.found)} U2`);
+    expect(parseMoves(whole)).toHaveLength(18);
+    // Its last two turns are both of the top (U' then U2) and merge into one U: 17 moves.
+    expect(whole.endsWith("L' U' U2")).toBe(true);
+    expect(problem.referenceSolution).toBe(simplify(whole));
+    expect(problem.referenceSolution.endsWith("L' U")).toBe(true);
+    expect(problem.bestKnownMoves).toBe(17);
+    expect(problem.hints.firstSteps).toContain(part.found);
+    expect(problem.provenance.reference.note).toContain(part.found);
+    // Half way, after the part and the half turn, the flipped edge has gone to the back and the other is at the front.
+    const halfWay = applyMoves(start, `${part.found} U2`);
+    expect(positionOf(halfWay, 'UF')).toBe('UB');
+    expect(home(applyMoves(halfWay, 'U2'), 'UF')).toBe(true);
+  });
+
+  it('42. Twist Two Corners: the reference is the solver\'s; the hints build a commutator one move longer', () => {
+    const problem = getMatchProblem('twist-two-corners')!;
+    const start = startOf(problem.id);
+    const [part] = caseOf(problem.id).parts!;
+    // The start: both right-hand top corners are in place, twisted opposite ways.
+    expect(notHome(start, [...TOP_LAYER, ...FIRST_TWO_LAYERS])).toEqual(['URF', 'UBR']);
+    expect(toCubies(start).corners[cornerIndex('URF')]).toEqual({ piece: cornerIndex('URF'), twist: 1 });
+    expect(toCubies(start).corners[cornerIndex('UBR')]).toEqual({ piece: cornerIndex('UBR'), twist: 2 });
+    // The part is what the search returns, and nothing shorter does the job.
+    const target = buildEffect(part.topLayerEffect, { allowUnreachable: true });
+    expect(findShortestSolution(solved, target, piecesMask(TOP_LAYER), part.noneWithin)).toBeNull();
+    expect(formatMoves(findShortestSolution(solved, target, piecesMask(TOP_LAYER), part.noneWithin + 1)!)).toBe(part.found);
+    // On a solved cube it twists the front-right top corner counterclockwise and leaves the rest of the top layer.
+    expect(notHome(after(part.found), TOP_LAYER)).toEqual(['URF']);
+    expect(toCubies(after(part.found)).corners[cornerIndex('URF')]).toEqual({ piece: cornerIndex('URF'), twist: 2 });
+    // The story in the hints: the part untwists the first corner; U brings the second into the same
+    // spot; the part undone untwists that one too and repairs the layers below; U' turns the top back.
+    const built = commutator(part.found, 'U');
+    expect(built).toBe("R2 B R B' D2 R U R' D2 B R' B' R2 U'");
+    const afterPart = applyMoves(start, part.found);
+    expect(home(afterPart, 'URF')).toBe(true);
+    expect(toCubies(applyMoves(afterPart, 'U')).corners[cornerIndex('URF')]).toEqual({ piece: cornerIndex('UBR'), twist: 2 });
+    expect(isSolved(applyMoves(start, built))).toBe(true);
+    expect(countMoves(built)).toBe(14);
+    expect(problem.bestKnownMoves).toBe(13);
+    expect(problem.hints.firstSteps).toContain(part.found);
+    expect(problem.hints.firstSteps).toContain('14 moves');
+    expect(problem.provenance.reference.note).toContain(built);
+    expect(problem.provenance.reference.source).toBe('solver');
+  });
+
+  it('43. Corner Commutator: generated from its parts, three corners cycle, one of them in the top layer', () => {
+    const problem = getMatchProblem('corner-commutator')!;
+    const { start, goal, mask } = byId(problem.id);
+    expect(problem.commutator).toEqual({ a: "R U R'", b: 'D' });
+    expect(problem.referenceSolution).toBe("R U R' D R U' R' D'");
+    expect(problem.referenceSolution).toBe(commutator(problem.commutator!.a, problem.commutator!.b));
+    expect(problem.effect!.shape).toBe('corner-3-cycle-outside-top');
+    // The cycle the effect describes: top front right -> bottom front left -> bottom front right -> top front right.
+    expect(notHome(start, [...TOP_LAYER, ...FIRST_TWO_LAYERS])).toEqual(['URF', 'DFR', 'DLF']);
+    expect(['URF', 'DLF', 'DFR'].map((piece) => positionOf(start, piece))).toEqual(['DLF', 'DFR', 'URF']);
+    // How they are turned: white down at the bottom front right; yellow facing the front at the
+    // bottom front left; white facing right on top.
+    expect(faceShowing(start, 'DLF', 'D')).toBe('D');
+    expect(faceShowing(start, 'URF', 'U')).toBe('F');
+    expect(faceShowing(start, 'DFR', 'D')).toBe('R');
+    expect([COLOR_NAMES.U, COLOR_NAMES.D]).toEqual(['yellow', 'white']);
+    // The hints: A changes one piece of the bottom layer only, and B turns the bottom layer and nothing else.
+    expect(notHome(after(problem.commutator!.a), FIRST_LAYER)).toEqual(['DFR']);
+    expect(notHome(after(problem.commutator!.b), [...TOP_LAYER, ...MIDDLE_EDGES])).toEqual([]);
+    expect(problem.hints.firstSteps).toContain("A = R U R'");
+    // Eight moves is the fewest: no sequence of seven or fewer solves it. That is one move
+    // further than validation goes, so the problem does not claim provenOptimal.
+    expect(findShortestSolution(start, goal, mask, 7)).toBeNull();
+    expect(problem.provenOptimal).toBeUndefined();
+    expect(PROVABLE_MOVES).toBe(7);
   });
 });

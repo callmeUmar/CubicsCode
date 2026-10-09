@@ -6,6 +6,7 @@
 import {
   FACES,
   applyMoves,
+  commutator,
   constraintViolations,
   countMoves,
   findShortestSolution,
@@ -18,7 +19,14 @@ import {
   STICKER_COUNT,
   type Constraints,
 } from '../engine';
-import { PATTERN_CHECKS, isPatternId, reachabilityProblems } from '../cube3x3';
+import {
+  EFFECT_SHAPES,
+  PATTERN_CHECKS,
+  buildEffect,
+  isEffectShapeId,
+  isPatternId,
+  reachabilityProblems,
+} from '../cube3x3';
 import { resolveProblem, type ResolvedProblem } from './resolve';
 import {
   DIFFICULTIES,
@@ -169,6 +177,46 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
       reasons.push(
         `maxMoves is ${constraints.maxMoves} but bestKnownMoves is ${problem.bestKnownMoves}, so no known solution fits the limit`,
       );
+    }
+  }
+
+  // --- A start that is built from a written effect must be exactly what that effect builds ---
+  const written = problem.effect;
+  if (written !== undefined) {
+    if (!isText(written.says)) reasons.push('effect: "says" must describe the effect in words');
+    let built: ReturnType<typeof buildEffect> | undefined;
+    try {
+      built = buildEffect(written.effect);
+    } catch (error) {
+      reasons.push(`the written effect cannot be built: ${(error as Error).message}`);
+    }
+    if (built && stateToString(built) !== stateToString(start)) {
+      reasons.push('the start is not the state its written effect builds');
+    }
+    if (written.shape !== undefined) {
+      if (!isEffectShapeId(written.shape)) {
+        reasons.push(`effect shape ${quoted(written.shape)} does not exist (known: ${Object.keys(EFFECT_SHAPES).join(', ')})`);
+      } else if (!EFFECT_SHAPES[written.shape].test(start)) {
+        reasons.push(`the start is not of the kind "${written.shape}". It should be: ${EFFECT_SHAPES[written.shape].says}`);
+      }
+    }
+  }
+
+  // --- A reference that is a commutator must be exactly S A B A' B' S' ---
+  if (problem.commutator !== undefined) {
+    const { a, b, setup } = problem.commutator;
+    let expected: string | undefined;
+    try {
+      if (!isText(a) || !isText(b)) throw new Error('parts a and b must both be given');
+      expected = formatMoves(parseMoves(commutator(a, b, setup)));
+    } catch (error) {
+      reasons.push(`the commutator parts cannot be read: ${(error as Error).message}`);
+    }
+    if (expected !== undefined && expected !== formatMoves(reference)) {
+      reasons.push(`the reference solution is not the commutator of its parts; that would be ${expected}`);
+    }
+    if (written?.shape === undefined) {
+      reasons.push('a commutator problem must build its start from a written effect and say what kind of effect it is');
     }
   }
 

@@ -117,6 +117,21 @@ export function relabelMoves(moves: string, faceMap: Record<Face, Face>): string
   return formatMoves(parseMoves(moves).map((move) => ({ face: faceMap[move.face], turns: move.turns })));
 }
 
+/**
+ * A commutator: do A, do B, undo A, undo B. If A and B disturb almost entirely
+ * different pieces, nearly everything they do is undone again, and only the few
+ * pieces both of them touch end up moved. With a setup S it becomes
+ * S A B A' B' S': S brings the pieces to where the commutator acts, and S' puts
+ * everything back afterwards.
+ *
+ * The parts are joined as they are, with no merging at the joins, so the result
+ * really is those six pieces in order.
+ */
+export function commutator(a: string, b: string, setup = ''): string {
+  const parts = [setup, a, b, invert(a), invert(b), invert(setup)];
+  return parts.filter((part) => part.trim().length > 0).join(' ');
+}
+
 /** All 18 moves, grouped by face in the order U D L R F B. */
 export const ALL_MOVES: readonly Move[] = (['U', 'D', 'L', 'R', 'F', 'B'] as const).flatMap((face) =>
   ([1, 3, 2] as const).map((turns) => ({ face, turns })),

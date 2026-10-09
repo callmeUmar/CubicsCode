@@ -20,7 +20,8 @@ npm run build      # type-check and build into dist/
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 (serve the built site), and `npm run find-references`,
-`npm run pattern-references` and `npm run decompose-problems` (see
+`npm run pattern-references`, `npm run decompose-problems` and
+`npm run tool-problems` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
@@ -103,6 +104,7 @@ The main functions, all exported from `src/engine`:
 | `relabelMoves(moves, faceMap)`    | The same sequence for a cube held in another orientation |
 | `countMoves(moves)`               | Move count as defined under "How to play"                |
 | `simplify(moves)`                 | Merge and cancel turns: `"R L R'"` becomes `"L"`         |
+| `commutator(a, b, setup?)`        | The sequence `S A B A' B' S'`, written out               |
 | `findShortestSolution(start, goal, mask, maxDepth)` | Shortest solution up to a depth cap, or `null` |
 
 A **mask** is 54 booleans: `true` for stickers that count, `false` for "don't
@@ -122,6 +124,7 @@ pure TypeScript with no React. Its main functions:
 | `randomStateHolding(seed, pieces)`     | The same with the named pieces left solved                          |
 | `buildEffect(effect)`                  | A state from a description: which pieces cycle, twist or flip       |
 | `describeEffect(state)`                | The reverse: the description of a state                             |
+| `EFFECT_SHAPES`                        | Plain-language checks for kinds of effect ("exactly two edges are flipped where they sit") |
 | `PATTERN_CHECKS`                       | Plain-language checks for named patterns                            |
 | `piecesMask(pieces)`, `faceMask(face, parts)`, `combineMasks(...)` | Masks for partial goals, by piece ("DF", "DFR") or by what one face shows |
 
@@ -253,6 +256,39 @@ by `scripts/decompose-recipes.ts` and `npm run decompose-problems`:
 A test rebuilds every start from its recipe, so the stored state cannot drift
 from the recipe that produced it.
 
+**A start built from a written effect.** A problem about a named algorithm must
+not get its start from that algorithm: playing a sequence backwards and then
+forwards always ends on the solved cube, whatever the sequence is, so it would
+prove nothing. Instead the start is written as what has happened to the pieces,
+in words and in the form the effect builder takes:
+
+```ts
+start: { kind: 'state', stickers: 'UUUUUUUUU BLFRRRRRR FFRFFFFFF DDDDDDDDD LRLLLLLLL RBBBBBBBB' },
+effect: {
+  says: 'Two top corners have swapped: front-right and back-right. Two top edges have swapped: left and right. All four still have yellow on top, and nothing else has moved.',
+  effect: { cornerCycles: [['URF', 'UBR']], edgeCycles: [['UL', 'UR']] },
+  shape: 'top-layer-permutation',
+},
+```
+
+In a cycle the piece at each place goes to the next and the last goes to the
+first; twists and flips are named by the place where the piece ends up (see
+`src/cube3x3/effects.ts`). Validation builds the state from `effect` and fails
+unless it is exactly the stored start, and unless the start is of the kind
+`shape` names. The remembered algorithm then has to solve a start it had no
+part in making. `npm run tool-problems` prints each built start to paste in.
+
+**A commutator.** When the reference is "do A, do B, undo A, undo B", store the
+parts and generate the reference from them:
+
+```ts
+commutator: { a: "R U R'", b: 'D' },                 // plus an optional setup
+referenceSolution: commutator("R U R'", 'D'),        // R U R' D R U' R' D'
+```
+
+Validation checks that the reference is exactly what the parts give, and that
+the problem has a written effect with a `shape`.
+
 **Constraints** are optional rules on the moves:
 
 ```ts
@@ -351,6 +387,10 @@ fails, naming the problem id and the reason, unless:
   is a pattern check, the goal passes it;
 - whatever the problem promises is already solved at the start really is, and
   the description mentions it;
+- a start that comes with a written effect is exactly the state that effect
+  builds, and is of the kind of effect it names;
+- a reference that is said to be a commutator is exactly the one its stored
+  parts give;
 - the title, difficulty, at least one tag, the description, all three hint tiers
   and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.
@@ -378,7 +418,8 @@ exactly the same cube states are reached for every depth up to 4.
 
 | Kind of problem                         | Source                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------- |
-| Named algorithm (Sune, T-perm, ...)     | The standard sequence; validation proves it does what is claimed       |
+| Named algorithm (Sune, T-perm, ...)     | The standard sequence, checked against a start built from a written effect and never from the sequence itself |
+| Flip two edges, twist two corners       | No remembered sequence: a commutator built from a part found by `findShortestSolution`, or the solver's solution if that is shorter |
 | Pattern (checkerboard, ...)             | Goal = a remembered sequence applied to solved, verified by a pattern check; reference = that sequence or the solver's way to the same state, whichever is shorter |
 | Full-state goal                         | The Kociemba two-phase solver in the `cubejs` package                  |
 | Partial (masked) goal                   | `findShortestSolution`, with a depth cap; scrambles are chosen to fit  |
@@ -408,12 +449,24 @@ remembered sequence to a solved cube, runs the pattern's check, prints the
 picture, and compares the sequence with the cubejs solver's way to the same
 state.
 
+`npm run tool-problems` covers the Build a tool problems. For each one it
+builds the start from the written effect, prints it, and runs every remembered
+sequence recorded in `scripts/tool-candidates.ts` against it. A sequence that
+fails is not edited: the script lists the standard repairs that work (a turn of
+the top before or after, or the mirror image) and what the sequence would solve
+as it stands. For the problems with no remembered sequence it re-runs the
+search for their parts (about 10 seconds, too slow for the test suite), builds
+the commutators and compares with the cubejs solver. It exits with an error if
+anything is not as recorded. A test re-checks everything in the record except
+that one long search.
+
 ## Review mode
 
 `/gallery?review=1` exists in development only (`npm run dev`); it is not part of
 a production build. Each card additionally shows the start picture, the
-scramble, the reference solution, whether optimality is proven, the result of
-the validator for that problem, its provenance, and a **Replay reference**
+scramble, the written effect the start was built from (if it has one) and the
+parts of a commutator, the reference solution, whether optimality is proven, the
+result of the validator for that problem, its provenance, and a **Replay reference**
 button that plays the reference on a 3D cube from the start. At the top of the
 page a **Solver check** loads the solver in this browser, solves a cube, and
 reports how long that took and whether the page froze meanwhile.

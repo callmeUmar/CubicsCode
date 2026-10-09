@@ -13,7 +13,8 @@
     "find-references": "tsx scripts/find-references.ts",
     "validate": "tsx scripts/validate.ts",
     "pattern-references": "tsx scripts/pattern-references.ts",
-    "decompose-problems": "tsx scripts/decompose-problems.ts"
+    "decompose-problems": "tsx scripts/decompose-problems.ts",
+    "tool-problems": "tsx scripts/tool-problems.ts"
   },
   "dependencies": {
     "cubejs": "^1.3.2",

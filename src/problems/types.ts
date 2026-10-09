@@ -3,8 +3,9 @@
  * adding a file in ./data and listing it in ./index.ts.
  *
  * Every problem has the common fields below plus the fields of its `kind`.
- * All six kinds are declared here. Only "match" is implemented so far; the
- * validator rejects the others until their step lands.
+ * All six kinds are declared here. "match", "predict", "possible" and "cycle"
+ * are implemented; the validator rejects "multi" and "chain" until their step
+ * lands.
  */
 import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
@@ -19,7 +20,7 @@ export const KINDS = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain']
 export type Kind = (typeof KINDS)[number];
 
 /** The kinds the app can validate and play today. */
-export const IMPLEMENTED_KINDS: readonly Kind[] = ['match'];
+export const IMPLEMENTED_KINDS: readonly Kind[] = ['match', 'predict', 'possible', 'cycle'];
 
 export const DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
@@ -199,27 +200,43 @@ export interface StartPromise {
 
 export type PatternVerification = { readonly check: PatternId } | { readonly visualOnly: string };
 
-/** Pick the picture a sequence produces, out of four. No answer index is stored. */
+/**
+ * Pick the picture a sequence produces, out of four. No answer index is stored:
+ * the right option is the one whose picture equals the sequence's result (see
+ * matchingOptions in the engine).
+ */
 export interface PredictProblem extends ProblemBase {
   readonly kind: 'predict';
   readonly start: StartSpec;
   readonly sequence: string;
-  /** Four options in a fixed order, each a sequence applied to the start. */
+  /**
+   * Four options in a fixed order, each a sequence applied to the start ("" is
+   * the start left as it is). Usually made by predictOptions in the engine.
+   */
   readonly options: readonly [string, string, string, string];
 }
 
 /** Decide whether a position can be reached by turning a real cube. */
 export interface PossibleProblem extends ProblemBase {
   readonly kind: 'possible';
-  /** 54 face letters; may describe a position no real cube can reach. */
+  /**
+   * 54 face letters. The cube must be put together from real pieces, but it
+   * may be one that no amount of turning can reach.
+   */
   readonly position: string;
+  /** The author's answer. Validation checks it against the reachability checker. */
   readonly answer: 'possible' | 'impossible';
+  /** Shown after answering, right or wrong: why the position is or is not possible. */
   readonly explanation: string;
-  /** Required when the answer is "possible": moves that solve the position. */
+  /** Required when the answer is "possible", and not allowed otherwise: moves that solve the position. */
   readonly referenceSolution?: string;
 }
 
-/** Say how many repeats of a sequence bring the cube back to solved. The answer is computed. */
+/**
+ * Say how many times a sequence must be done, starting from a solved cube,
+ * before the cube is solved again. The answer is computed by the engine every
+ * time it is needed and is never stored.
+ */
 export interface CycleProblem extends ProblemBase {
   readonly kind: 'cycle';
   readonly sequence: string;
@@ -264,6 +281,13 @@ export type Problem = MatchProblem | PredictProblem | PossibleProblem | CyclePro
 
 export function isMatchProblem(problem: Problem): problem is MatchProblem {
   return problem.kind === 'match';
+}
+
+/** The kinds that are answered with a choice or a number, not by turning a cube. */
+export type AnswerProblem = PredictProblem | PossibleProblem | CycleProblem;
+
+export function isAnswerProblem(problem: Problem): problem is AnswerProblem {
+  return problem.kind === 'predict' || problem.kind === 'possible' || problem.kind === 'cycle';
 }
 
 // --- Difficulty rules -------------------------------------------------------

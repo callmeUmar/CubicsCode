@@ -6,6 +6,13 @@ import { ProblemListPage } from './pages/ProblemListPage';
 // The problem page brings in three.js, so it is loaded only when first opened.
 const ProblemPage = lazy(() => import('./pages/ProblemPage').then((m) => ({ default: m.ProblemPage })));
 
+/**
+ * Samples of the kinds of problem that have no real problems yet. Development
+ * builds only: in a production build this is `null`, and the bundler drops the
+ * import along with the samples themselves.
+ */
+const SamplesPage = import.meta.env.DEV ? lazy(() => import('./dev/SamplesPage')) : null;
+
 export function App() {
   return (
     <>
@@ -29,6 +36,11 @@ export function App() {
             Problems
           </NavLink>
           <NavLink to="/gallery">Gallery</NavLink>
+          {SamplesPage && (
+            <NavLink to="/samples" title="Development builds only">
+              Samples
+            </NavLink>
+          )}
         </nav>
       </header>
       <main>
@@ -37,6 +49,7 @@ export function App() {
           <Route path="/" element={<ProblemListPage />} />
           <Route path="/gallery" element={<GalleryPage />} />
           <Route path="/problems/:id" element={<ProblemPage />} />
+          {SamplesPage && <Route path="/samples/*" element={<SamplesPage />} />}
           <Route
             path="*"
             element={

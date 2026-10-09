@@ -19,6 +19,13 @@ import {
 } from '../engine';
 import type { ResolvedProblem } from '../problems';
 
+/**
+ * What a session needs to know about the cube it runs: where it starts, what
+ * counts as done, and the rules on moves. A resolved match problem has all of
+ * it; anything else that only wants a cube to play a sequence on can supply it too.
+ */
+export type SessionProblem = Pick<ResolvedProblem, 'start' | 'goal' | 'mask' | 'constraints'>;
+
 export type SessionStatus =
   /** No move made yet; the timer has not started. */
   | 'ready'
@@ -112,7 +119,7 @@ export type SessionAction =
   | { readonly type: 'replayStart'; readonly source: ReplaySource; readonly moves: readonly Move[] }
   | { readonly type: 'replayStep' };
 
-export function initialSession(problem: ResolvedProblem, seq = 0, solutionViewed = false): SessionState {
+export function initialSession(problem: SessionProblem, seq = 0, solutionViewed = false): SessionState {
   return {
     cube: problem.start,
     moves: [],
@@ -137,7 +144,7 @@ export function moveCount(state: SessionState): number {
   return state.result ? state.result.moves : countMoves(state.moves.map((m) => m.move));
 }
 
-export function createSessionReducer(problem: ResolvedProblem, options: SessionOptions = {}) {
+export function createSessionReducer(problem: SessionProblem, options: SessionOptions = {}) {
   /**
    * Put a turn to the judge. A refused turn changes nothing but the notice.
    * An accepted turn is made and recorded, and then either reaches the goal,

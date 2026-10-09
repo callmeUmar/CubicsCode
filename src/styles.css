@@ -706,8 +706,9 @@ kbd {
 
 .site-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 28px;
+  gap: 6px 28px;
 }
 
 .site-nav {
@@ -995,3 +996,138 @@ kbd {
     width: 100%;
   }
 }
+
+/* --- Problems that are answered, not played ----------------------------- */
+
+.sequence {
+  margin-bottom: 20px;
+  font-size: 1.15rem;
+}
+
+.info .goal-net + .caption,
+.info .card-cubes + .goal-net {
+  margin-bottom: 20px;
+}
+
+.info .card-cubes {
+  max-width: 380px;
+  margin-bottom: 8px;
+}
+
+.play h2[id$='-question'] {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.option:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.option[aria-checked='true'] {
+  border-color: var(--accent);
+}
+
+/* The pictures must stay easy to see after the answer is in. */
+.option:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.option.right {
+  border-color: var(--easy);
+  background: var(--success-bg);
+}
+
+.option.wrong {
+  border-color: var(--hard);
+}
+
+.option-letter {
+  align-self: flex-start;
+  font-weight: 700;
+}
+
+.option-mark {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.option .goal-net {
+  max-width: 250px;
+}
+
+.answer-button {
+  min-width: 130px;
+}
+
+.answer-button[aria-pressed='true']:disabled {
+  opacity: 1;
+}
+
+.count-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.count-form input {
+  width: 9ch;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.explanation {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.sequence-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-sequence {
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .options {
+    grid-template-columns: 1fr;
+  }
+}
+

@@ -935,3 +935,51 @@ left open for the owner.
 - Commits: the owner committed the work as 4ff4dad ("13 new cards"); the approval
   was then recorded as "Stage 2 – Step 8: Batch 4: Build a tool". Step 9 has not
   been started.
+
+### 2026-10-09 – Step 9: Answer formats: predict, possible, cycle (infrastructure)
+
+- The three kinds that are answered instead of played now validate and play:
+  predict (pick the picture a sequence makes, out of four), possible (can turning
+  reach this position?), cycle (how many repeats bring the cube back?). No problems
+  of these kinds were added; that is Step 10. `multi` and `chain` are still rejected.
+- Engine: `mirror` (moved from the Step 8 script into the engine, with the plan's
+  test: the mirror of R U R' U' is L' U' L U); `predictCandidates` and
+  `predictOptions` (the sequence plus three wrong answers whose pictures all differ,
+  in an order fixed by a seed); `matchingOptions` (finds the right option by
+  comparing pictures); `orderByRepeating`.
+- 3x3 toolkit: `src/cube3x3/cycles.ts` reads the loops the pieces move in, with
+  whether they come back twisted or flipped, takes the least common multiple, and
+  describes it in plain sentences. It shares no code with `orderByRepeating`; tests
+  require the two to agree on 500 seeded sequences and 40 random cubes.
+- Wrong options, in the order tried: the sequence backwards, mirrored, without its
+  last move, one quarter turn the other way. That list (the plan's) cannot give
+  three different pictures for R2 L2 or for a single half turn, so two more kinds of
+  mistake follow it: an earlier move left out, and a turn made the wrong size.
+- Validator: the checks for each kind, each with a broken fixture. Predict: exactly
+  four options, four different pictures, exactly one the result, difficulty by
+  sequence length, no stored answer. Possible: the stored answer must be the
+  checker's; a reachable position needs a reference that solves it and an
+  unreachable one may not have one; the position must be made of real pieces. Cycle:
+  no stored answer; the sequence must change the cube. Duplicates are caught per
+  kind. The solver is never run on a position the checker calls unreachable.
+- `npm run validate` has a new "answer" column (computed, never read from the
+  problem) and lists the dev-only samples under their own heading.
+- UI: `AnswerProblemView` with the three pages; no cube can be turned on any of
+  them. Predict shows four unfolded pictures and, after answering, the right one and
+  Replay on cube. Possible shows a 3D cube that can be looked at but not turned, then
+  the explanation. Cycle takes a number, can be corrected, and after the right one
+  shows the engine's explanation. Gallery cards for every kind (a card never shows
+  an answer) and review details for the three kinds.
+- Storage: `AnswerStore` (each answer given; per problem, solved and how many wrong
+  answers came first), behind the same store as everything else. The problem list
+  counts answered problems as solved and shows the wrong-answer count.
+- Dev-only samples in `src/dev/samples.ts`, shown at `/samples` with `npm run dev`:
+  one predict, two possible (one for each answer) and one cycle. They are not in
+  `PROBLEMS`, are not counted, and a production build contains neither them nor the
+  page (checked in the built files and in a preview of the build).
+- Seen while testing, for Step 10: the engine gives 105 for R U, 6 for R U R' U' and
+  1260 for R U2 D' B D', both ways. These match the values usually quoted.
+- Checks: `npm test` 471 passed (393 before), about 11 s; `npm run validate` exit 0,
+  43 of 43 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
+  review code in the bundle.
+- Not committed; waiting for approval. Step 10 has not been started.

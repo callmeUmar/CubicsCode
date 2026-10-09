@@ -13,7 +13,7 @@
  *    the search was asked for, and what each must do to the top layer.
  */
 import type { Effect } from '../src/cube3x3';
-import { applyMoves, formatMoves, isSolved, parseMoves, type CubeState, type Face } from '../src/engine';
+import { applyMoves, isSolved, mirror, type CubeState } from '../src/engine';
 
 export interface Remembered {
   readonly name: string;
@@ -195,13 +195,6 @@ export const TOOL_CASES: readonly ToolCase[] = [
 ];
 
 // --- Standard repairs -------------------------------------------------------
-
-const MIRROR: Record<Face, Face> = { R: 'L', L: 'R', U: 'U', D: 'D', F: 'F', B: 'B' };
-
-/** The left-right mirror image of a sequence: R and L trade places and every turn goes the other way. */
-export function mirror(moves: string): string {
-  return formatMoves(parseMoves(moves).map((move) => ({ face: MIRROR[move.face], turns: (4 - move.turns) as 1 | 2 | 3 })));
-}
 
 export interface Repair {
   readonly what: string;

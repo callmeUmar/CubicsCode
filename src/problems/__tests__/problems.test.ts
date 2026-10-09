@@ -17,12 +17,16 @@ import {
   isSolved,
   layerMask,
   matchesGoal,
+  mirror,
+  orderByRepeating,
   parseMoves,
   pieceKind,
+  predictOptions,
   randomScramble,
   relabelMoves,
   simplify,
   solvedState,
+  stateFromString,
   stateToString,
   type CubeState,
   type Face,
@@ -39,15 +43,18 @@ import {
   buildEffect,
   checkReachable,
   cornerIndex,
+  describeCycles,
   describeEffect,
   edgeIndex,
+  orderFromCycles,
   piecesMask,
   stickersOfPiece,
   toCubies,
 } from '../../cube3x3';
 import { getSolver } from '../../cube3x3/solverNode';
 import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
-import { TOOL_CASES, TOP_LAYER, mirror, repairsThatWork } from '../../../scripts/tool-candidates';
+import { TOOL_CASES, TOP_LAYER, repairsThatWork } from '../../../scripts/tool-candidates';
+import { SAMPLE_PROBLEMS, sampleCycle, samplePossibleNo, samplePossibleYes, samplePredict } from '../../dev/samples';
 import { COLOR_NAMES } from '../../render/colors';
 import {
   MATCH_PROBLEMS,
@@ -55,15 +62,22 @@ import {
   PROVABLE_MOVES,
   PUZZLES,
   SKILL_TAGS,
+  computedAnswer,
   difficultyForMoves,
   expectedDifficulty,
   getMatchProblem,
+  isAnswerProblem,
+  resolveCycle,
+  resolvePossible,
+  resolvePredict,
   resolveProblem,
   summaryRow,
   validateProblem,
   validateProblems,
   validateSet,
+  type CycleProblem,
   type MatchProblem,
+  type PredictProblem,
   type Problem,
   type Puzzle,
   type SkillTag,
@@ -71,6 +85,8 @@ import {
 
 const solved = solvedState();
 const byId = (id: string) => resolveProblem(getMatchProblem(id)!);
+
+const resolveStartOf = (start: { readonly kind: 'state'; readonly stickers: string }) => stateFromString(start.stickers);
 
 /** The scramble a problem starts from, for problems whose start is written as moves. */
 function scrambleOf(problem: MatchProblem): string {
@@ -241,15 +257,14 @@ describe('validation: data model v2 checks', () => {
     const start = { kind: 'scramble', moves: '' } as const;
     const goal = { kind: 'solved' } as const;
     const others: Problem[] = [
-      { ...common, kind: 'predict', start, sequence: 'R U', options: ['R U', "U' R'", "L' U'", 'R'] },
-      { ...common, kind: 'possible', position: stateToString(solved), answer: 'possible', explanation: 'x' },
-      { ...common, kind: 'cycle', sequence: 'R U' },
       { ...common, kind: 'multi', cubes: [{ start, goal }], moveMode: 'shared', referenceSolutions: ['R'] },
       { ...common, kind: 'chain', start, stages: [{ title: 'One', goal }], referenceSolutions: ['R'] },
     ];
     for (const problem of others) {
       expect(validateProblem(problem)).toEqual([`kind "${problem.kind}" is not implemented yet`]);
     }
+    // predict, possible and cycle were on this list until Step 9.
+    for (const sample of SAMPLE_PROBLEMS) expect(validateProblem(sample).join()).not.toContain('not implemented');
   });
 
   it('a kind that does not exist at all', () => {
@@ -552,11 +567,339 @@ describe('validation: data model v2 checks', () => {
       bestKnownMoves: '4',
       provenOptimal: 'yes',
       constraints: '-',
+      answer: '-',
     });
     expect(summaryRow({ ...good, constraints: { allowedMoves: ['R', 'U'], maxMoves: 4 } }).constraints).toBe(
       'only R U, max 4',
     );
     expect(summaryRow(getMatchProblem('the-t-perm')!).provenOptimal).toBe('no');
+  });
+});
+
+describe('validation: predict, possible and cycle', () => {
+  const reasonsFor = <P extends Problem>(good: P, changes: Partial<P> | Record<string, unknown>) =>
+    validateProblem({ ...good, ...changes } as P);
+  /** A copy of a state string with two stickers exchanged. */
+  const swapStickers = (state: string, a: number, b: number) => {
+    const letters = state.split('');
+    [letters[a], letters[b]] = [letters[b], letters[a]];
+    return letters.join('');
+  };
+
+  it('accepts the samples the fixtures below are made from', () => {
+    for (const sample of SAMPLE_PROBLEMS) expect(validateProblem(sample), sample.id).toEqual([]);
+    expect(validateSet(SAMPLE_PROBLEMS)).toEqual([]);
+  });
+
+  // --- predict ---
+
+  it('predict: anything other than exactly 4 options', () => {
+    const three = samplePredict.options.slice(0, 3) as unknown as PredictProblem['options'];
+    expect(reasonsFor(samplePredict, { options: three })).toEqual(['needs exactly 4 options (got 3)']);
+    const five = [...samplePredict.options, 'U'] as unknown as PredictProblem['options'];
+    expect(reasonsFor(samplePredict, { options: five })).toEqual(['needs exactly 4 options (got 5)']);
+    expect(reasonsFor(samplePredict, { options: undefined })).toEqual(['needs exactly 4 options (got undefined)']);
+  });
+
+  it('predict: two options that show the same picture', () => {
+    // R2 L2 and L2 R2 are written differently and look the same.
+    expect(reasonsFor(samplePredict, { sequence: 'R2 L2', options: ['R2 L2', 'R2', 'L2 R2', 'L2'] })).toEqual([
+      'options 1 and 3 show the same picture',
+    ]);
+    expect(reasonsFor(samplePredict, { options: ['R', 'R F', 'R', 'R'] })).toEqual([
+      'options 1 and 3 show the same picture',
+      'options 1 and 4 show the same picture',
+      'options 3 and 4 show the same picture',
+    ]);
+  });
+
+  it('predict: no option shows what the sequence makes', () => {
+    expect(reasonsFor(samplePredict, { options: ["F' R'", 'R F2', 'R', "L' F'"] })).toEqual([
+      'no option shows the result of the sequence',
+    ]);
+    // A sequence remembered wrongly, with the options made for the right one.
+    expect(reasonsFor(samplePredict, { sequence: "R F'" })).toEqual(['no option shows the result of the sequence']);
+  });
+
+  it('predict: a stored answer', () => {
+    expect(reasonsFor(samplePredict, { answer: 2 })).toEqual([
+      'a predict problem must not store which option is right; the engine finds it (remove "answer")',
+    ]);
+    expect(reasonsFor(samplePredict, { correctOption: 'B' })).toEqual([
+      'a predict problem must not store which option is right; the engine finds it (remove "correctOption")',
+    ]);
+  });
+
+  it('predict: a start, sequence or option that cannot be read, and a sequence with no moves', () => {
+    expect(reasonsFor(samplePredict, { sequence: 'R M' })[0]).toMatch(/^start, sequence or options cannot be read: Invalid move "M"/);
+    expect(reasonsFor(samplePredict, { options: ["F' R'", 'R F', 'x', "L' F'"] })[0]).toMatch(
+      /^start, sequence or options cannot be read: Invalid move "x"/,
+    );
+    expect(reasonsFor(samplePredict, { start: { kind: 'state', stickers: 'UUU' } })[0]).toMatch(
+      /^start, sequence or options cannot be read: A state needs 54 stickers/,
+    );
+    expect(reasonsFor(samplePredict, { sequence: ' ' })).toEqual(['the sequence has no moves']);
+  });
+
+  it('predict: a sequence that turns the same face twice in a row', () => {
+    const sequence = "R R' F";
+    expect(reasonsFor(samplePredict, { sequence, options: predictOptions(sequence, 1) })).toEqual([
+      "the sequence turns the same face twice in a row (R R')",
+    ]);
+  });
+
+  it('predict: a start that no real cube can reach', () => {
+    const start = { kind: 'state', stickers: stateToString(buildEffect({ edgeFlips: ['UF'] }, { allowUnreachable: true })) } as const;
+    expect(reasonsFor(samplePredict, { start, options: predictOptions(samplePredict.sequence, 1, resolveStartOf(start)) })).toEqual([
+      `the start cannot be reached by turning a real cube: ${INVARIANT_RULE['edge-flip']}`,
+    ]);
+  });
+
+  it('predict: a difficulty that breaks the rule for its sequence length', () => {
+    expect(reasonsFor(samplePredict, { difficulty: 'Hard' })).toEqual([
+      'difficulty is Hard but a sequence of 2 moves means Easy by the rule; change it or give the reason in difficultyNote',
+    ]);
+    expect(reasonsFor(samplePredict, { difficulty: 'Hard', difficultyNote: 'Harder than it looks.' })).toEqual([]);
+    // Four moves are Medium, seven are Hard.
+    const withLength = (sequence: string, difficulty: 'Easy' | 'Medium' | 'Hard') =>
+      reasonsFor(samplePredict, { sequence, difficulty, options: predictOptions(sequence, 1) });
+    expect(withLength("R F U' L", 'Medium')).toEqual([]);
+    expect(withLength("R F U' L D B2 R'", 'Hard')).toEqual([]);
+    expect(withLength("R F U' L", 'Easy')).toEqual([
+      'difficulty is Easy but a sequence of 4 moves means Medium by the rule; change it or give the reason in difficultyNote',
+    ]);
+  });
+
+  it('predict: missing provenance', () => {
+    expect(reasonsFor(samplePredict, { provenance: { start: samplePredict.provenance.start } })).toEqual([
+      'provenance is missing for "sequence"',
+      'provenance is missing for "options"',
+    ]);
+  });
+
+  // --- possible ---
+
+  it('possible: a stored answer the checker does not agree with', () => {
+    expect(reasonsFor(samplePossibleNo, { answer: 'possible' })).toEqual([
+      `the stored answer is "possible", but the checker says this position cannot be reached: ${INVARIANT_RULE['permutation-parity']}`,
+    ]);
+    // One twisted corner breaks a different rule; one flipped edge and two swapped edges break two at once.
+    const oneTwist = stateToString(buildEffect({ cornerTwists: { URF: 'clockwise' } }, { allowUnreachable: true }));
+    expect(reasonsFor(samplePossibleNo, { position: oneTwist, answer: 'possible' })).toEqual([
+      `the stored answer is "possible", but the checker says this position cannot be reached: ${INVARIANT_RULE['corner-twist']}`,
+    ]);
+    const two = stateToString(buildEffect({ edgeFlips: ['UF'], edgeCycles: [['UR', 'UL']] }, { allowUnreachable: true }));
+    expect(reasonsFor(samplePossibleNo, { position: two, answer: 'possible' })).toEqual([
+      `the stored answer is "possible", but the checker says this position cannot be reached: ${INVARIANT_RULE['edge-flip']}; ${INVARIANT_RULE['permutation-parity']}`,
+    ]);
+    // The other way round: a position that can be reached, stored as impossible.
+    expect(reasonsFor(samplePossibleYes, { answer: 'impossible' })).toEqual([
+      'the stored answer is "impossible", but the checker says this position can be reached by turning faces',
+    ]);
+  });
+
+  it('possible: an answer that is neither possible nor impossible', () => {
+    expect(reasonsFor(samplePossibleNo, { answer: 'maybe' })).toEqual(['answer must be "possible" or "impossible" (got "maybe")']);
+    expect(reasonsFor(samplePossibleNo, { answer: undefined })).toEqual(['answer must be "possible" or "impossible" (got undefined)']);
+  });
+
+  it('possible: a reachable position must come with a solution that works', () => {
+    expect(reasonsFor(samplePossibleYes, { referenceSolution: undefined, provenance: { position: samplePossibleYes.provenance.position } })).toEqual([
+      'a possible position needs a reference solution that solves it',
+    ]);
+    expect(reasonsFor(samplePossibleYes, { referenceSolution: 'R U' })).toEqual(['the reference solution does not solve the position']);
+    expect(reasonsFor(samplePossibleYes, { referenceSolution: 'R U x' })[0]).toMatch(/^the reference solution cannot be read: Invalid move "x"/);
+    expect(reasonsFor(samplePossibleYes, { referenceSolution: `R R' ${samplePossibleYes.referenceSolution}` })).toEqual([
+      "the reference solution turns the same face twice in a row (R R')",
+    ]);
+  });
+
+  it('possible: an unreachable position cannot have a solution', () => {
+    expect(
+      reasonsFor(samplePossibleNo, {
+        referenceSolution: 'R U',
+        provenance: { ...samplePossibleNo.provenance, reference: { source: 'solver', note: 'x' } },
+      }),
+    ).toEqual(['an impossible position cannot have a reference solution']);
+  });
+
+  it('possible: a position that cannot be read, or that is not made of real pieces, or that is solved', () => {
+    expect(reasonsFor(samplePossibleNo, { position: samplePossibleNo.position.slice(1) })).toEqual([
+      'the position cannot be read: A state needs 54 stickers, got 53.',
+    ]);
+    // Two stickers of one corner exchanged: the right colours in mirror-image order, which no piece has.
+    const [, right, front] = stickersOfPiece('URF');
+    const mirrored = swapStickers(stateToString(solved), right, front);
+    expect(reasonsFor(samplePossibleNo, { position: mirrored })).toEqual([
+      'the position is not a cube put together from real pieces: the corner at URF shows U, F, R: the colours of the URF piece, but in mirror-image order',
+    ]);
+    expect(reasonsFor(samplePossibleYes, { position: stateToString(solved), referenceSolution: undefined, provenance: { position: samplePossibleYes.provenance.position } })).toEqual([
+      'the position is the solved cube, so there is nothing to decide',
+      'a possible position needs a reference solution that solves it',
+    ]);
+  });
+
+  it('possible: no explanation, no difficulty note, missing provenance', () => {
+    expect(reasonsFor(samplePossibleNo, { explanation: ' ' })).toEqual(['explanation is missing']);
+    expect(reasonsFor(samplePossibleNo, { difficultyNote: undefined })).toEqual([
+      'kind "possible" has no difficulty rule, so difficultyNote must say why this one is Medium',
+    ]);
+    expect(reasonsFor(samplePossibleNo, { provenance: {} })).toEqual(['provenance is missing for "position"']);
+    expect(reasonsFor(samplePossibleYes, { provenance: { position: samplePossibleYes.provenance.position } })).toEqual([
+      'provenance is missing for "reference"',
+    ]);
+  });
+
+  // --- cycle ---
+
+  it('cycle: a stored answer', () => {
+    expect(reasonsFor(sampleCycle, { answer: 6 })).toEqual([
+      'a cycle problem must not store its answer; it is computed from the sequence (remove "answer")',
+    ]);
+    expect(reasonsFor(sampleCycle, { order: 6, repeats: 6 })).toEqual([
+      'a cycle problem must not store its answer; it is computed from the sequence (remove "order")',
+      'a cycle problem must not store its answer; it is computed from the sequence (remove "repeats")',
+    ]);
+  });
+
+  it('cycle: a sequence that cannot be read, has no moves, repeats a face, or does nothing', () => {
+    expect(reasonsFor(sampleCycle, { sequence: 'R2 E2' })[0]).toMatch(/^the sequence cannot be read: Invalid move "E2"/);
+    expect(reasonsFor(sampleCycle, { sequence: '' })).toEqual(['the sequence has no moves']);
+    expect(reasonsFor(sampleCycle, { sequence: 'R2 U U' })).toEqual(['the sequence turns the same face twice in a row (U U)']);
+    expect(reasonsFor(sampleCycle, { sequence: "R U U' R'" })).toEqual([
+      "the sequence turns the same face twice in a row (U U')",
+      'the sequence leaves the cube solved after one go, so there is nothing to count',
+    ]);
+    expect(reasonsFor(sampleCycle, { sequence: "R L R' L'" })).toEqual([
+      'the sequence leaves the cube solved after one go, so there is nothing to count',
+    ]);
+  });
+
+  it('cycle: no difficulty note, missing provenance', () => {
+    expect(reasonsFor(sampleCycle, { difficultyNote: undefined })).toEqual([
+      'kind "cycle" has no difficulty rule, so difficultyNote must say why this one is Easy',
+    ]);
+    expect(reasonsFor(sampleCycle, { provenance: {} })).toEqual(['provenance is missing for "sequence"']);
+  });
+
+  // --- the set ---
+
+  it('the same question twice, for each kind', () => {
+    const twin = <P extends Problem>(problem: P, changes: Partial<P> = {}) => ({ ...problem, id: `${problem.id}-twin`, number: problem.number + 50, ...changes });
+    // predict: the same start and the same resulting picture, even with other options in another order.
+    expect(validateSet([samplePredict, twin(samplePredict, { options: predictOptions(samplePredict.sequence, 1) })])).toEqual([
+      { problemId: 'sample-predict-twin', reason: 'asks for the same picture from the same start as "sample-predict" (number 901)' },
+    ]);
+    const other = "F R'";
+    expect(validateSet([samplePredict, twin(samplePredict, { sequence: other, options: predictOptions(other, 1) })])).toEqual([]);
+    // possible: the same position.
+    expect(validateSet([samplePossibleNo, twin(samplePossibleNo)])).toEqual([
+      { problemId: 'sample-possible-no-twin', reason: 'shows the same position as "sample-possible-no" (number 903)' },
+    ]);
+    expect(validateSet([samplePossibleNo, samplePossibleYes])).toEqual([]);
+    // cycle: a sequence that does the same thing, however it is written.
+    expect(validateSet([sampleCycle, twin(sampleCycle, { sequence: "R2 U' D D' U'" })])).toEqual([
+      { problemId: 'sample-cycle-twin', reason: 'has a sequence that does the same to the cube as the one in "sample-cycle" (number 904)' },
+    ]);
+    expect(validateSet([sampleCycle, twin(sampleCycle, { sequence: 'U2 R2' })])).toEqual([]);
+    // Problems of different kinds are never duplicates of each other.
+    expect(validateSet([...SAMPLE_PROBLEMS, getMatchProblem('undo-the-trigger')!])).toEqual([]);
+  });
+
+  // --- answers are computed ---
+
+  it('the answer in the summary table is computed, never read from the problem', () => {
+    expect(SAMPLE_PROBLEMS.map((p) => [p.id, computedAnswer(p)])).toEqual([
+      ['sample-predict', 'option 2'],
+      ['sample-possible-yes', 'possible'],
+      ['sample-possible-no', 'impossible'],
+      ['sample-cycle', '6'],
+    ]);
+    expect(summaryRow(sampleCycle)).toEqual({
+      number: 904,
+      id: 'sample-cycle',
+      kind: 'cycle',
+      difficulty: 'Easy',
+      tags: 'Cycles',
+      bestKnownMoves: '-',
+      provenOptimal: '-',
+      constraints: '-',
+      answer: '6',
+    });
+    // It follows the data, not a stored value: change the sequence and the answer changes with it.
+    expect(computedAnswer({ ...sampleCycle, sequence: 'R' })).toBe('4');
+    expect(computedAnswer({ ...samplePossibleNo, answer: 'possible' })).toBe('impossible');
+    expect(computedAnswer({ ...samplePredict, options: predictOptions(samplePredict.sequence, 7) })).toBe('option 4');
+    // A problem that cannot be read has no answer, and one of another kind has none to show.
+    expect(computedAnswer({ ...sampleCycle, sequence: 'R x' })).toBe('?');
+    expect(computedAnswer({ ...samplePredict, options: ['R', 'F', 'U', 'D'] })).toBe('?');
+    expect(computedAnswer(getMatchProblem('undo-the-trigger')!)).toBe('-');
+  });
+});
+
+describe('the dev-only samples', () => {
+  it('are one of each new kind, with a second "possible" one so both answers can be tried', () => {
+    expect(SAMPLE_PROBLEMS.map((p) => p.kind)).toEqual(['predict', 'possible', 'possible', 'cycle']);
+    expect(SAMPLE_PROBLEMS.every((p) => p.id.startsWith('sample-') && p.title.startsWith('Sample: '))).toBe(true);
+    expect(SAMPLE_PROBLEMS.every(isAnswerProblem)).toBe(true);
+    expect(PROBLEMS.some(isAnswerProblem)).toBe(false);
+  });
+
+  it('are not problems: none is in the problem list, and their ids and numbers clash with nothing', () => {
+    for (const sample of SAMPLE_PROBLEMS) {
+      expect(PROBLEMS.some((p) => p.id === sample.id || p.number === sample.number), sample.id).toBe(false);
+    }
+    expect(validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS])).toEqual([]);
+  });
+
+  it('predict: the options are the sequence and its three preferred mistakes, and the hints describe the right picture', () => {
+    const { result, options, correct } = resolvePredict(samplePredict);
+    expect([...samplePredict.options].sort()).toEqual(['R F', invert('R F'), mirror('R F'), 'R'].sort());
+    expect(correct).toEqual([1]);
+    expect(samplePredict.options[1]).toBe('R F');
+    // The top face afterwards: a red row along the front edge and two green stickers above it on the right.
+    const top = (state: CubeState) => stateToString(state).slice(0, 9);
+    expect(top(result)).toBe('UUFUUFLLL');
+    expect([COLOR_NAMES.U, COLOR_NAMES.F, COLOR_NAMES.L]).toEqual(['yellow', 'green', 'red']);
+    expect(options.filter((state) => top(state) === top(result))).toHaveLength(1);
+    // After R alone, three stickers on top are no longer yellow: a green column on the right.
+    expect(top(applyMoves(solved, 'R'))).toBe('UUFUUFUUF');
+  });
+
+  it('possible: the positions are what the descriptions say, and the checker gives the reasons the explanations give', () => {
+    const yes = resolvePossible(samplePossibleYes);
+    expect(describeEffect(yes.position)).toEqual({
+      cornerCycles: [],
+      edgeCycles: [],
+      cornerTwists: { UFL: 'clockwise', DRB: 'counterclockwise' },
+      edgeFlips: [],
+    });
+    expect(yes.verdict).toMatchObject({ physical: true, reachable: true, cornerTwistSum: 0 });
+    expect(isSolved(applyMoves(yes.position, samplePossibleYes.referenceSolution!))).toBe(true);
+
+    const no = resolvePossible(samplePossibleNo);
+    expect(describeEffect(no.position)).toEqual({ cornerCycles: [['URF', 'UFL']], edgeCycles: [], cornerTwists: {}, edgeFlips: [] });
+    expect(no.verdict).toMatchObject({ physical: true, reachable: false, failed: ['permutation-parity'], cornerParity: 1, edgeParity: 0 });
+    // What the explanation says about a quarter turn: an odd number of swaps of corners and of edges.
+    for (const face of FACES) {
+      expect(checkReachable(applyMoves(solved, face))).toMatchObject({ reachable: true, cornerParity: 1, edgeParity: 1 });
+    }
+  });
+
+  it("possible: the solution of the reachable sample is the solver's", { timeout: 60_000 }, async () => {
+    const solver = await getSolver();
+    expect(await solver.solve(resolvePossible(samplePossibleYes).position)).toBe(samplePossibleYes.referenceSolution);
+    // The solver refuses the unreachable one outright, so it can never hang on it.
+    await expect(solver.solve(resolvePossible(samplePossibleNo).position)).rejects.toThrow();
+  });
+
+  it('cycle: the two ways of computing the answer agree, and the explanation ends on it', () => {
+    const { after, order, cycles } = resolveCycle(sampleCycle as CycleProblem);
+    expect(order).toBe(orderByRepeating(sampleCycle.sequence));
+    expect(orderFromCycles(cycles)).toBe(order);
+    expect(after).toEqual(applyMoves(solved, 'R2 U2'));
+    const sentences = describeCycles(cycles);
+    expect(sentences[sentences.length - 1]).toContain(`which is ${order}.`);
   });
 });
 

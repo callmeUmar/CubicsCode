@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Move } from '../engine';
-import type { MatchProblem, ResolvedProblem } from '../problems';
+import type { MatchProblem } from '../problems';
 import { store } from '../storage';
 import { buildAttempt } from './attempt';
 import {
@@ -8,6 +8,7 @@ import {
   initialSession,
   type ReplaySource,
   type SessionOptions,
+  type SessionProblem,
   type SessionState,
 } from './session';
 
@@ -16,7 +17,7 @@ const REPLAY_LEAD_MS = 700;
 const REPLAY_STEP_MS = 520;
 
 /** One attempt at a problem: the session state plus the actions the UI can take. */
-export function useCubeSession(problem: ResolvedProblem, options?: SessionOptions) {
+export function useCubeSession(problem: SessionProblem, options?: SessionOptions) {
   const replayAnytime = options?.replayAnytime;
   const reducer = useMemo(() => createSessionReducer(problem, { replayAnytime }), [problem, replayAnytime]);
   const [state, dispatch] = useReducer(reducer, problem, (p) => initialSession(p));

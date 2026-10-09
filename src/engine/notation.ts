@@ -47,6 +47,18 @@ export function invert(moves: string): string {
   return formatMoves(invertMoves(parseMoves(moves)));
 }
 
+const MIRROR_FACE: Record<Face, Face> = { R: 'L', L: 'R', U: 'U', D: 'D', F: 'F', B: 'B' };
+
+/**
+ * The left-right mirror image of a sequence: what the sequence looks like in a
+ * mirror standing beside the cube. R and L trade places and every turn goes
+ * the other way round (R -> L', L -> R', U -> U', D -> D', F -> F', B -> B').
+ * A half turn stays a half turn.
+ */
+export function mirror(moves: string): string {
+  return formatMoves(parseMoves(moves).map((move) => ({ face: MIRROR_FACE[move.face], turns: (4 - move.turns) as Turns })));
+}
+
 /**
  * How many moves a sequence counts as. This is the half-turn metric: R, R' and
  * R2 each count 1. A run of consecutive turns of the same face counts 1 in

@@ -21,13 +21,23 @@ import {
 } from '../engine';
 import {
   EFFECT_SHAPES,
+  INVARIANT_RULE,
   PATTERN_CHECKS,
   buildEffect,
   isEffectShapeId,
   isPatternId,
   reachabilityProblems,
 } from '../cube3x3';
-import { resolveProblem, type ResolvedProblem } from './resolve';
+import {
+  resolveCycle,
+  resolvePossible,
+  resolvePredict,
+  resolveProblem,
+  type ResolvedCycle,
+  type ResolvedPossible,
+  type ResolvedPredict,
+  type ResolvedProblem,
+} from './resolve';
 import {
   DIFFICULTIES,
   IMPLEMENTED_KINDS,
@@ -36,7 +46,11 @@ import {
   PUZZLES,
   SKILL_TAGS,
   difficultyForMoves,
+  expectedDifficulty,
+  type CycleProblem,
   type MatchProblem,
+  type PossibleProblem,
+  type PredictProblem,
   type Problem,
 } from './types';
 
@@ -305,6 +319,159 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
   }
 }
 
+// --- The kinds that are answered, not played ---------------------------------
+
+/** Field names under which someone might store an answer that must be computed instead. */
+const ANSWER_FIELDS = ['answer', 'answerIndex', 'correct', 'correctOption', 'order', 'repeats'] as const;
+
+/** The answer-like fields a problem carries although its kind must not store one. */
+function storedAnswerFields(problem: Problem): string[] {
+  return ANSWER_FIELDS.filter((field) => (problem as unknown as Record<string, unknown>)[field] !== undefined);
+}
+
+/** The first place a sequence turns the same face twice in a row, as "R R'", or null. */
+function sameFaceTwice(moves: readonly { readonly face: string }[], formatted: readonly string[]): string | null {
+  const repeat = moves.findIndex((move, i) => i > 0 && move.face === moves[i - 1].face);
+  return repeat > 0 ? `${formatted[repeat - 1]} ${formatted[repeat]}` : null;
+}
+
+/** For the kinds whose difficulty is set by hand: the reason must be written down. */
+function checkHandSetDifficulty(problem: Problem, reasons: string[]): void {
+  if (!isText(problem.difficultyNote)) {
+    reasons.push(`kind "${problem.kind}" has no difficulty rule, so difficultyNote must say why this one is ${problem.difficulty}`);
+  }
+}
+
+function checkPredict(problem: PredictProblem, reasons: string[]): void {
+  checkProvenance(problem, ['start', 'sequence', 'options'], reasons);
+  for (const field of storedAnswerFields(problem)) {
+    reasons.push(`a predict problem must not store which option is right; the engine finds it (remove "${field}")`);
+  }
+  if (!Array.isArray(problem.options) || problem.options.length !== 4) {
+    reasons.push(`needs exactly 4 options (got ${Array.isArray(problem.options) ? problem.options.length : quoted(problem.options)})`);
+    return;
+  }
+
+  let resolved: ResolvedPredict;
+  try {
+    resolved = resolvePredict(problem);
+  } catch (error) {
+    reasons.push(`start, sequence or options cannot be read: ${(error as Error).message}`);
+    return;
+  }
+  const { start, sequence, options, correct } = resolved;
+  for (const problem of reachabilityProblems(start)) reasons.push(`the start ${problem}`);
+
+  if (sequence.length === 0) {
+    reasons.push('the sequence has no moves');
+    return;
+  }
+  const repeat = sameFaceTwice(sequence, sequence.map(formatMove));
+  if (repeat) reasons.push(`the sequence turns the same face twice in a row (${repeat})`);
+
+  // --- Four different pictures, exactly one of them the result ---
+  const pictures = options.map(stateToString);
+  for (let a = 0; a < pictures.length; a++) {
+    for (let b = a + 1; b < pictures.length; b++) {
+      if (pictures[a] === pictures[b]) reasons.push(`options ${a + 1} and ${b + 1} show the same picture`);
+    }
+  }
+  // (Two options that both showed the result would show the same picture, which is reported above.)
+  if (correct.length === 0) reasons.push('no option shows the result of the sequence');
+
+  // --- Difficulty rule: by the length of the sequence ---
+  const expected = expectedDifficulty(problem);
+  if (DIFFICULTIES.includes(problem.difficulty) && problem.difficulty !== expected && !isText(problem.difficultyNote)) {
+    reasons.push(
+      `difficulty is ${problem.difficulty} but a sequence of ${plural(sequence.length)} means ${expected} by the rule; change it or give the reason in difficultyNote`,
+    );
+  }
+}
+
+function checkPossible(problem: PossibleProblem, reasons: string[]): void {
+  const hasReference = problem.referenceSolution !== undefined;
+  checkProvenance(problem, hasReference ? ['position', 'reference'] : ['position'], reasons);
+  checkHandSetDifficulty(problem, reasons);
+  if (!isText(problem.explanation)) reasons.push('explanation is missing');
+  if (problem.answer !== 'possible' && problem.answer !== 'impossible') {
+    reasons.push(`answer must be "possible" or "impossible" (got ${quoted(problem.answer)})`);
+  }
+
+  let resolved: ResolvedPossible;
+  try {
+    resolved = resolvePossible(problem);
+  } catch (error) {
+    reasons.push(`the position cannot be read: ${(error as Error).message}`);
+    return;
+  }
+  const { position, verdict } = resolved;
+  if (!verdict.physical) {
+    // The rules about what turning can reach only apply to a cube made of real pieces.
+    reasons.push(`the position is not a cube put together from real pieces: ${verdict.problems.join('; ')}`);
+    return;
+  }
+  if (stateToString(position) === stateToString(solvedState())) {
+    reasons.push('the position is the solved cube, so there is nothing to decide');
+  }
+
+  // --- The stored answer must be the checker's ---
+  if (verdict.reachable && problem.answer === 'impossible') {
+    reasons.push('the stored answer is "impossible", but the checker says this position can be reached by turning faces');
+  }
+  if (!verdict.reachable && problem.answer === 'possible') {
+    reasons.push(
+      `the stored answer is "possible", but the checker says this position cannot be reached: ${verdict.failed.map((rule) => INVARIANT_RULE[rule]).join('; ')}`,
+    );
+  }
+
+  // --- A reachable position proves itself with a solution; an unreachable one has none ---
+  // (No solver is run here, or anywhere, on a position the checker calls unreachable: it might never finish.)
+  if (!verdict.reachable) {
+    if (hasReference) reasons.push('an impossible position cannot have a reference solution');
+    return;
+  }
+  if (!isText(problem.referenceSolution)) {
+    reasons.push('a possible position needs a reference solution that solves it');
+    return;
+  }
+  let reference: ReturnType<typeof parseMoves>;
+  try {
+    reference = parseMoves(problem.referenceSolution);
+  } catch (error) {
+    reasons.push(`the reference solution cannot be read: ${(error as Error).message}`);
+    return;
+  }
+  if (stateToString(applyMoves(position, reference)) !== stateToString(solvedState())) {
+    reasons.push('the reference solution does not solve the position');
+  }
+  const repeat = sameFaceTwice(reference, reference.map(formatMove));
+  if (repeat) reasons.push(`the reference solution turns the same face twice in a row (${repeat})`);
+}
+
+function checkCycle(problem: CycleProblem, reasons: string[]): void {
+  checkProvenance(problem, ['sequence'], reasons);
+  checkHandSetDifficulty(problem, reasons);
+  for (const field of storedAnswerFields(problem)) {
+    reasons.push(`a cycle problem must not store its answer; it is computed from the sequence (remove "${field}")`);
+  }
+
+  let resolved: ResolvedCycle;
+  try {
+    resolved = resolveCycle(problem);
+  } catch (error) {
+    reasons.push(`the sequence cannot be read: ${(error as Error).message}`);
+    return;
+  }
+  const sequence = parseMoves(problem.sequence);
+  if (sequence.length === 0) {
+    reasons.push('the sequence has no moves');
+    return;
+  }
+  const repeat = sameFaceTwice(sequence, sequence.map(formatMove));
+  if (repeat) reasons.push(`the sequence turns the same face twice in a row (${repeat})`);
+  if (resolved.order === 1) reasons.push('the sequence leaves the cube solved after one go, so there is nothing to count');
+}
+
 /** Every reason this one problem is not acceptable. Empty means it passed. */
 export function validateProblem(problem: Problem): string[] {
   const reasons: string[] = [];
@@ -316,20 +483,48 @@ export function validateProblem(problem: Problem): string[] {
     reasons.push(`kind "${problem.kind}" is not implemented yet`);
   } else if (problem.kind === 'match') {
     checkMatch(problem, reasons);
+  } else if (problem.kind === 'predict') {
+    checkPredict(problem, reasons);
+  } else if (problem.kind === 'possible') {
+    checkPossible(problem, reasons);
+  } else if (problem.kind === 'cycle') {
+    checkCycle(problem, reasons);
   }
   return reasons;
 }
 
 /**
- * What makes two match problems the same puzzle: the start, plus the goal on
- * the stickers that count. Null if the problem cannot be read.
+ * What makes two problems the same puzzle, and how to say so. Null if the
+ * problem cannot be read (it then fails its own checks) or its kind has no
+ * such rule yet.
+ *
+ *  - match: the start, plus the goal on the stickers that count
+ *  - predict: the start and the picture the sequence makes
+ *  - possible: the position
+ *  - cycle: what the sequence does to the cube (two spellings of the same thing count as one)
  */
-function puzzleKey(problem: Problem): string | null {
-  if (problem.kind !== 'match') return null;
+function puzzleKey(problem: Problem): { readonly key: string; readonly same: string } | null {
   try {
-    const { start, goal, mask } = resolveProblem(problem);
-    if (mask.length !== STICKER_COUNT) return null;
-    return `${stateToString(start)}>${goal.map((color, i) => (mask[i] ? color : '.')).join('')}`;
+    switch (problem.kind) {
+      case 'match': {
+        const { start, goal, mask } = resolveProblem(problem);
+        if (mask.length !== STICKER_COUNT) return null;
+        return {
+          key: `match ${stateToString(start)}>${goal.map((color, i) => (mask[i] ? color : '.')).join('')}`,
+          same: 'has the same start, goal and mask as',
+        };
+      }
+      case 'predict': {
+        const { start, result } = resolvePredict(problem);
+        return { key: `predict ${stateToString(start)}>${stateToString(result)}`, same: 'asks for the same picture from the same start as' };
+      }
+      case 'possible':
+        return { key: `possible ${stateToString(resolvePossible(problem).position)}`, same: 'shows the same position as' };
+      case 'cycle':
+        return { key: `cycle ${stateToString(resolveCycle(problem).after)}`, same: 'has a sequence that does the same to the cube as the one in' };
+      default:
+        return null;
+    }
   } catch {
     return null;
   }
@@ -359,12 +554,12 @@ export function validateSet(problems: readonly Problem[]): ValidationFailure[] {
       fail(`number ${problem.number} is shared by: ${sharing.join(', ')}`);
     }
 
-    // The same puzzle twice: same start, and the same goal on the stickers that count.
-    const key = puzzleKey(problem);
-    if (key === null) continue;
-    const original = firstWithKey.get(key);
-    if (original) fail(`has the same start, goal and mask as "${original.id}" (number ${original.number})`);
-    else firstWithKey.set(key, problem);
+    // The same puzzle twice (see puzzleKey for what "the same" means for each kind).
+    const puzzle = puzzleKey(problem);
+    if (puzzle === null) continue;
+    const original = firstWithKey.get(puzzle.key);
+    if (original) fail(`${puzzle.same} "${original.id}" (number ${original.number})`);
+    else firstWithKey.set(puzzle.key, problem);
   }
   return failures;
 }
@@ -387,6 +582,34 @@ export interface SummaryRow {
   readonly bestKnownMoves: string;
   readonly provenOptimal: string;
   readonly constraints: string;
+  /** For the kinds that have one: the answer the engine computes. Never read from the problem. */
+  readonly answer: string;
+}
+
+/**
+ * The answer the engine computes for a problem that is answered and not
+ * played: which option, possible or impossible, or how many repeats. "-" for
+ * other kinds and "?" if it cannot be worked out.
+ */
+export function computedAnswer(problem: Problem): string {
+  try {
+    switch (problem.kind) {
+      case 'predict': {
+        const { correct } = resolvePredict(problem);
+        return correct.length === 1 ? `option ${correct[0] + 1}` : '?';
+      }
+      case 'possible': {
+        const { verdict } = resolvePossible(problem);
+        return !verdict.physical ? '?' : verdict.reachable ? 'possible' : 'impossible';
+      }
+      case 'cycle':
+        return String(resolveCycle(problem).order);
+      default:
+        return '-';
+    }
+  } catch {
+    return '?';
+  }
 }
 
 /**
@@ -416,5 +639,6 @@ export function summaryRow(problem: Problem): SummaryRow {
     bestKnownMoves: match ? String(match.bestKnownMoves) : '-',
     provenOptimal: match ? (match.provenOptimal ? 'yes' : 'no') : '-',
     constraints: match ? describeConstraints(match.constraints) : '-',
+    answer: computedAnswer(problem),
   };
 }

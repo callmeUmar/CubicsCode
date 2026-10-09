@@ -3,7 +3,7 @@
  * opening it. Development builds only; nothing in this folder is part of a
  * production build (see GalleryPage).
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Cube3D } from '../components/Cube3D';
 import { GoalCube } from '../components/GoalCube';
 import { GoalNet } from '../components/GoalNet';
@@ -12,7 +12,7 @@ import { EFFECT_SHAPES, PATTERN_CHECKS } from '../cube3x3';
 import { PROVABLE_MOVES, describeConstraints, type ResolvedProblem } from '../problems';
 import { VIEW_FACES } from '../render/staticCube';
 import { useCubeSession } from '../session/useCubeSession';
-import { checkProblem } from './validation';
+import { ProvenanceList, ValidatorResult, useValidatorFailures } from './shared';
 import './review.css';
 
 interface Props {
@@ -35,17 +35,7 @@ function describeOptimality(resolved: ResolvedProblem): string {
 
 export default function ReviewDetails({ resolved, replaying, onReplay, onCloseReplay }: Props) {
   const { problem, start, reference } = resolved;
-  const [failures, setFailures] = useState<string[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void checkProblem(problem).then((found) => {
-      if (!cancelled) setFailures(found);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [problem]);
+  const failures = useValidatorFailures(problem);
 
   return (
     <div className="review">
@@ -107,13 +97,7 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
       <h3 className="card-section">Verification</h3>
       <ul className="review-checks">
         <li>{describeOptimality(resolved)}</li>
-        {failures === null && <li className="muted">Running the validator…</li>}
-        {failures !== null && failures.length === 0 && <li className="check-pass">All validator checks passed.</li>}
-        {failures?.map((failure) => (
-          <li key={failure} className="check-fail">
-            Failed: {failure}
-          </li>
-        ))}
+        <ValidatorResult failures={failures} />
         {problem.effect && (
           <li>
             The start is built from the written effect, not from the reference solution; the validator checks that the
@@ -141,17 +125,7 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
       </ul>
 
       <h3 className="card-section">Provenance</h3>
-      <dl className="provenance">
-        {Object.entries(problem.provenance).map(([item, entry]) => (
-          <div key={item}>
-            <dt>
-              {item}: <span className="provenance-source">{entry.source}</span>
-            </dt>
-            {entry.note && <dd>{entry.note}</dd>}
-            {entry.verifiedBy && <dd>Verified by: {entry.verifiedBy}</dd>}
-          </div>
-        ))}
-      </dl>
+      <ProvenanceList problem={problem} />
     </div>
   );
 }

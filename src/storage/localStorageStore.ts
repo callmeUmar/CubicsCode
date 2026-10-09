@@ -3,6 +3,15 @@
  * localStorage; the rest of the app talks to the store interfaces.
  */
 import type { AlgorithmStore, NewAlgorithm, SavedAlgorithm } from './AlgorithmStore';
+import {
+  MAX_STORED_ANSWERS,
+  mergeAnswer,
+  type AnswerProgress,
+  type AnswerProgressMap,
+  type AnswerRecord,
+  type AnswerStore,
+  type NewAnswer,
+} from './AnswerStore';
 import { MAX_STORED_ATTEMPTS, type Attempt, type AttemptStore, type NewAttempt } from './AttemptStore';
 import { mergeSolve, type ProblemProgress, type ProgressMap, type ProgressStore, type SolveResult } from './ProgressStore';
 
@@ -11,6 +20,8 @@ const KEYS = {
   attempts: 'cubecode.attempts.v1',
   algorithms: 'cubecode.algorithms.v1',
   solutionViewed: 'cubecode.solutionViewed.v1',
+  answers: 'cubecode.answers.v1',
+  answerProgress: 'cubecode.answerProgress.v1',
 } as const;
 
 /** The part of the browser's Storage this store needs. Tests pass in a fake. */
@@ -19,7 +30,7 @@ export interface KeyValueStorage {
   setItem(key: string, value: string): void;
 }
 
-export type AppStore = ProgressStore & AttemptStore & AlgorithmStore;
+export type AppStore = ProgressStore & AttemptStore & AlgorithmStore & AnswerStore;
 
 type Dictionary<T> = Record<string, T>;
 
@@ -31,7 +42,7 @@ function newId(): string {
 }
 
 /**
- * Keeps progress, attempts and saved algorithms in localStorage. If storage is
+ * Keeps progress, attempts, answers and saved algorithms in localStorage. If storage is
  * missing, blocked, full or holds something unreadable, it carries on in memory
  * for the rest of the visit instead of failing.
  */
@@ -118,6 +129,28 @@ export class LocalStorageStore implements AppStore {
 
   async wasSolutionViewed(problemId: string): Promise<boolean> {
     return Boolean(this.read<Dictionary<string>>(KEYS.solutionViewed, isDictionary, {})[problemId]);
+  }
+
+  // --- Answers ---
+
+  async recordAnswer(answer: NewAnswer): Promise<AnswerProgress> {
+    const saved: AnswerRecord = { ...answer, id: newId(), answeredAt: this.now().toISOString() };
+    const all = [...(await this.getAnswers()), saved];
+    this.write(KEYS.answers, all.slice(-MAX_STORED_ANSWERS));
+
+    const progress = await this.getAnswerProgress();
+    const updated = mergeAnswer(progress[answer.problemId], answer.correct, this.now());
+    this.write(KEYS.answerProgress, { ...progress, [answer.problemId]: updated });
+    return updated;
+  }
+
+  async getAnswerProgress(): Promise<AnswerProgressMap> {
+    return this.read<Dictionary<AnswerProgress>>(KEYS.answerProgress, isDictionary, {});
+  }
+
+  async getAnswers(problemId?: string): Promise<readonly AnswerRecord[]> {
+    const all = this.read<AnswerRecord[]>(KEYS.answers, Array.isArray, []);
+    return problemId === undefined ? all : all.filter((a) => a.problemId === problemId);
   }
 
   // --- Saved algorithms ---

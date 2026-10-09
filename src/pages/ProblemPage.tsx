@@ -8,12 +8,21 @@ import { MoveButtons } from '../components/MoveButtons';
 import { ResultPanel } from '../components/ResultPanel';
 import { SavedAlgorithms } from '../components/SavedAlgorithms';
 import { FACES, type Face, type Move } from '../engine';
-import { PROBLEMS, getProblem, isMatchProblem, resolveProblem, type MatchProblem } from '../problems';
+import {
+  PROBLEMS,
+  getProblem,
+  isAnswerProblem,
+  isMatchProblem,
+  resolveProblem,
+  type MatchProblem,
+  type Problem,
+} from '../problems';
 import { canMove, moveCount } from '../session/session';
 import { formatTime, useAttemptRecorder, useCubeSession, useElapsed } from '../session/useCubeSession';
 import { store } from '../storage';
 import { useProgress } from '../storage/useProgress';
 import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
+import { AnswerProblemView } from './AnswerProblemView';
 
 export function ProblemPage() {
   const { id } = useParams();
@@ -26,6 +35,18 @@ export function ProblemPage() {
           <Link to="/">Back to the problem list</Link>
         </p>
       </div>
+    );
+  }
+  if (isAnswerProblem(problem)) {
+    const index = PROBLEMS.indexOf(problem);
+    const link = (other: Problem | undefined) => (other ? `/problems/${other.id}` : undefined);
+    // Keyed so that moving to another problem starts with a clean answer.
+    return (
+      <AnswerProblemView
+        key={problem.id}
+        problem={problem}
+        nav={{ back: { to: '/', label: '← All problems' }, previous: link(PROBLEMS[index - 1]), next: link(PROBLEMS[index + 1]) }}
+      />
     );
   }
   if (!isMatchProblem(problem)) {

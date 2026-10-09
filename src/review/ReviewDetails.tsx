@@ -8,6 +8,7 @@ import { Cube3D } from '../components/Cube3D';
 import { GoalCube } from '../components/GoalCube';
 import { GoalNet } from '../components/GoalNet';
 import { formatMove, fullMask } from '../engine';
+import { PATTERN_CHECKS } from '../cube3x3';
 import { PROVABLE_MOVES, describeConstraints, type ResolvedProblem } from '../problems';
 import { VIEW_FACES } from '../render/staticCube';
 import { useCubeSession } from '../session/useCubeSession';
@@ -103,6 +104,15 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
             Failed: {failure}
           </li>
         ))}
+        {problem.pattern && 'check' in problem.pattern && (
+          <li>
+            Pattern check &quot;{problem.pattern.check}&quot;, run by the validator on the goal:{' '}
+            {PATTERN_CHECKS[problem.pattern.check].says}
+          </li>
+        )}
+        {problem.pattern && 'visualOnly' in problem.pattern && (
+          <li className="check-eye">Visual check only. {problem.pattern.visualOnly}</li>
+        )}
         {problem.difficultyNote && <li>Difficulty note: {problem.difficultyNote}</li>}
       </ul>
 

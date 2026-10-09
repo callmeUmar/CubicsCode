@@ -740,3 +740,31 @@ left open for the owner.
 - Checks: `npm test` 191 passed (170 before); `npm run validate` exit 0, 16 of 16;
   `npm run build` succeeds.
 - Committed as "Stage 2 – Step 4: Batch 1: Warm-up".
+
+### 2026-10-08 – Step 5: Batch 2: Patterns (awaiting approval)
+
+- Nine new problems, numbers 17 to 25 (25 in total): Six Spots, Four Spots, Cross on
+  Every Face, Cube in a Cube, Cube in a Cube in a Cube, Vertical Stripes, Tetris,
+  Anaconda, Python. Left out: Twister (no check can be written for it, and its
+  picture has no simple description to compare against).
+- New 3x3-specific folder `src/cube3x3/` with the pattern checks: plain-language
+  predicates for checkerboard, superflip, six spots, four spots, cross on every
+  face, cube in a cube, cube in a cube in a cube and vertical stripes. They were
+  written and tested on hand-painted states before any sequence was run.
+- New field `pattern` on match problems (`{ check }` or `{ visualOnly }`), required
+  for anything tagged Patterns; the validator runs the check on the goal. The two
+  existing patterns (Checkerboard, Superflip) now have checks.
+- All ten remembered sequences passed their checks at the first run; nothing was
+  repaired. They also match published pattern lists.
+- Tetris, Anaconda and Python are "visual check only". Tests confirm what their
+  descriptions say, but those descriptions were written after seeing the result, so
+  they are not an independent check.
+- References: every pattern sequence is shorter than the cubejs solver's way to the
+  same state (16 to 22 moves), so the sequences are the references
+  (`scripts/pattern-references.ts`). None is marked proven optimal.
+- Timing reported for a possible decision: a depth-7 search on the three 8-move
+  patterns takes 15 to 50 ms each and finds nothing shorter, so they could be proven
+  optimal if the proof limit were raised to 8 for goals where every sticker counts.
+- Checks: `npm test` 229 passed (191 before); `npm run validate` exit 0, 25 of 25;
+  `npm run build` succeeds.
+- Next: Step 6 – Cubie layer and verification tools. Not started.

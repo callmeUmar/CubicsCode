@@ -6,6 +6,7 @@
  * All six kinds are declared here. Only "match" is implemented so far; the
  * validator rejects the others until their step lands.
  */
+import type { PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
 
 // --- Common vocabulary ------------------------------------------------------
@@ -144,7 +145,18 @@ export interface MatchProblem extends ProblemBase {
    *    solution is shorter than the scramble.
    */
   readonly scrambleShown?: 'plain' | 'shortcut';
+  /**
+   * For a problem whose goal is a named pattern (every problem tagged
+   * "Patterns" needs this): how we know the goal picture really is that pattern.
+   *
+   *  - `check`: the name of a pattern check. Validation runs it on the goal.
+   *  - `visualOnly`: there is no check, so the picture has to be judged by eye.
+   *    The text says why, and what to look for.
+   */
+  readonly pattern?: PatternVerification;
 }
+
+export type PatternVerification = { readonly check: PatternId } | { readonly visualOnly: string };
 
 /** Pick the picture a sequence produces, out of four. No answer index is stored. */
 export interface PredictProblem extends ProblemBase {

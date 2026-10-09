@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import Cube from 'cubejs';
 import {
+  FACES,
+  FACE_NORMAL,
+  OPPOSITE_FACE,
   STICKERS,
   Z2_RELABEL,
   applyMoves,
@@ -20,7 +23,10 @@ import {
   simplify,
   solvedState,
   stateToString,
+  type CubeState,
+  type Face,
 } from '../../engine';
+import { PATTERN_CHECKS } from '../../cube3x3';
 import { COLOR_NAMES } from '../../render/colors';
 import {
   MATCH_PROBLEMS,
@@ -52,10 +58,10 @@ function scrambleOf(problem: MatchProblem): string {
 }
 
 describe('every problem', () => {
-  it('there are 16, numbered 1 to 16, all of kind "match"', () => {
-    expect(PROBLEMS).toHaveLength(16);
-    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect(MATCH_PROBLEMS).toHaveLength(16);
+  it('there are 25, numbered 1 to 25, all of kind "match"', () => {
+    expect(PROBLEMS).toHaveLength(25);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
+    expect(MATCH_PROBLEMS).toHaveLength(25);
   });
 
   // The same checks as `npm run validate`.
@@ -198,7 +204,11 @@ describe('validation: data model v2 checks', () => {
     expect(reasonsFor({ tags: ['Warm-up', 'First layer' as SkillTag] })).toEqual([
       `tag "First layer" is not a skill tag (allowed: ${SKILL_TAGS.join(', ')})`,
     ]);
-    for (const tag of SKILL_TAGS) expect(reasonsFor({ tags: [tag] })).toEqual([]);
+    for (const tag of SKILL_TAGS) {
+      // A Patterns problem must also say how its picture is verified (tested further down).
+      const pattern = tag === 'Patterns' ? { visualOnly: 'Compare with a picture.' } : undefined;
+      expect(reasonsFor({ tags: [tag], pattern })).toEqual([]);
+    }
   });
 
   it('a kind that is declared but not implemented yet', () => {
@@ -391,6 +401,51 @@ describe('validation: data model v2 checks', () => {
     expect(reasonsFor({ scrambleShown: 'yes' as 'plain' })).toEqual([
       'scrambleShown must be "plain" or "shortcut" (got "yes")',
     ]);
+  });
+
+  it('a Patterns problem that does not say how its picture is verified', () => {
+    const board = getMatchProblem('checkerboard')!;
+    expect(validateProblem({ ...board, pattern: undefined })).toEqual([
+      'tagged Patterns, so it must say how its goal picture is verified: pattern: { check } or pattern: { visualOnly }',
+    ]);
+    // Either form is accepted.
+    expect(validateProblem({ ...board, pattern: { visualOnly: 'Compare with a picture of a checkerboard cube.' } })).toEqual([]);
+  });
+
+  it('a pattern whose remembered sequence is wrong fails its check', () => {
+    // One turn short of the checkerboard.
+    const board = getMatchProblem('checkerboard')!;
+    const short = 'R2 L2 U2 D2 F2';
+    const reasons = validateProblem({
+      ...board,
+      goal: { kind: 'moves', moves: short },
+      referenceSolution: short,
+      bestKnownMoves: 5,
+    });
+    expect(reasons).toEqual([
+      `the goal is not the pattern "checkerboard". It should be: ${PATTERN_CHECKS.checkerboard.says}`,
+    ]);
+    // Six Spots with its last turn the wrong way round.
+    const spots = getMatchProblem('six-spots')!;
+    const typo = "U D' R L' F B' U D";
+    expect(
+      validateProblem({ ...spots, goal: { kind: 'moves', moves: typo }, referenceSolution: typo }),
+    ).toContain(`the goal is not the pattern "six-spots". It should be: ${PATTERN_CHECKS['six-spots'].says}`);
+  });
+
+  it('a pattern verification that is malformed', () => {
+    const board = getMatchProblem('checkerboard')!;
+    expect(validateProblem({ ...board, pattern: { check: 'chequers' as 'checkerboard' } })[0]).toMatch(
+      /^pattern check "chequers" does not exist \(known: checkerboard, superflip, /,
+    );
+    expect(validateProblem({ ...board, pattern: { visualOnly: ' ' } })).toEqual([
+      'pattern.visualOnly must say why there is no check and what to look for',
+    ]);
+    const neither = {} as unknown as MatchProblem['pattern'];
+    const both = { check: 'checkerboard', visualOnly: 'x' } as unknown as MatchProblem['pattern'];
+    for (const pattern of [neither, both]) {
+      expect(validateProblem({ ...board, pattern })).toEqual(['pattern must have exactly one of check and visualOnly']);
+    }
   });
 
   it('the summary row lists what the validate table shows', () => {
@@ -586,5 +641,280 @@ describe('Warm-up batch (problems 11 to 16)', () => {
     expect(applyMoves(solved, "U D U D'")).toEqual(applyMoves(solved, "U U D D'"));
     expect(simplify(scramble)).toBe('B U2 L');
     expect(p.referenceSolution).toBe(invert('B U2 L'));
+  });
+});
+
+describe('Patterns batch (problems 17 to 25)', () => {
+  const batch = MATCH_PROBLEMS.filter((p) => p.number >= 17 && p.number <= 25);
+  const goalOf = (id: string) => byId(id).goal;
+  const repeated = (moves: string, times: number) => Array(times).fill(moves).join(' ');
+
+  // --- Reading pictures ---
+  type Sticker = (typeof STICKERS)[number];
+  const kindOf = (s: Sticker) => pieceKind(s.cubie);
+  const at = (state: CubeState, face: Face, row: number, col: number) =>
+    state[STICKERS.find((s) => s.face === face && s.row === row && s.col === col)!.index];
+  /** The stickers of the piece sitting where the named faces meet, e.g. "UF" or "URF". */
+  const piece = (faces: string) => {
+    const want = [0, 0, 0];
+    for (const f of faces) FACE_NORMAL[f as Face].forEach((n, k) => (want[k] += n));
+    return STICKERS.filter((s) => s.cubie.every((x, k) => x === want[k]));
+  };
+  const isHome = (state: CubeState, faces: string) => piece(faces).every((s) => state[s.index] === s.face);
+  const outerOf = (state: CubeState, face: Face) =>
+    STICKERS.filter((s) => s.face === face && kindOf(s) !== 'center').map((s) => state[s.index]);
+  /** True if a recolouring of the faces is what turning the whole cube does (and not a mirror image). */
+  const isWholeCubeTurn = (shown: Record<Face, Face>) => {
+    const cross = (a: readonly number[], b: readonly number[]) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ];
+    const n = (f: Face) => FACE_NORMAL[shown[f]];
+    return (
+      FACES.every((f) => shown[OPPOSITE_FACE[f]] === OPPOSITE_FACE[shown[f]]) &&
+      cross(n('U'), n('R')).every((x, k) => x === n('B')[k])
+    );
+  };
+  /** The colour each face shows on its stickers outside `except`, if that is one colour per face. */
+  const shellColours = (state: CubeState, except: readonly Sticker[] = []) => {
+    const shown = {} as Record<Face, Face>;
+    for (const face of FACES) {
+      const colours = STICKERS.filter((s) => s.face === face && kindOf(s) !== 'center' && !except.includes(s)).map(
+        (s) => state[s.index],
+      );
+      expect(new Set(colours).size, `face ${face}`).toBe(1);
+      shown[face] = colours[0];
+    }
+    return shown;
+  };
+
+  it('has nine problems: Patterns, starting solved, the goal made by the reference sequence', () => {
+    expect(batch.map((p) => p.id)).toEqual([
+      'six-spots',
+      'four-spots',
+      'cross-on-every-face',
+      'cube-in-a-cube',
+      'cube-in-a-cube-in-a-cube',
+      'vertical-stripes',
+      'tetris',
+      'anaconda',
+      'python',
+    ]);
+    for (const p of batch) {
+      expect(p.tags).toEqual(['Patterns']);
+      expect(p.start).toEqual({ kind: 'scramble', moves: '' });
+      expect(p.goal).toEqual({ kind: 'moves', moves: p.referenceSolution });
+      expect(p.mask).toBeUndefined();
+      expect(p.pattern).toBeDefined();
+      expect(p.difficulty).toBe(difficultyForMoves(p.bestKnownMoves));
+      expect(p.provenOptimal).toBeUndefined();
+    }
+  });
+
+  it('six have a check and three are visual only', () => {
+    const checked = batch.filter((p) => p.pattern && 'check' in p.pattern).map((p) => p.id);
+    expect(checked).toEqual([
+      'six-spots',
+      'four-spots',
+      'cross-on-every-face',
+      'cube-in-a-cube',
+      'cube-in-a-cube-in-a-cube',
+      'vertical-stripes',
+    ]);
+    for (const p of batch) {
+      if (p.pattern && 'check' in p.pattern) expect(PATTERN_CHECKS[p.pattern.check].test(byId(p.id).goal)).toBe(true);
+    }
+  });
+
+  it("the reference is the shorter way: the cubejs solver's way to the same state is not shorter", () => {
+    Cube.initSolver();
+    for (const p of batch) {
+      const goal = byId(p.id).goal;
+      const solverWay = simplify(invert(Cube.fromString(stateToString(goal)).solve().trim().replace(/\s+/g, ' ')));
+      expect(applyMoves(solved, solverWay)).toEqual(goal);
+      expect(countMoves(solverWay), p.id).toBeGreaterThanOrEqual(p.bestKnownMoves);
+    }
+  });
+
+  it('the sequences repeat back to solved as often as the hints say', () => {
+    const order: Record<string, number> = {
+      'six-spots': 3,
+      'four-spots': 2,
+      'cross-on-every-face': 2,
+      'cube-in-a-cube': 3,
+      'cube-in-a-cube-in-a-cube': 3,
+      'vertical-stripes': 2,
+      anaconda: 3,
+      python: 2,
+    };
+    for (const [id, times] of Object.entries(order)) {
+      const sequence = getMatchProblem(id)!.referenceSolution;
+      for (let n = 1; n < times; n++) expect(isSolved(applyMoves(solved, repeated(sequence, n))), id).toBe(false);
+      expect(isSolved(applyMoves(solved, repeated(sequence, times))), id).toBe(true);
+    }
+  });
+
+  it('the pieces of a sequence quoted in the hints really are its pieces', () => {
+    const parts: Record<string, string[]> = {
+      'six-spots': ["U D'", "R L'", "F B'", "U D'"],
+      'four-spots': ["F2 B2 U D'", "R2 L2 U D'"],
+      'cross-on-every-face': ['U', "F B'", 'L2 U2 L2', "F' B", 'U2 L2 U'],
+      tetris: ['L R', 'F B', "U' D'", "L' R'"],
+    };
+    for (const [id, pieces] of Object.entries(parts)) {
+      expect(pieces.join(' '), id).toBe(getMatchProblem(id)!.referenceSolution);
+    }
+    const beginnings: Record<string, string> = {
+      'cube-in-a-cube': "F L F U' R U F2 L2",
+      'cube-in-a-cube-in-a-cube': "U' L' U' F' R2 B' R F U",
+      'vertical-stripes': "F U F R L2 B D' R D2",
+      anaconda: "L U B' U' R L' B",
+      python: "F2 R' B' U R' L F'",
+    };
+    for (const [id, beginning] of Object.entries(beginnings)) {
+      expect(getMatchProblem(id)!.referenceSolution.startsWith(`${beginning} `), id).toBe(true);
+    }
+  });
+
+  it("U D' leaves top and bottom whole and slips the middle layer against them", () => {
+    const state = applyMoves(solved, "U D'");
+    expect(outerOf(state, 'U').every((c) => c === 'U') && outerOf(state, 'D').every((c) => c === 'D')).toBe(true);
+    for (const face of ['F', 'R', 'B', 'L'] as const) {
+      const rows = [0, 1, 2].map((r) => [0, 1, 2].map((c) => at(state, face, r, c)));
+      expect(rows[1].every((c) => c === face)).toBe(true);
+      expect(new Set([...rows[0], ...rows[2]]).size).toBe(1);
+      expect(rows[0][0]).not.toBe(face);
+    }
+  });
+
+  it('17. Six Spots: one solid shell of corners and edges, turned around the centres', () => {
+    const shown = shellColours(goalOf('six-spots'));
+    expect(FACES.every((f) => shown[f] !== f)).toBe(true);
+    expect(isWholeCubeTurn(shown)).toBe(true);
+  });
+
+  it('18. Four Spots: side faces wear the opposite colour, top and bottom are solved', () => {
+    const shown = shellColours(goalOf('four-spots'));
+    expect(shown).toEqual({ U: 'U', D: 'D', F: 'B', B: 'F', R: 'L', L: 'R' });
+  });
+
+  it('19. Cross on Every Face: all twelve edges home, all eight corners somewhere else', () => {
+    const goal = goalOf('cross-on-every-face');
+    const edges = ['UF', 'UR', 'UB', 'UL', 'DF', 'DR', 'DB', 'DL', 'FR', 'FL', 'BR', 'BL'];
+    const corners = ['URF', 'UFL', 'ULB', 'UBR', 'DFR', 'DLF', 'DBL', 'DRB'];
+    expect(edges.every((e) => isHome(goal, e))).toBe(true);
+    for (const corner of corners) {
+      // Not just twisted where it sits: the piece there has a different set of colours.
+      const colours = piece(corner).map((s) => goal[s.index]).sort().join('');
+      expect(colours, corner).not.toBe([...corner].sort().join(''));
+    }
+  });
+
+  const BLOCK_EDGES = ['UR', 'UF', 'RF', 'DL', 'DB', 'LB'];
+  const BELT = ['UB', 'UL', 'RB', 'RD', 'FD', 'FL', 'UFL', 'ULB', 'UBR', 'DFR', 'DLF', 'DRB'];
+
+  it('20. Cube in a Cube: two opposite corners with their edges stay solved, the belt all moves', () => {
+    const goal = goalOf('cube-in-a-cube');
+    expect(['URF', 'DLB', ...BLOCK_EDGES].every((p) => isHome(goal, p))).toBe(true);
+    for (const p of BELT) expect(isHome(goal, p), p).toBe(false);
+    // The same picture at the opposite corner: on D, L and B, own colour where the block is, one other colour elsewhere.
+    for (const face of ['D', 'L', 'B'] as const) {
+      const far = STICKERS.filter((s) => s.face === face && s.cubie.some((x, k) => s.normal[k] === 0 && x === 1));
+      const near = STICKERS.filter((s) => s.face === face && !far.includes(s));
+      expect(near.every((s) => goal[s.index] === face)).toBe(true);
+      expect(new Set(far.map((s) => goal[s.index])).size).toBe(1);
+      expect(goal[far[0].index]).not.toBe(face);
+    }
+  });
+
+  it('21. Cube in a Cube in a Cube: the two tip corners are twisted in place, the belt all moves', () => {
+    const goal = goalOf('cube-in-a-cube-in-a-cube');
+    for (const corner of ['URF', 'DLB']) {
+      const colours = piece(corner).map((s) => goal[s.index]);
+      // The right piece (same three colours), but no sticker on its own face.
+      expect([...colours].sort().join('')).toBe([...corner].sort().join(''));
+      expect(piece(corner).every((s) => goal[s.index] !== s.face)).toBe(true);
+    }
+    expect(BLOCK_EDGES.every((e) => isHome(goal, e))).toBe(true);
+    for (const p of BELT) expect(isHome(goal, p), p).toBe(false);
+  });
+
+  it('22. Vertical Stripes: only the four upright columns move, and they swap front with back', () => {
+    const goal = goalOf('vertical-stripes');
+    const inColumn = (s: Sticker) => s.cubie[0] !== 0 && s.cubie[2] !== 0;
+    // Top and bottom whole; everything outside the four columns at home.
+    expect(STICKERS.filter((s) => s.face === 'U' || s.face === 'D').every((s) => goal[s.index] === s.face)).toBe(true);
+    expect(STICKERS.filter((s) => !inColumn(s)).every((s) => goal[s.index] === s.face)).toBe(true);
+    // What each column shows on its two side faces, top to bottom.
+    const shows = (face: Face, col: number) => [0, 1, 2].map((row) => at(goal, face, row, col)).join('');
+    // Front-left column holds the back-left pieces, and the other way round.
+    expect([shows('F', 0), shows('L', 2)]).toEqual(['LLL', 'BBB']);
+    expect([shows('L', 0), shows('B', 2)]).toEqual(['FFF', 'LLL']);
+    // Front-right column holds the back-right pieces, and the other way round.
+    expect([shows('F', 2), shows('R', 0)]).toEqual(['RRR', 'BBB']);
+    expect([shows('R', 2), shows('B', 0)]).toEqual(['FFF', 'RRR']);
+  });
+
+  it('23. Tetris: every face is split four and four between an opposite pair of colours, in L shapes', () => {
+    const goal = goalOf('tetris');
+    for (const face of FACES) {
+      const cells = STICKERS.filter((s) => s.face === face && kindOf(s) !== 'center');
+      const colours = [...new Set(cells.map((s) => goal[s.index]))];
+      expect(colours).toHaveLength(2);
+      expect(OPPOSITE_FACE[colours[0]]).toBe(colours[1]);
+      expect(colours).not.toContain(face);
+      for (const colour of colours) {
+        const group = cells.filter((s) => goal[s.index] === colour);
+        expect(group).toHaveLength(4);
+        // An L: one whole side of the face (corner, edge, corner) plus the edge sticker next to one of its ends.
+        const corners = group.filter((s) => kindOf(s) === 'corner');
+        const edges = group.filter((s) => kindOf(s) === 'edge');
+        expect([corners.length, edges.length]).toEqual([2, 2]);
+        const touching = (a: Sticker, b: Sticker) => Math.abs(a.row - b.row) + Math.abs(a.col - b.col) === 1;
+        const between = edges.filter((e) => corners.every((c) => touching(e, c)));
+        const atEnd = edges.filter((e) => corners.filter((c) => touching(e, c)).length === 1);
+        expect([between.length, atEnd.length]).toEqual([1, 1]);
+      }
+    }
+    // The last two turns take back the first two.
+    expect(applyMoves(solved, "L R L' R'")).toEqual(solved);
+  });
+
+  it('24. Anaconda: Six Spots with a ring of six edges left at home', () => {
+    const goal = goalOf('anaconda');
+    const sixSpots = goalOf('six-spots');
+    const ring = ['UB', 'UL', 'FL', 'FD', 'DR', 'RB'];
+    const ringStickers = ring.flatMap(piece);
+    expect(ring.every((e) => isHome(goal, e))).toBe(true);
+    // Everywhere else it is exactly Six Spots.
+    for (const s of STICKERS) {
+      if (!ringStickers.includes(s)) expect(goal[s.index]).toBe(sixSpots[s.index]);
+    }
+    // The ring is a closed loop: it visits every face, and on every face it bends (the two edges are neighbours).
+    for (const face of FACES) {
+      const onFace = ringStickers.filter((s) => s.face === face);
+      expect(onFace).toHaveLength(2);
+      expect(onFace[0].row !== onFace[1].row && onFace[0].col !== onFace[1].col).toBe(true);
+    }
+  });
+
+  it('25. Python: a ring of six edges at home, everything else half a turn away', () => {
+    const goal = goalOf('python');
+    const ring = ['UF', 'UB', 'BR', 'RD', 'DL', 'LF'];
+    const ringStickers = ring.flatMap(piece);
+    expect(ring.every((e) => isHome(goal, e))).toBe(true);
+    // Away from the snake, faces swap colours in pairs, as one whole turn of everything else would do.
+    const shown = shellColours(goal, ringStickers);
+    expect(shown).toEqual({ U: 'D', D: 'U', F: 'R', R: 'F', L: 'B', B: 'L' });
+    expect(isWholeCubeTurn(shown)).toBe(true);
+    // The snake runs straight across the top and bottom and bends on the four sides.
+    const straight = (face: Face) => {
+      const [a, b] = ringStickers.filter((s) => s.face === face);
+      return a.row === b.row || a.col === b.col;
+    };
+    expect((['U', 'D'] as const).every(straight)).toBe(true);
+    expect((['F', 'R', 'B', 'L'] as const).some(straight)).toBe(false);
+    expect(FACES.every((face) => ringStickers.filter((s) => s.face === face).length === 2)).toBe(true);
   });
 });

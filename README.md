@@ -19,7 +19,8 @@ npm run build      # type-check and build into dist/
 ```
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
-(serve the built site) and `npm run find-references` (see
+(serve the built site), and `npm run find-references` and
+`npm run pattern-references` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
@@ -71,6 +72,7 @@ shows every goal picture at once.
 ```
 src/
   engine/      The cube itself. Pure TypeScript, no React or three.js.
+  cube3x3/     Code that only makes sense for the 3x3 cube, such as the pattern checks.
   problems/    The problem format, the problems, and the checks that validate them.
   storage/     Progress, attempts and saved algorithms, behind interfaces.
   session/     One attempt at a problem: recorded moves, undo, timer, solved check.
@@ -211,6 +213,25 @@ exactly as stored. With `'shortcut'`, the description also promises that the
 scramble can be undone in fewer moves than it has, and validation checks that
 the reference solution is shorter than the scramble.
 
+**A goal that is a named pattern.** A pattern's goal is whatever a remembered
+sequence produces, and a remembered sequence can be wrong. So every problem
+tagged Patterns must say how its picture is verified:
+
+```ts
+goal: { kind: 'moves', moves: "U D' R L' F B' U D'" },
+pattern: { check: 'six-spots' },
+// or, when no check can be written:
+pattern: { visualOnly: 'Why there is no check, and what to look for.' },
+```
+
+A check lives in `src/cube3x3/patterns.ts`. It states in plain words what the
+pattern looks like ("on every face the eight outer stickers share one colour,
+different from the centre") and tests a cube state against that. Validation runs
+it on the goal, so a wrong sequence fails instead of quietly becoming a different
+picture. Write the check from what the pattern is, before running the sequence,
+and never loosen it to make a sequence pass. A pattern with `visualOnly` has to
+be judged by eye in review mode.
+
 **Provenance** records, for each item of the problem (`start`, `goal`,
 `reference`), where it came from:
 
@@ -260,12 +281,15 @@ fails, naming the problem id and the reason, unless:
 - if the problem says its description shows the scramble, the description
   contains it exactly; and if it promises a shortcut, the reference solution is
   shorter than that scramble;
+- a problem tagged Patterns says how its goal picture is verified, and if that
+  is a pattern check, the goal passes it;
 - the title, difficulty, at least one tag, the description, all three hint tiers
   and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.
 
 It ends with a summary table of every problem: number, id, kind, difficulty,
-tags, moves, whether optimality is proven, and constraints.
+tags, moves, whether optimality is proven, and constraints. Below the table it
+lists every pattern goal with the check it passed, or "visual check only".
 
 **Best known and proven optimal.** `bestKnownMoves` is the shortest solution we
 know, not a promise that nothing shorter exists. For reference solutions of 7
@@ -287,7 +311,7 @@ exactly the same cube states are reached for every depth up to 4.
 | Kind of problem                         | Source                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------- |
 | Named algorithm (Sune, T-perm, ...)     | The standard sequence; validation proves it does what is claimed       |
-| Pattern (checkerboard, ...)             | Goal = a known sequence applied to solved; reference from the solver   |
+| Pattern (checkerboard, ...)             | Goal = a remembered sequence applied to solved, verified by a pattern check; reference = that sequence or the solver's way to the same state, whichever is shorter |
 | Full-state goal                         | The Kociemba two-phase solver in the `cubejs` package                  |
 | Partial (masked) goal                   | `findShortestSolution`, with a depth cap; scrambles are chosen to fit  |
 
@@ -306,6 +330,11 @@ scheme was turned over they moved to the bottom, where white now is, by
 relabelling their moves through the same whole-cube turn (U and D swap, R and L
 swap, F and B stay, directions unchanged). `relabelMoves` in the engine does
 this, and the script applies it, so no sequence was edited by hand.
+
+`npm run pattern-references` does the same for the patterns. It applies each
+remembered sequence to a solved cube, runs the pattern's check, prints the
+picture, and compares the sequence with the cubejs solver's way to the same
+state.
 
 ## Review mode
 

@@ -14,6 +14,7 @@ const problem: MatchProblem = {
     'Start from a solved cube and make the classic checkerboard: every face alternates between its own colour and the colour of the opposite face.',
   start: { kind: 'scramble', moves: '' },
   goal: { kind: 'moves', moves: CHECKERBOARD },
+  pattern: { check: 'checkerboard' },
   referenceSolution: CHECKERBOARD,
   bestKnownMoves: 6,
   provenOptimal: true,
@@ -22,7 +23,7 @@ const problem: MatchProblem = {
     goal: {
       source: 'memory',
       note: 'The well-known six half turns, applied to the solved cube.',
-      verifiedBy: 'test: every face alternates its own colour with the opposite colour (problems.test.ts)',
+      verifiedBy: 'validate: the goal passes the pattern check "checkerboard"',
     },
     reference: {
       source: 'memory',

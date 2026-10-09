@@ -3,7 +3,13 @@
  * with an error if any problem fails. See src/problems/validate.ts for the
  * list of checks.
  */
-import { PROBLEMS, summaryRow, validateProblems, type SummaryRow } from '../src/problems';
+import {
+  PROBLEMS,
+  describePatternVerification,
+  summaryRow,
+  validateProblems,
+  type SummaryRow,
+} from '../src/problems';
 
 const started = Date.now();
 const failures = validateProblems(PROBLEMS);
@@ -37,6 +43,18 @@ for (const row of rows) {
 // Failures for ids that are not in the table (should not happen, but never hide one).
 for (const failure of failures.filter((f) => !rows.some((row) => row.id === f.problemId))) {
   console.log(`  FAIL  ${failure.problemId}: ${failure.reason}`);
+}
+
+// How each pattern's goal picture is verified. A check is run as part of validation,
+// so a pattern listed here with a check and no failure above has passed it.
+const patterns = PROBLEMS.map((p) => ({ p, how: describePatternVerification(p) })).filter(({ how }) => how !== null);
+if (patterns.length > 0) {
+  const idWidth = Math.max(...patterns.map(({ p }) => p.id.length));
+  console.log('\nPattern goals:');
+  for (const { p, how } of patterns) {
+    const passed = how!.startsWith('check') && !failures.some((f) => f.problemId === p.id && f.reason.startsWith('the goal is not'));
+    console.log(`  ${String(p.number).padStart(2)}  ${p.id.padEnd(idWidth)}  ${how}${passed ? ': passed' : ''}`);
+  }
 }
 
 const seconds = ((Date.now() - started) / 1000).toFixed(1);

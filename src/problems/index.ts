@@ -18,6 +18,15 @@ import threeFaces from './data/13-three-faces';
 import playItBackwards from './data/14-play-it-backwards';
 import hiddenCancellation from './data/15-hidden-cancellation';
 import fewerThanItTook from './data/16-fewer-than-it-took';
+import sixSpots from './data/17-six-spots';
+import fourSpots from './data/18-four-spots';
+import crossOnEveryFace from './data/19-cross-on-every-face';
+import cubeInACube from './data/20-cube-in-a-cube';
+import cubeInACubeInACube from './data/21-cube-in-a-cube-in-a-cube';
+import verticalStripes from './data/22-vertical-stripes';
+import tetris from './data/23-tetris';
+import anaconda from './data/24-anaconda';
+import python from './data/25-python';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -37,6 +46,15 @@ export const PROBLEMS: readonly Problem[] = [
   playItBackwards,
   hiddenCancellation,
   fewerThanItTook,
+  sixSpots,
+  fourSpots,
+  crossOnEveryFace,
+  cubeInACube,
+  cubeInACubeInACube,
+  verticalStripes,
+  tetris,
+  anaconda,
+  python,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {

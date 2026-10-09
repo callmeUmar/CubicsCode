@@ -75,3 +75,8 @@
 .review-replay .cube3d {
   min-height: 220px;
 }
+
+.check-eye {
+  color: var(--medium);
+  font-weight: 600;
+}

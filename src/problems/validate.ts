@@ -17,6 +17,7 @@ import {
   STICKER_COUNT,
   type Constraints,
 } from '../engine';
+import { PATTERN_CHECKS, isPatternId } from '../cube3x3';
 import { resolveProblem, type ResolvedProblem } from './resolve';
 import {
   DIFFICULTIES,
@@ -163,6 +164,30 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
     }
   }
 
+  // --- A goal that is a named pattern must really be that pattern ---
+  const pattern = problem.pattern as { check?: unknown; visualOnly?: unknown } | undefined;
+  if (pattern === undefined) {
+    if ((problem.tags ?? []).includes('Patterns')) {
+      reasons.push(
+        'tagged Patterns, so it must say how its goal picture is verified: pattern: { check } or pattern: { visualOnly }',
+      );
+    }
+  } else if ((pattern.check === undefined) === (pattern.visualOnly === undefined)) {
+    reasons.push('pattern must have exactly one of check and visualOnly');
+  } else if (pattern.check !== undefined) {
+    if (!isPatternId(pattern.check)) {
+      reasons.push(
+        `pattern check ${quoted(pattern.check)} does not exist (known: ${Object.keys(PATTERN_CHECKS).join(', ')})`,
+      );
+    } else if (!PATTERN_CHECKS[pattern.check].test(goal)) {
+      reasons.push(
+        `the goal is not the pattern "${pattern.check}". It should be: ${PATTERN_CHECKS[pattern.check].says}`,
+      );
+    }
+  } else if (!isText(pattern.visualOnly)) {
+    reasons.push('pattern.visualOnly must say why there is no check and what to look for');
+  }
+
   // --- What the description says about the scramble ---
   if (problem.scrambleShown !== undefined) {
     if (problem.scrambleShown !== 'plain' && problem.scrambleShown !== 'shortcut') {
@@ -292,6 +317,15 @@ export interface SummaryRow {
   readonly bestKnownMoves: string;
   readonly provenOptimal: string;
   readonly constraints: string;
+}
+
+/**
+ * For a problem whose goal is a named pattern: how that picture is verified, in
+ * a few words. Null for other problems.
+ */
+export function describePatternVerification(problem: Problem): string | null {
+  if (problem.kind !== 'match' || !problem.pattern) return null;
+  return 'check' in problem.pattern ? `check "${problem.pattern.check}"` : 'visual check only';
 }
 
 export function describeConstraints(constraints: Constraints | undefined): string {

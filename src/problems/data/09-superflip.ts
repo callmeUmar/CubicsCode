@@ -16,6 +16,7 @@ const problem: MatchProblem = {
     kind: 'state',
     stickers: 'UBULURUFU RURFRBRDR FUFLFRFDF DFDLDRDBD LULBLFLDL BUBRBLBDB',
   },
+  pattern: { check: 'superflip' },
   referenceSolution: "U R2 F B R B2 R U2 L B2 R U' D' R2 F R' L B2 U2 F2",
   bestKnownMoves: 20,
   provenance: {
@@ -23,7 +24,7 @@ const problem: MatchProblem = {
     goal: {
       source: 'constructed',
       note: 'scripts/find-references.ts prints flipAllEdges(solved); no seed is involved.',
-      verifiedBy: 'test: equals flipAllEdges(solved) (problems.test.ts)',
+      verifiedBy: 'validate: the goal passes the pattern check "superflip". test: equals flipAllEdges(solved) (problems.test.ts)',
     },
     reference: {
       source: 'memory',

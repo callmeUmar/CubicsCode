@@ -718,3 +718,25 @@ left open for the owner.
 - Commits: the owner committed the work as b110f92 ("Reference update"); the
   approval was then recorded as "Stage 2 – Step 3: Data model v2, skill tags,
   constraints, filters, review mode".
+
+### 2026-10-08 – Step 4: Batch 1: Warm-up (approved)
+
+- Six new problems, numbers 11 to 16 (16 in total): A Half Turn, Opposite Faces,
+  Three Faces, Play It Backwards, Hidden Cancellation, Fewer Than It Took. All are
+  kind "match", goal solved, tag Warm-up, Easy.
+- Scrambles: F2; R L'; R U F; F R' U2 L; R U D U' F; B U D U D' L. The first three
+  definitions come from the plan (12 and 13 literally); the other three were chosen
+  by hand.
+- Every reference is the output of `findShortestSolution` (run by
+  `scripts/find-references.ts`) and is proven optimal: F2; R' L; F' U' R';
+  L' U2 R F'; F' D' R'; L' U2 B'. A test re-runs the search and compares.
+- Problem 16 has `maxMoves: 3`, its proven optimum, and is also tagged Shortest
+  path. It is the first stored problem with a constraint.
+- New optional field `scrambleShown` ("plain" or "shortcut") with a validator check:
+  the description must contain the stored scramble, and for "shortcut" the reference
+  must be shorter than the scramble. Used by problems 12 to 16.
+- Every claim the hints make about sequences is checked by a test against the
+  engine.
+- Checks: `npm test` 191 passed (170 before); `npm run validate` exit 0, 16 of 16;
+  `npm run build` succeeds.
+- Committed as "Stage 2 – Step 4: Batch 1: Warm-up".

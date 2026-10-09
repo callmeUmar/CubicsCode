@@ -72,6 +72,12 @@ export default function ReviewDetails({ resolved, replaying, onReplay, onCloseRe
           'Given as a sticker state.'
         )}
       </p>
+      {problem.scrambleShown && (
+        <p className="muted review-line">
+          The description shows this scramble
+          {problem.scrambleShown === 'shortcut' && ' and promises it can be undone in fewer moves than it has'}.
+        </p>
+      )}
 
       <h3 className="card-section">Reference solution</h3>
       <p className="moves">{problem.referenceSolution}</p>

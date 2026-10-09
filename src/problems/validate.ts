@@ -12,6 +12,7 @@ import {
   formatMove,
   formatMoves,
   matchesGoal,
+  parseMoves,
   stateToString,
   STICKER_COUNT,
   type Constraints,
@@ -159,6 +160,26 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
       reasons.push(
         `maxMoves is ${constraints.maxMoves} but bestKnownMoves is ${problem.bestKnownMoves}, so no known solution fits the limit`,
       );
+    }
+  }
+
+  // --- What the description says about the scramble ---
+  if (problem.scrambleShown !== undefined) {
+    if (problem.scrambleShown !== 'plain' && problem.scrambleShown !== 'shortcut') {
+      reasons.push(`scrambleShown must be "plain" or "shortcut" (got ${quoted(problem.scrambleShown)})`);
+    } else if (problem.start.kind !== 'scramble') {
+      reasons.push('scrambleShown is set, but the start is not written as a scramble');
+    } else {
+      const scramble = problem.start.moves;
+      if (!isText(scramble) || !String(problem.description).includes(scramble)) {
+        reasons.push(`the description does not show the scramble "${scramble}"`);
+      }
+      const turns = parseMoves(scramble).length;
+      if (problem.scrambleShown === 'shortcut' && reference.length >= turns) {
+        reasons.push(
+          `the description promises a shortcut, but the reference solution (${plural(reference.length)}) is not shorter than the scramble it shows (${plural(turns)})`,
+        );
+      }
     }
   }
 

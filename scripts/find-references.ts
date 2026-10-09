@@ -17,6 +17,8 @@
  *    relabelled through z2 together with the scramble.
  *  - The Full Solve: the Kociemba two-phase solver from the `cubejs` package
  *    (short, but not guaranteed shortest).
+ *  - Warm-up batch (problems 11 to 16): hand-chosen scrambles, each solved by
+ *    findShortestSolution, so every reference is a shortest solution.
  */
 import Cube from 'cubejs';
 import {
@@ -136,6 +138,22 @@ report(
   relabelMoves(topLayerScramble, Z2_RELABEL),
   relabelMoves(topLayerSolution, Z2_RELABEL),
 );
+
+// Problems 11 to 16: the Warm-up batch. The scrambles are chosen by hand; the
+// references are whatever the engine's search returns.
+const WARM_UP: readonly (readonly [string, string])[] = [
+  ['11. A Half Turn', 'F2'],
+  ['12. Opposite Faces', "R L'"],
+  ['13. Three Faces', 'R U F'],
+  ['14. Play It Backwards', "F R' U2 L"],
+  ['15. Hidden Cancellation', "R U D U' F"],
+  ['16. Fewer Than It Took', "B U D U D' L"],
+];
+for (const [title, scramble] of WARM_UP) {
+  const solution = findShortestSolution(applyMoves(solved, scramble), solved, undefined, 6);
+  if (!solution) throw new Error(`${title}: no solution within 6 moves`);
+  report(`${title}   (scramble has ${countMoves(scramble)} moves)`, scramble, formatMoves(solution));
+}
 
 // Problem 9: Superflip goal state and the known 20-move sequence
 const superflip = flipAllEdges(solved);

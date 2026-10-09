@@ -6,14 +6,18 @@ import {
   applyMoves,
   countMoves,
   crossMask,
+  findShortestSolution,
   flipAllEdges,
+  formatMoves,
   invert,
   isSolved,
   layerMask,
   matchesGoal,
+  parseMoves,
   pieceKind,
   randomScramble,
   relabelMoves,
+  simplify,
   solvedState,
   stateToString,
 } from '../../engine';
@@ -48,10 +52,10 @@ function scrambleOf(problem: MatchProblem): string {
 }
 
 describe('every problem', () => {
-  it('there are 10, numbered 1 to 10, all of kind "match"', () => {
-    expect(PROBLEMS).toHaveLength(10);
-    expect(PROBLEMS.map((p) => p.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    expect(MATCH_PROBLEMS).toHaveLength(10);
+  it('there are 16, numbered 1 to 16, all of kind "match"', () => {
+    expect(PROBLEMS).toHaveLength(16);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(MATCH_PROBLEMS).toHaveLength(16);
   });
 
   // The same checks as `npm run validate`.
@@ -72,7 +76,7 @@ describe('every problem', () => {
   );
 
   it('the first 10 carry the skill tags they were given', () => {
-    const tags = Object.fromEntries(PROBLEMS.map((p) => [p.id, p.tags]));
+    const tags = Object.fromEntries(PROBLEMS.filter((p) => p.number <= 10).map((p) => [p.id, p.tags]));
     expect(tags).toEqual({
       'one-twist-away': ['Warm-up'],
       'undo-the-trigger': ['Warm-up'],
@@ -354,6 +358,41 @@ describe('validation: data model v2 checks', () => {
     ).toBeNull();
   });
 
+  it('a description that does not show the scramble it is said to show', () => {
+    // The good problem's description contains "R U R' U'", its scramble.
+    expect(reasonsFor({ scrambleShown: 'plain' })).toEqual([]);
+    expect(reasonsFor({ scrambleShown: 'plain', description: "The moves R U R' U were applied." })).toEqual([
+      `the description does not show the scramble "R U R' U'"`,
+    ]);
+    expect(reasonsFor({ scrambleShown: 'plain', description: 'Undo the trigger.' })).toHaveLength(1);
+  });
+
+  it('a promised shortcut that is not one', () => {
+    // The trigger takes 4 moves to undo, exactly as many as it has: no shortcut.
+    expect(reasonsFor({ scrambleShown: 'shortcut' })).toEqual([
+      'the description promises a shortcut, but the reference solution (4 moves) is not shorter than the scramble it shows (4 moves)',
+    ]);
+    // A scramble with a real cancellation in it passes.
+    const padded = "R U D D' R' U'";
+    expect(
+      reasonsFor({
+        scrambleShown: 'shortcut',
+        start: { kind: 'scramble', moves: padded },
+        description: `Undo ${padded} in fewer moves.`,
+      }),
+    ).toEqual([]);
+  });
+
+  it('scrambleShown on a start that is not a scramble, or with an unknown value', () => {
+    const stickers = stateToString(applyMoves(solved, "R U R' U'"));
+    expect(reasonsFor({ scrambleShown: 'plain', start: { kind: 'state', stickers } })).toEqual([
+      'scrambleShown is set, but the start is not written as a scramble',
+    ]);
+    expect(reasonsFor({ scrambleShown: 'yes' as 'plain' })).toEqual([
+      'scrambleShown must be "plain" or "shortcut" (got "yes")',
+    ]);
+  });
+
   it('the summary row lists what the validate table shows', () => {
     expect(summaryRow(good)).toEqual({
       number: 2,
@@ -446,5 +485,106 @@ describe('specific problems', () => {
     cube.move(scramble);
     cube.move(problem.referenceSolution);
     expect(cube.isSolved()).toBe(true);
+  });
+});
+
+describe('Warm-up batch (problems 11 to 16)', () => {
+  const batch = MATCH_PROBLEMS.filter((p) => p.number >= 11 && p.number <= 16);
+  const byNumber = (n: number) => batch.find((p) => p.number === n)!;
+  const turnsIn = (moves: string) => parseMoves(moves).length;
+
+  it('has six problems: Warm-up, Easy, goal solved', () => {
+    expect(batch.map((p) => p.id)).toEqual([
+      'a-half-turn',
+      'opposite-faces',
+      'three-faces',
+      'play-it-backwards',
+      'hidden-cancellation',
+      'fewer-than-it-took',
+    ]);
+    for (const p of batch) {
+      expect(p.tags).toContain('Warm-up');
+      expect(p.difficulty).toBe('Easy');
+      expect(p.goal).toEqual({ kind: 'solved' });
+      expect(p.mask).toBeUndefined();
+    }
+  });
+
+  it('every reference is proven optimal and is exactly what the search returns', () => {
+    for (const p of batch) {
+      expect(p.provenOptimal).toBe(true);
+      expect(p.provenance.reference.source).toBe('search');
+      const { start, goal } = resolveProblem(p);
+      expect(formatMoves(findShortestSolution(start, goal, undefined, 6)!)).toBe(p.referenceSolution);
+    }
+  });
+
+  it('11. A Half Turn: the start is a single half turn, undone by the same half turn', () => {
+    const scramble = scrambleOf(byNumber(11));
+    expect(parseMoves(scramble)).toEqual([{ face: 'F', turns: 2 }]);
+    expect(byNumber(11).referenceSolution).toBe(scramble);
+  });
+
+  it("12. Opposite Faces: the start is R L', and the two undo moves work in either order", () => {
+    const p = byNumber(12);
+    expect(scrambleOf(p)).toBe("R L'");
+    const { start } = resolveProblem(p);
+    expect(isSolved(applyMoves(start, "R' L"))).toBe(true);
+    expect(isSolved(applyMoves(start, "L R'"))).toBe(true);
+  });
+
+  it('13. Three Faces: the start is R U F; undoing in the original order fails', () => {
+    const p = byNumber(13);
+    expect(scrambleOf(p)).toBe('R U F');
+    expect(p.referenceSolution).toBe(invert('R U F'));
+    expect(isSolved(applyMoves(resolveProblem(p).start, "R' U' F'"))).toBe(false);
+  });
+
+  it('14. Play It Backwards: four moves with no cancellation, undone by the inverse', () => {
+    const p = byNumber(14);
+    const scramble = scrambleOf(p);
+    expect(turnsIn(scramble)).toBe(4);
+    expect(simplify(scramble)).toBe(scramble);
+    expect(p.referenceSolution).toBe(invert(scramble));
+    expect(p.bestKnownMoves).toBe(4);
+  });
+
+  it('the problems about a scramble show it in their description', () => {
+    for (const n of [12, 13, 14, 15, 16]) {
+      const p = byNumber(n);
+      expect(p.scrambleShown).toBeDefined();
+      expect(p.description).toContain(scrambleOf(p));
+    }
+  });
+
+  it('15 and 16 can be undone in fewer moves than their scrambles have', () => {
+    for (const n of [15, 16]) {
+      const p = byNumber(n);
+      expect(p.scrambleShown).toBe('shortcut');
+      expect(p.bestKnownMoves).toBeLessThan(turnsIn(scrambleOf(p)));
+    }
+  });
+
+  it('15. Hidden Cancellation: five moves, one cancelling pair across the opposite face', () => {
+    const p = byNumber(15);
+    const scramble = scrambleOf(p);
+    expect(turnsIn(scramble)).toBe(5);
+    // What the hints say: U D U' does what D does, leaving R D F.
+    expect(applyMoves(solved, "U D U'")).toEqual(applyMoves(solved, 'D'));
+    expect(simplify(scramble)).toBe('R D F');
+    expect(p.referenceSolution).toBe(invert('R D F'));
+  });
+
+  it('16. Fewer Than It Took: the limit is the proven optimum, at least 2 below the scramble', () => {
+    const p = byNumber(16);
+    const scramble = scrambleOf(p);
+    expect(p.tags).toEqual(['Warm-up', 'Shortest path']);
+    expect(p.provenOptimal).toBe(true);
+    expect(p.constraints).toEqual({ maxMoves: p.bestKnownMoves });
+    expect(turnsIn(scramble)).toBeGreaterThanOrEqual(p.bestKnownMoves + 2);
+    // What the hints say: U D U D' is U U D D', which is U2, leaving B U2 L.
+    expect(applyMoves(solved, "U D U D'")).toEqual(applyMoves(solved, "U U D D'"));
+    expect(simplify(scramble)).toBe('B U2 L');
+    expect(p.referenceSolution).toBe(invert('B U2 L'));
   });
 });

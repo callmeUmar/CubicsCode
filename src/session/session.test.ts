@@ -409,3 +409,18 @@ describe('replay before solving (review mode only)', () => {
     expect(state.result).toBeNull();
   });
 });
+
+describe('16. Fewer Than It Took: a real problem with a move limit', () => {
+  it('is solved by its three-move reference, also when the half turn is made as two quarter turns', () => {
+    expect(play('fewer-than-it-took', ["L' U2 B'"]).state.status).toBe('solved');
+    const { state } = play('fewer-than-it-took', ["L' U U B'"]);
+    expect(state.status).toBe('solved');
+    expect(state.result?.moves).toBe(3);
+  });
+
+  it('undoing the six moves one by one runs into the limit', () => {
+    const { state } = play('fewer-than-it-took', ["L' D U' D'"]);
+    expect(state.status).toBe('limit');
+    expect(moveCount(state)).toBe(4);
+  });
+});

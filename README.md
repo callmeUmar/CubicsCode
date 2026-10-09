@@ -3,8 +3,8 @@
 A LeetCode-style practice site for the Rubik's cube. Pick a problem, look at the
 goal picture, and turn a virtual 3x3 cube until it matches.
 
-This first version has 10 problems, no login and no backend. Progress is saved
-in the browser.
+There is no login and no backend; progress is saved in the browser. The problem
+set is being grown in batches (see "Adding problems in batches").
 
 ## Run it
 
@@ -198,6 +198,19 @@ allowed). `maxMoves` is a move limit: an attempt that goes over it ends. The
 reference solution must obey both, and `maxMoves` cannot be below
 `bestKnownMoves`.
 
+**A scramble shown in the description.** When a problem is about undoing a given
+sequence, the description quotes the scramble. Say so in the data:
+
+```ts
+start: { kind: 'scramble', moves: "R U D U' F" },
+scrambleShown: 'shortcut',   // or 'plain'
+```
+
+With `'plain'`, validation checks that the description contains the scramble
+exactly as stored. With `'shortcut'`, the description also promises that the
+scramble can be undone in fewer moves than it has, and validation checks that
+the reference solution is shorter than the scramble.
+
 **Provenance** records, for each item of the problem (`start`, `goal`,
 `reference`), where it came from:
 
@@ -244,6 +257,9 @@ fails, naming the problem id and the reason, unless:
   than `maxMoves`), and `maxMoves` is not below `bestKnownMoves`;
 - ids and numbers are unique, and no two problems share the same start, goal and
   mask;
+- if the problem says its description shows the scramble, the description
+  contains it exactly; and if it promises a shortcut, the reference solution is
+  shorter than that scramble;
 - the title, difficulty, at least one tag, the description, all three hint tiers
   and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.

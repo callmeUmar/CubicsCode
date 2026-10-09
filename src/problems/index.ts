@@ -12,6 +12,12 @@ import cornerCycle from './data/07-corner-cycle';
 import theTPerm from './data/08-the-t-perm';
 import superflip from './data/09-superflip';
 import theFullSolve from './data/10-the-full-solve';
+import aHalfTurn from './data/11-a-half-turn';
+import oppositeFaces from './data/12-opposite-faces';
+import threeFaces from './data/13-three-faces';
+import playItBackwards from './data/14-play-it-backwards';
+import hiddenCancellation from './data/15-hidden-cancellation';
+import fewerThanItTook from './data/16-fewer-than-it-took';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -25,6 +31,12 @@ export const PROBLEMS: readonly Problem[] = [
   theTPerm,
   superflip,
   theFullSolve,
+  aHalfTurn,
+  oppositeFaces,
+  threeFaces,
+  playItBackwards,
+  hiddenCancellation,
+  fewerThanItTook,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {

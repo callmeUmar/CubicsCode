@@ -133,6 +133,17 @@ export interface MatchProblem extends ProblemBase {
    */
   readonly provenOptimal?: boolean;
   readonly constraints?: Constraints;
+  /**
+   * Set when the description shows the scramble that made the start, as it does
+   * for problems that are about undoing a given sequence. Validation then checks
+   * that the description contains the scramble exactly as stored.
+   *
+   *  - "plain": nothing more is promised.
+   *  - "shortcut": the description also promises that the scramble can be
+   *    undone in fewer moves than it has. Validation checks that the reference
+   *    solution is shorter than the scramble.
+   */
+  readonly scrambleShown?: 'plain' | 'shortcut';
 }
 
 /** Pick the picture a sequence produces, out of four. No answer index is stored. */

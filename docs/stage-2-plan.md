@@ -885,7 +885,7 @@ left open for the owner.
 - Commits: the owner committed the work as b4326a5 ("Fixing out problems"); the
   approval was then recorded as "Stage 2 – Step 7: Batch 3: Decompose".
 
-### 2026-10-09 – Step 8: Batch 4: Build a tool
+### 2026-10-09 – Step 8: Batch 4: Build a tool (approved)
 
 - Ten new problems, numbers 34 to 43 (43 in total): The Anti-Sune, The Y-Perm, The
   J-Perm, U-Perm: Counterclockwise, U-Perm: Clockwise, The H-Perm, The Z-Perm, Flip
@@ -932,4 +932,6 @@ left open for the owner.
 - Checks: `npm test` 393 passed (345 before), 10 to 17 s (8 s before); `npm run validate` exit 0,
   43 of 43, 0.3 s; `npm run build` succeeds, with no solver or review code in the
   bundle.
-- Not committed; waiting for approval. Step 9 has not been started.
+- Commits: the owner committed the work as 4ff4dad ("13 new cards"); the approval
+  was then recorded as "Stage 2 – Step 8: Batch 4: Build a tool". Step 9 has not
+  been started.

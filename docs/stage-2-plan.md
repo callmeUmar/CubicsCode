@@ -741,7 +741,7 @@ left open for the owner.
   `npm run build` succeeds.
 - Committed as "Stage 2 – Step 4: Batch 1: Warm-up".
 
-### 2026-10-08 – Step 5: Batch 2: Patterns (awaiting approval)
+### 2026-10-08 – Step 5: Batch 2: Patterns (approved)
 
 - Nine new problems, numbers 17 to 25 (25 in total): Six Spots, Four Spots, Cross on
   Every Face, Cube in a Cube, Cube in a Cube in a Cube, Vertical Stripes, Tetris,
@@ -767,4 +767,5 @@ left open for the owner.
   optimal if the proof limit were raised to 8 for goals where every sticker counts.
 - Checks: `npm test` 229 passed (191 before); `npm run validate` exit 0, 25 of 25;
   `npm run build` succeeds.
-- Next: Step 6 – Cubie layer and verification tools. Not started.
+- Commits: the owner committed the work as 2db8f7e ("New Problems"); the approval
+  was then recorded as "Stage 2 – Step 5: Batch 2: Patterns".

@@ -221,6 +221,32 @@ the other shows the user's own moves). Record in the attempt whether the solutio
 was viewed before the goal was reached, so a later phase can treat those attempts as
 assisted. Nothing else about it changes.
 
+## Notes after Step 6
+
+Recorded 2026-10-09, when the owner approved Step 6. Each note is repeated in the
+step it concerns.
+
+- **Step 8, effects.** Write each effect in plain physical terms and state twists
+  and flips explicitly: "all four corners keep their top colour on top" for
+  permutation-only cases; which corners twist which way for Sune, Anti-Sune and
+  Twist two corners. If an algorithm fails only on orientation, report it under
+  Corrections; don't rewrite the effect to fit.
+- **Steps 12 and 13, short cases.** Short cases (Optimal or bust, MIX Easy and
+  Medium, and S for Twin cubes if it is short) come from our own search
+  (`findShortestSolution`). Use cubejs only where long solutions are expected
+  anyway: its answers for nearly solved cubes are much longer than necessary.
+- **Solver tests.** If the 60 s timeouts start to flake, share one prepared solver
+  per test file and keep solver-heavy tests from running in parallel, rather than
+  raising the timeouts further.
+
+The orientation convention these notes rely on was checked against cubejs's own
+piece arrays (`src/cube3x3/convention.test.ts`) and matches with no conversion:
+a corner's twist is 0 when its top/bottom-coloured sticker faces up or down, 1 when
+turned one step clockwise from there, 2 when counterclockwise; an edge is unflipped
+when its reference sticker (top/bottom colour, or front/back colour for the four
+middle-layer edges) is on the reference place of its position. A piece moved by the
+effect builder arrives unturned in this sense.
+
 ## D. Steps
 
 ### Step 1 – Recon and plan file (no app code)
@@ -473,6 +499,11 @@ outside the last layer. Kind "match", goal solved, tag Build a tool.
 - Flip two edges / Twist two corners: the effect is exactly that, everything else
   solved.
 
+- Note after Step 6: write each effect in plain physical terms and state twists and
+  flips explicitly ("all four corners keep their top colour on top" for
+  permutation-only cases; which corners twist which way for Sune, Anti-Sune and
+  Twist two corners). If an algorithm fails only on orientation, report it under
+  Corrections; don't rewrite the effect to fit.
 - Decision 4: also rebuild the starts of the three existing algorithm problems (Sune,
   Corner Cycle / A-perm, T-Perm) with the effect builder, replacing the starts built
   from the algorithm itself. If a rebuild changes a start or shows that an algorithm
@@ -580,7 +611,14 @@ playable in the browser.
    seeded intermediate states that satisfy each stage) and are verified by applying
    them. Say which method was used. Tag Decompose.
 
+Note after Step 6: the short cases here (Optimal or bust, and S for Twin cubes if it
+is short) come from our own search, `findShortestSolution`. Use cubejs only where
+long solutions are expected anyway.
+
 ### Step 13 – MIX (unranked practice)
+
+Note after Step 6: MIX Easy and Medium come from our own search,
+`findShortestSolution`; cubejs is for the Hard full scramble only.
 
 - A MIX button with a difficulty picker:
   - Easy: optimum 2–3 moves.
@@ -770,7 +808,7 @@ left open for the owner.
 - Commits: the owner committed the work as 2db8f7e ("New Problems"); the approval
   was then recorded as "Stage 2 – Step 5: Batch 2: Patterns".
 
-### 2026-10-09 – Step 6: Cubie layer and verification tools (awaiting approval)
+### 2026-10-09 – Step 6: Cubie layer and verification tools (approved)
 
 - Cross-check first, as required: our engine and cubejs give identical facelet
   strings on the solved cube, all 18 single moves and 300 seeded random sequences.
@@ -801,4 +839,16 @@ left open for the owner.
   first-layer mask on a random state. `npm run validate` 0.3 s.
 - Checks: `npm test` 301 passed (229 before); `npm run validate` exit 0, 25 of 25;
   `npm run build` succeeds.
-- Next: Step 7 – Batch 3: Decompose. Not started.
+- Added on approval (tests only, no behaviour change): `convention.test.ts`
+  compares our piece description with cubejs's own piece arrays for the 18 single
+  moves, 300 random sequences and 300 random states, in both directions; it matches
+  with no conversion. `random.test.ts` now checks uniformity over 10,000 states for
+  the free generator and four held-piece set-ups (each piece in each slot, each
+  twist and flip, and parity, within six standard deviations of fair).
+- Worst-case `findShortestSolution` with nothing within 6 moves and every sticker
+  counting: 24 ms (two corners twisted in place); 8 ms worst over 294 seeded 7-move
+  scrambles; 4 ms worst over 300 random states.
+- Checks after the additions: `npm test` 313 passed.
+- Commits: the owner committed the work as 983c9e2 ("New step commit"); the
+  additions, the notes for later steps and the approval were committed as
+  "Stage 2 – Step 6: Cubie layer and verification tools".

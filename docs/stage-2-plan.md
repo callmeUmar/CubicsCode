@@ -680,7 +680,7 @@ left open for the owner.
   approval was then recorded as "Stage 2 – Step 2: Silent move recording and
   Algorithm panel".
 
-### 2026-10-08 – Step 3: Data model v2, skill tags, constraints, filters, review mode (awaiting approval)
+### 2026-10-08 – Step 3: Data model v2, skill tags, constraints, filters, review mode (approved)
 
 - Data model v2 (section C): `puzzle`, `kind`, start as scramble or sticker state,
   constraints, provenance, and the difficulty table for all six kinds. All six kinds
@@ -715,4 +715,6 @@ left open for the owner.
   4) was wrong; the engine computes 43,239, which is the published figure.
 - Checks: `npm test` 170 passed (116 before); `npm run validate` exit 0, 10 of 10;
   `npm run build` succeeds.
-- Next: Step 4 – Batch 1: Warm-up. Not started.
+- Commits: the owner committed the work as b110f92 ("Reference update"); the
+  approval was then recorded as "Stage 2 – Step 3: Data model v2, skill tags,
+  constraints, filters, review mode".

@@ -35,3 +35,6 @@ export interface Move {
 export type Mask = readonly boolean[];
 
 export const STICKER_COUNT = 54;
+
+/** The face on the other side of the cube. Opposite faces share no pieces. */
+export const OPPOSITE_FACE: Record<Face, Face> = { U: 'D', D: 'U', L: 'R', R: 'L', F: 'B', B: 'F' };

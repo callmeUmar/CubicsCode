@@ -1,30 +1,44 @@
 import { crossMask } from '../../engine';
-import type { Problem } from '../types';
+import type { MatchProblem } from '../types';
 
-const problem: Problem = {
+const problem: MatchProblem = {
   id: 'white-cross',
   number: 4,
   title: 'White Cross',
-  cubeSize: '3x3',
+  puzzle: '3x3',
+  kind: 'match',
   difficulty: 'Easy',
-  tags: ['First layer', 'Edges'],
+  tags: ['Decompose'],
   description:
-    'Build the white cross on top: the four white edges around the white centre, each one also matching the centre of the side face it touches. Nothing else matters here. Grey stickers in the goal picture can end up any colour.',
-  // An 8-move scramble: randomScramble(8, 3).
-  start: "L F L2 F R2 L2 D' B",
+    'Build the white cross on the bottom: the four white edges (the pieces with two stickers) around the white centre, each one also matching the centre of the side face it touches. The white face is underneath, so drag the cube to look at it. Nothing else matters here. Grey stickers in the goal picture can end up any colour.',
+  // An 8-move scramble: randomScramble(8, 3), relabelled through z2 so the cross is on the bottom.
+  start: { kind: 'scramble', moves: "R F R2 F L2 R2 U' B" },
   goal: { kind: 'solved' },
-  mask: crossMask('U'),
-  // Shortest possible, found by scripts/find-references.ts.
-  referenceSolution: "D B' R2 F2 L'",
+  mask: crossMask('D'),
+  // Shortest possible, found by findShortestSolution (scripts/find-references.ts).
+  referenceSolution: "U B' L2 F2 R'",
   bestKnownMoves: 5,
   provenOptimal: true,
+  provenance: {
+    start: {
+      source: 'constructed',
+      note: 'scripts/find-references.ts: randomScramble(8, seed 3), relabelled through z2 (U<->D, R<->L) to move the cross from the top layer to the bottom.',
+      verifiedBy: 'test: equals the relabelled seeded scramble (problems.test.ts)',
+    },
+    goal: { source: 'computed', note: 'The solved cube; crossMask("D") keeps the white cross and the six centres.' },
+    reference: {
+      source: 'search',
+      note: 'findShortestSolution with a depth cap of 6, run by scripts/find-references.ts.',
+      verifiedBy: 'validate: reaches the goal, and the exhaustive search finds nothing shorter',
+    },
+  },
   hints: {
     nudge:
-      'Find the four white edges first. Two of them are in the bottom layer with white facing down: once such an edge sits under its matching centre, a half turn of that side lifts it straight into the cross.',
+      'Find the four white edges first. Two of them are in the top layer with white facing up: once such an edge sits directly above its matching centre, a half turn of that side drops it straight into the cross.',
     firstSteps:
-      "Start with D B'. The D turn slides the two bottom edges under the red and green centres, and B' lifts the first white edge into the top.",
+      "Start with U B'. The U turn slides the two top edges over the green and red centres, and B' turns the first white edge down into the bottom.",
     explanation:
-      "D lines up the two bottom edges. B' brings the back edge up. R2 and F2 lift the two bottom edges into place, and along the way they carry the last white edge round to the front-left, where L' turns it up into the cross.",
+      "U lines up the two top edges over their centres. B' turns the back-right edge down into place. L2 and F2 each drop a top edge straight down, and along the way they carry the last white edge round to the front-right, where R' turns it down into the cross.",
   },
 };
 

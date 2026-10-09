@@ -1,0 +1,111 @@
+/* Styles for review mode. Loaded only with the review module, so development builds only. */
+
+.gallery.reviewing {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+}
+
+.card-section {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.88rem;
+}
+
+.review > .button {
+  align-self: flex-start;
+}
+
+.review-line {
+  text-align: center;
+}
+
+.review-checks,
+.provenance {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-pass {
+  color: var(--easy);
+  font-weight: 600;
+}
+
+.check-fail {
+  color: var(--hard);
+  font-weight: 600;
+}
+
+.provenance dt {
+  font-weight: 600;
+}
+
+.provenance dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.provenance-source {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-weight: 500;
+}
+
+.review-replay {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.review-replay .cube3d {
+  min-height: 220px;
+}
+
+.check-eye {
+  color: var(--medium);
+  font-weight: 600;
+}
+
+.solver-check {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+
+.solver-results {
+  border-collapse: collapse;
+  align-self: flex-start;
+}
+
+.solver-results th,
+.solver-results td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.solver-results th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}

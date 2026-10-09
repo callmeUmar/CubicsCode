@@ -6,12 +6,21 @@
  * Nothing here ships to the browser. The output is pasted into the problem
  * data files, and src/problems/__tests__/problems.test.ts verifies it.
  *
- *  - White Cross / First Layer: shortest solution for the masked goal, found
- *    with an iterative-deepening search guided by exact distance tables.
+ *  - White Cross and First Layer are built on the bottom (D) layer. Their
+ *    scrambles are seeded random scrambles relabelled through z2 (the whole cube
+ *    turned upside down: U<->D, R<->L, F and B unchanged, directions unchanged),
+ *    which is how they were moved from the top layer to the bottom.
+ *  - White Cross: the shortest solution, from the engine's findShortestSolution.
+ *  - First Layer: the shortest solution, from the iterative-deepening search in
+ *    this file, which is guided by exact distance tables and so reaches deeper
+ *    than the engine's search can. It is found for the top-layer version and
+ *    relabelled through z2 together with the scramble.
  *  - The Full Solve: the Kociemba two-phase solver from the `cubejs` package
  *    (short, but not guaranteed shortest).
+ *  - Warm-up batch (problems 11 to 16): hand-chosen scrambles, each solved by
+ *    findShortestSolution, so every reference is a shortest solution.
  */
-import Cube from 'cubejs';
+import { getSolver } from '../src/cube3x3/solverNode';
 import {
   ALL_MOVES,
   STICKERS,
@@ -19,14 +28,17 @@ import {
   applyMoves,
   countMoves,
   crossMask,
+  findShortestSolution,
   flipAllEdges,
   formatMoves,
   layerMask,
   matchesGoal,
   pieceKind,
   randomScramble,
+  relabelMoves,
   solvedState,
   stateToString,
+  Z2_RELABEL,
   type CubeState,
   type Mask,
   type Move,
@@ -111,13 +123,37 @@ function report(title: string, scramble: string, solution: string) {
   console.log(`  solution: ${solution}   (${countMoves(solution)} moves)`);
 }
 
-// Problem 4: White Cross
-const crossScramble = randomScramble(CROSS_SCRAMBLE.length, CROSS_SCRAMBLE.seed);
-report('4. White Cross', crossScramble, shortestSolution(crossScramble, crossMask('U'), CROSS_SCRAMBLE.length));
+// Problem 4: White Cross (on the bottom layer)
+const crossScramble = relabelMoves(randomScramble(CROSS_SCRAMBLE.length, CROSS_SCRAMBLE.seed), Z2_RELABEL);
+const crossSolution = findShortestSolution(applyMoves(solved, crossScramble), solved, crossMask('D'), 6);
+if (!crossSolution) throw new Error('White Cross: no solution within 6 moves');
+report('4. White Cross', crossScramble, formatMoves(crossSolution));
 
-// Problem 5: First Layer
-const layerScramble = randomScramble(LAYER_SCRAMBLE.length, LAYER_SCRAMBLE.seed);
-report('5. First Layer', layerScramble, shortestSolution(layerScramble, layerMask('U'), LAYER_SCRAMBLE.length));
+// Problem 5: First Layer (on the bottom layer). Solved for the top layer, as it was
+// first made, and then both the scramble and the solution are relabelled through z2.
+const topLayerScramble = randomScramble(LAYER_SCRAMBLE.length, LAYER_SCRAMBLE.seed);
+const topLayerSolution = shortestSolution(topLayerScramble, layerMask('U'), LAYER_SCRAMBLE.length);
+report(
+  '5. First Layer',
+  relabelMoves(topLayerScramble, Z2_RELABEL),
+  relabelMoves(topLayerSolution, Z2_RELABEL),
+);
+
+// Problems 11 to 16: the Warm-up batch. The scrambles are chosen by hand; the
+// references are whatever the engine's search returns.
+const WARM_UP: readonly (readonly [string, string])[] = [
+  ['11. A Half Turn', 'F2'],
+  ['12. Opposite Faces', "R L'"],
+  ['13. Three Faces', 'R U F'],
+  ['14. Play It Backwards', "F R' U2 L"],
+  ['15. Hidden Cancellation', "R U D U' F"],
+  ['16. Fewer Than It Took', "B U D U D' L"],
+];
+for (const [title, scramble] of WARM_UP) {
+  const solution = findShortestSolution(applyMoves(solved, scramble), solved, undefined, 6);
+  if (!solution) throw new Error(`${title}: no solution within 6 moves`);
+  report(`${title}   (scramble has ${countMoves(scramble)} moves)`, scramble, formatMoves(solution));
+}
 
 // Problem 9: Superflip goal state and the known 20-move sequence
 const superflip = flipAllEdges(solved);
@@ -127,8 +163,6 @@ console.log(`  goal state: ${stateToString(superflip)}`);
 console.log(`  known sequence reaches it: ${matchesGoal(applyMoves(solved, SUPERFLIP_MOVES), superflip)}`);
 
 // Problem 10: The Full Solve
-Cube.initSolver();
 const fullScramble = randomScramble(FULL_SCRAMBLE.length, FULL_SCRAMBLE.seed);
-const cube = new Cube();
-cube.move(fullScramble);
-report('10. The Full Solve', fullScramble, cube.solve().trim().replace(/\s+/g, ' '));
+const solver = await getSolver();
+report('10. The Full Solve', fullScramble, await solver.solve(applyMoves(solved, fullScramble)));

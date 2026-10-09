@@ -1,22 +1,29 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMove, type Move } from '../engine';
-import type { Problem } from '../problems';
+import type { MatchProblem, Problem } from '../problems';
 import type { SessionState } from '../session/session';
 import { formatTime } from '../session/useCubeSession';
 import type { ProblemProgress } from '../storage';
+import { AlgorithmPanel } from './AlgorithmPanel';
 
 interface Props {
-  problem: Problem;
+  problem: MatchProblem;
   reference: readonly Move[];
   session: SessionState;
   best: ProblemProgress | undefined;
   nextProblem: Problem | undefined;
+  /** Whether the algorithm of this solve has been saved. */
+  algorithmSaved: boolean;
+  /** Play the reference solution on the cube. */
   onViewSolution(): void;
+  /** Play the user's own moves (as shown in the Algorithm panel) on the cube. */
+  onReplayOwn(moves: readonly Move[]): void;
+  onSaveAlgorithm(rawMoves: string, simplifiedMoves: string): void;
   onRetry(): void;
 }
 
-function compare(used: number, problem: Problem): string {
+function compare(used: number, problem: MatchProblem): string {
   const best = problem.bestKnownMoves;
   if (problem.provenOptimal) {
     return used === best ? 'That is the fewest moves possible.' : `${used - best} more than the fewest possible.`;
@@ -26,10 +33,25 @@ function compare(used: number, problem: Problem): string {
   return `${used - best} more than the best solution we know.`;
 }
 
-/** Shown once the cube matches the goal: how the solve went, and the reference solution. */
-export function ResultPanel({ problem, reference, session, best, nextProblem, onViewSolution, onRetry }: Props) {
+/**
+ * Shown once the cube matches the goal: how the solve went, the user's own
+ * moves (the Algorithm panel) and the reference solution.
+ */
+export function ResultPanel({
+  problem,
+  reference,
+  session,
+  best,
+  nextProblem,
+  algorithmSaved,
+  onViewSolution,
+  onReplayOwn,
+  onSaveAlgorithm,
+  onRetry,
+}: Props) {
   const result = session.result;
   const panelRef = useRef<HTMLElement>(null);
+  const [algorithmOpen, setAlgorithmOpen] = useState(false);
 
   // On a small screen the turn buttons are below the cube, so bring the result into view.
   useEffect(() => {
@@ -38,7 +60,7 @@ export function ResultPanel({ problem, reference, session, best, nextProblem, on
 
   if (!result) return null;
   const replaying = session.status === 'replaying';
-  const showingSolution = replaying || session.status === 'replayed';
+  const referenceReplay = session.replay?.source === 'reference' ? session.replay : null;
 
   return (
     <section className="result" ref={panelRef} role="status" aria-labelledby="result-heading">
@@ -65,19 +87,18 @@ export function ResultPanel({ problem, reference, session, best, nextProblem, on
       </dl>
       <p className="muted">{compare(result.moves, problem)}</p>
 
-      {showingSolution && (
-        <p className="moves replay" aria-label="Reference solution">
-          {reference.map((move, i) => (
-            <span key={i} className={i < session.replayIndex ? 'played' : undefined} aria-current={i === session.replayIndex - 1 ? 'step' : undefined}>
-              {formatMove(move)}
-            </span>
-          ))}
-        </p>
-      )}
-
       <div className="button-row">
-        <button type="button" className="button primary" onClick={onViewSolution} disabled={replaying}>
-          {replaying ? 'Playing solution…' : showingSolution ? 'Play again' : 'View solution'}
+        <button
+          type="button"
+          className="button primary"
+          aria-expanded={algorithmOpen}
+          aria-controls="algorithm-panel"
+          onClick={() => setAlgorithmOpen(!algorithmOpen)}
+        >
+          Algorithm (your moves)
+        </button>
+        <button type="button" className="button" onClick={onViewSolution} disabled={replaying}>
+          {replaying && referenceReplay ? 'Playing reference…' : 'View solution (reference)'}
         </button>
         <button type="button" className="button" onClick={onRetry}>
           Try again
@@ -92,6 +113,31 @@ export function ResultPanel({ problem, reference, session, best, nextProblem, on
           </Link>
         )}
       </div>
+
+      {algorithmOpen && (
+        <AlgorithmPanel session={session} saved={algorithmSaved} onReplay={onReplayOwn} onSave={onSaveAlgorithm} />
+      )}
+
+      {referenceReplay && (
+        <div className="algorithm" role="region" aria-labelledby="reference-heading">
+          <h3 id="reference-heading">Reference solution</h3>
+          <p className="muted">
+            {problem.provenOptimal ? 'The shortest possible solution' : 'The best solution we know'}: {reference.length}{' '}
+            {reference.length === 1 ? 'move' : 'moves'}. These are not your moves.
+          </p>
+          <p className="moves replay" aria-label="Reference solution">
+            {reference.map((move, i) => (
+              <span
+                key={i}
+                className={i < referenceReplay.index ? 'played' : undefined}
+                aria-current={i === referenceReplay.index - 1 ? 'step' : undefined}
+              >
+                {formatMove(move)}
+              </span>
+            ))}
+          </p>
+        </div>
+      )}
     </section>
   );
 }

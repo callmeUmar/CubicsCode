@@ -1,16 +1,51 @@
 /**
- * The problem format. A problem is plain data: adding one means adding a file
- * in ./data and listing it in ./index.ts, with no changes to engine or UI code.
+ * The problem format (data model v2). A problem is plain data: adding one means
+ * adding a file in ./data and listing it in ./index.ts.
+ *
+ * Every problem has the common fields below plus the fields of its `kind`.
+ * All six kinds are declared here. Only "match" is implemented so far; the
+ * validator rejects the others until their step lands.
  */
-import type { Mask } from '../engine';
+import type { PatternId } from '../cube3x3';
+import type { Constraints, Face, Mask } from '../engine';
 
-export const CUBE_SIZES = ['3x3'] as const;
-export type CubeSize = (typeof CUBE_SIZES)[number];
+// --- Common vocabulary ------------------------------------------------------
+
+/** Which puzzle a problem is for. Only the 3x3 cube exists for now. */
+export const PUZZLES = ['3x3'] as const;
+export type Puzzle = (typeof PUZZLES)[number];
+
+export const KINDS = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'] as const;
+export type Kind = (typeof KINDS)[number];
+
+/** The kinds the app can validate and play today. */
+export const IMPLEMENTED_KINDS: readonly Kind[] = ['match'];
 
 export const DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-/** What the cube must look like to count as solved. */
+/** The skill a problem trains. A closed set: validation rejects anything else. */
+export const SKILL_TAGS = [
+  'Warm-up',
+  'Visualize',
+  'Patterns',
+  'Decompose',
+  'Build a tool',
+  'Impossible or not?',
+  'Cycles',
+  'Work backwards',
+  'Shortest path',
+] as const;
+export type SkillTag = (typeof SKILL_TAGS)[number];
+
+/** Where a cube starts: a scramble applied to the solved cube, or a state written out. */
+export type StartSpec =
+  /** Face turns applied to a solved cube ("" = the solved cube itself). */
+  | { readonly kind: 'scramble'; readonly moves: string }
+  /** 54 face letters in sticker order (see engine/layout.ts). */
+  | { readonly kind: 'state'; readonly stickers: string };
+
+/** What a cube must look like to count as solved. */
 export type GoalSpec =
   /** The fully solved cube. */
   | { readonly kind: 'solved' }
@@ -22,33 +57,75 @@ export type GoalSpec =
 export interface Hints {
   /** Tier 1: a nudge in words. */
   readonly nudge: string;
-  /** Tier 2: a partial sequence or the first steps. */
+  /** Tier 2: a method, or the first part of the solution. */
   readonly firstSteps: string;
   /** Tier 3: a short explanation, shown next to the full reference solution. */
   readonly explanation: string;
 }
 
-export interface Problem {
+// --- Provenance -------------------------------------------------------------
+
+export const PROVENANCE_SOURCES = ['memory', 'solver', 'search', 'constructed', 'computed', 'legacy'] as const;
+
+/**
+ * Where a piece of problem data came from:
+ *
+ *  - memory       typed from memory; `verifiedBy` must say how it was checked
+ *  - solver       output of the cubejs solver
+ *  - search       output of findShortestSolution (so it is proven shortest)
+ *  - constructed  produced by a script; `note` names the script and its seed
+ *  - computed     derived by the engine when the problem is loaded or validated
+ *  - legacy       an older problem whose origin is not known
+ */
+export type ProvenanceSource = (typeof PROVENANCE_SOURCES)[number];
+
+export interface ProvenanceEntry {
+  readonly source: ProvenanceSource;
+  /** Detail on the source: the script and seed, the search call, what is still pending. */
+  readonly note?: string;
+  /** How it was checked. Required when the source is "memory". */
+  readonly verifiedBy?: string;
+}
+
+/** One entry per item of the problem: "start", "goal", "reference", and so on. */
+export type Provenance = Readonly<Record<string, ProvenanceEntry>>;
+
+// --- The kinds --------------------------------------------------------------
+
+interface ProblemBase {
   /** URL-safe and unique; also the key progress is saved under. */
   readonly id: string;
-  /** Position in the problem list. */
+  /** Position in the problem list. Never reused or changed once given out. */
   readonly number: number;
   readonly title: string;
-  readonly cubeSize: CubeSize;
+  readonly puzzle: Puzzle;
+  readonly kind: Kind;
   readonly difficulty: Difficulty;
-  readonly tags: readonly string[];
+  /**
+   * Required when `difficulty` departs from the rule for the problem's kind
+   * (see expectedDifficulty), and always for kinds that have no rule.
+   */
+  readonly difficultyNote?: string;
+  /** One or more skill tags. */
+  readonly tags: readonly SkillTag[];
   /** Short, plain language. */
   readonly description: string;
-  /** Moves applied to a solved cube to get the starting position ("" = solved). */
-  readonly start: string;
+  readonly hints: Hints;
+  readonly provenance: Provenance;
+}
+
+/** Turn the cube from a start until it matches a goal picture. */
+export interface MatchProblem extends ProblemBase {
+  readonly kind: 'match';
+  readonly start: StartSpec;
   readonly goal: GoalSpec;
   /** Which goal stickers count. Omit it and every sticker counts. */
   readonly mask?: Mask;
-  /** Moves that take the starting position to the goal. */
+  /** Moves that take the start to the goal. */
   readonly referenceSolution: string;
   /**
-   * Number of moves in the reference solution (half-turn metric). It is the
-   * shortest solution we know of, not necessarily the shortest there is.
+   * Number of moves in the reference solution. It is the shortest solution we
+   * know of, not necessarily the shortest there is.
    */
   readonly bestKnownMoves: number;
   /**
@@ -56,15 +133,140 @@ export interface Problem {
    * solution exists. `npm run validate` re-checks every problem that claims it.
    */
   readonly provenOptimal?: boolean;
+  readonly constraints?: Constraints;
   /**
-   * Required when `difficulty` departs from the move-count rule (see
-   * difficultyForMoves): the reason, in a sentence.
+   * Set when the description shows the scramble that made the start, as it does
+   * for problems that are about undoing a given sequence. Validation then checks
+   * that the description contains the scramble exactly as stored.
+   *
+   *  - "plain": nothing more is promised.
+   *  - "shortcut": the description also promises that the scramble can be
+   *    undone in fewer moves than it has. Validation checks that the reference
+   *    solution is shorter than the scramble.
    */
-  readonly difficultyNote?: string;
-  readonly hints: Hints;
+  readonly scrambleShown?: 'plain' | 'shortcut';
+  /**
+   * For a problem whose goal is a named pattern (every problem tagged
+   * "Patterns" needs this): how we know the goal picture really is that pattern.
+   *
+   *  - `check`: the name of a pattern check. Validation runs it on the goal.
+   *  - `visualOnly`: there is no check, so the picture has to be judged by eye.
+   *    The text says why, and what to look for.
+   */
+  readonly pattern?: PatternVerification;
 }
 
-/** The difficulty rule: Easy up to 8 moves, Medium 9 to 14, Hard 15 or more. */
+export type PatternVerification = { readonly check: PatternId } | { readonly visualOnly: string };
+
+/** Pick the picture a sequence produces, out of four. No answer index is stored. */
+export interface PredictProblem extends ProblemBase {
+  readonly kind: 'predict';
+  readonly start: StartSpec;
+  readonly sequence: string;
+  /** Four options in a fixed order, each a sequence applied to the start. */
+  readonly options: readonly [string, string, string, string];
+}
+
+/** Decide whether a position can be reached by turning a real cube. */
+export interface PossibleProblem extends ProblemBase {
+  readonly kind: 'possible';
+  /** 54 face letters; may describe a position no real cube can reach. */
+  readonly position: string;
+  readonly answer: 'possible' | 'impossible';
+  readonly explanation: string;
+  /** Required when the answer is "possible": moves that solve the position. */
+  readonly referenceSolution?: string;
+}
+
+/** Say how many repeats of a sequence bring the cube back to solved. The answer is computed. */
+export interface CycleProblem extends ProblemBase {
+  readonly kind: 'cycle';
+  readonly sequence: string;
+}
+
+export interface MultiCube {
+  readonly start: StartSpec;
+  readonly goal: GoalSpec;
+  readonly mask?: Mask;
+  /** Which face points at the viewer. Defaults to F. */
+  readonly viewFace?: Face;
+}
+
+/** Several cubes at once, turned together or one by one. */
+export interface MultiProblem extends ProblemBase {
+  readonly kind: 'multi';
+  readonly cubes: readonly MultiCube[];
+  /** "shared": one move list turns every cube. "independent": each cube has its own. */
+  readonly moveMode: 'shared' | 'independent';
+  /** One sequence when shared; one per cube when independent. */
+  readonly referenceSolutions: readonly string[];
+  readonly constraints?: Constraints;
+}
+
+export interface ChainStage {
+  readonly title: string;
+  readonly goal: GoalSpec;
+  readonly mask?: Mask;
+}
+
+/** One cube taken through several goals in order, each continuing from the last. */
+export interface ChainProblem extends ProblemBase {
+  readonly kind: 'chain';
+  readonly start: StartSpec;
+  readonly stages: readonly ChainStage[];
+  /** One sequence per stage. */
+  readonly referenceSolutions: readonly string[];
+  readonly constraints?: Constraints;
+}
+
+export type Problem = MatchProblem | PredictProblem | PossibleProblem | CycleProblem | MultiProblem | ChainProblem;
+
+export function isMatchProblem(problem: Problem): problem is MatchProblem {
+  return problem.kind === 'match';
+}
+
+// --- Difficulty rules -------------------------------------------------------
+
+/** Easy up to `easyMax`, Medium up to `mediumMax`, Hard beyond. */
+function byThresholds(measure: number, easyMax: number, mediumMax: number): Difficulty {
+  return measure <= easyMax ? 'Easy' : measure <= mediumMax ? 'Medium' : 'Hard';
+}
+
+/** The rule for anything measured in moves to solve: Easy up to 8, Medium 9 to 14, Hard 15 or more. */
 export function difficultyForMoves(moves: number): Difficulty {
-  return moves <= 8 ? 'Easy' : moves <= 14 ? 'Medium' : 'Hard';
+  return byThresholds(moves, 8, 14);
+}
+
+const turnsIn = (sequence: string) => sequence.split(/\s+/).filter((token) => token.length > 0).length;
+const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total + n, 0);
+
+/**
+ * The difficulty the rules give a problem, or null for kinds that have no rule
+ * (their difficulty is set by hand and needs a difficultyNote).
+ *
+ * | kind            | measured by                                              | rule                               |
+ * | match           | bestKnownMoves                                           | Easy <= 8, Medium 9-14, Hard >= 15 |
+ * | multi           | reference length (shared) / sum over cubes (independent) | same                               |
+ * | chain           | sum of the stage references                              | same                               |
+ * | predict         | length of the sequence                                   | Easy <= 3, Medium 4-6, Hard >= 7   |
+ * | possible, cycle | nothing                                                  | set by hand                        |
+ */
+export function expectedDifficulty(problem: Problem): Difficulty | null {
+  switch (problem.kind) {
+    case 'match':
+      return difficultyForMoves(problem.bestKnownMoves);
+    case 'multi':
+      return difficultyForMoves(
+        problem.moveMode === 'shared'
+          ? turnsIn(problem.referenceSolutions[0] ?? '')
+          : sum(problem.referenceSolutions.map(turnsIn)),
+      );
+    case 'chain':
+      return difficultyForMoves(sum(problem.referenceSolutions.map(turnsIn)));
+    case 'predict':
+      return byThresholds(turnsIn(problem.sequence), 3, 6);
+    case 'possible':
+    case 'cycle':
+      return null;
+  }
 }

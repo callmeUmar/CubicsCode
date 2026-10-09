@@ -3,7 +3,10 @@ import Cube from 'cubejs';
 import {
   ALL_MOVES,
   FACES,
+  FACE_NORMAL,
+  OPPOSITE_FACE,
   STICKERS,
+  Z2_RELABEL,
   applyMoves,
   countMoves,
   crossMask,
@@ -19,9 +22,16 @@ import {
   parseMoves,
   pieceKind,
   randomScramble,
+  relabelMoves,
+  rotateQuarter,
+  seededRandom,
+  simplify,
+  simplifyMoves,
   solvedState,
   stateFromString,
   stateToString,
+  type CubeState,
+  type Vec3,
 } from '..';
 
 const solved = solvedState();
@@ -74,6 +84,130 @@ describe('notation', () => {
   it('counts moves in the half-turn metric', () => {
     expect(countMoves('R2 L2 U2 D2 F2 B2')).toBe(6);
     expect(countMoves('')).toBe(0);
+  });
+
+  it('counts a run of turns of the same face as one move', () => {
+    expect(countMoves('R R')).toBe(1);
+    expect(countMoves('R U R')).toBe(3);
+    expect(countMoves('R2 R')).toBe(1);
+    // Even when the run cancels out, and however long it is.
+    expect(countMoves("R R'")).toBe(1);
+    expect(countMoves("R R R R U U' R")).toBe(3);
+    // Opposite faces are different faces: no merging across them when counting.
+    expect(countMoves("R L R'")).toBe(3);
+    expect(countMoves(parseMoves('F F2 B'))).toBe(2);
+  });
+
+  it('a sequence with no repeated face counts as its length', () => {
+    for (let seed = 0; seed < 20; seed++) expect(countMoves(randomScramble(15, seed))).toBe(15);
+  });
+});
+
+describe('simplify', () => {
+  it('merges consecutive turns of the same face', () => {
+    expect(simplify('R R')).toBe('R2');
+    expect(simplify('R R2')).toBe("R'");
+    expect(simplify("R R'")).toBe('');
+    expect(simplify('R R R R')).toBe('');
+    expect(simplify("U' U'")).toBe('U2');
+    expect(simplify('F2 F2')).toBe('');
+  });
+
+  it('merges across turns of the opposite face', () => {
+    expect(simplify("R L R'")).toBe('L');
+    expect(simplify('R L R')).toBe('R2 L');
+    expect(simplify("U D2 U' D2")).toBe('');
+    expect(simplify('R L R2 L2 R')).toBe("L'");
+  });
+
+  it('does not merge across any other face', () => {
+    expect(simplify("R U R'")).toBe("R U R'");
+    expect(simplify("R U R' U'")).toBe("R U R' U'");
+  });
+
+  it('keeps going until nothing changes', () => {
+    // Each cancellation exposes the next one.
+    expect(simplify("R U F F' U' R'")).toBe('');
+    expect(simplify("U R L R' L' U'")).toBe('');
+    expect(simplify("R U U' L R'")).toBe('L');
+    expect(simplify("F R U2 U2 R' B")).toBe('F B');
+  });
+
+  it('leaves an empty or already simple sequence alone', () => {
+    expect(simplify('')).toBe('');
+    expect(simplifyMoves([])).toEqual([]);
+    expect(simplify("R U R' U R U2 R'")).toBe("R U R' U R U2 R'");
+  });
+
+  it('does not change the moves it is given', () => {
+    const moves = parseMoves("R R' U");
+    const copy = [...moves];
+    simplifyMoves(moves);
+    expect(moves).toEqual(copy);
+  });
+
+  it('on 500 random sequences: same cube state, never longer, and idempotent', () => {
+    const turnsOf = [1, 2, 3] as const;
+    for (let seed = 1; seed <= 500; seed++) {
+      const random = seededRandom(seed);
+      // Few faces and a random length, so repeats and opposite-face sandwiches are common.
+      const faces = seed % 3 === 0 ? FACES : seed % 3 === 1 ? (['R', 'L', 'U'] as const) : (['F', 'B'] as const);
+      const length = Math.floor(random() * 30);
+      const moves = Array.from({ length }, () => ({
+        face: faces[Math.floor(random() * faces.length)],
+        turns: turnsOf[Math.floor(random() * 3)],
+      }));
+      const simple = simplifyMoves(moves);
+
+      expect(applyMoves(solved, simple)).toEqual(applyMoves(solved, moves));
+      expect(simple.length).toBeLessThanOrEqual(moves.length);
+      expect(countMoves(simple)).toBeLessThanOrEqual(countMoves(moves));
+      expect(simplifyMoves(simple)).toEqual(simple);
+      // Fully merged: no face twice in a row, and none repeated across its opposite.
+      expect(countMoves(simple)).toBe(simple.length);
+      for (let i = 2; i < simple.length; i++) {
+        const sandwich = simple[i].face === simple[i - 2].face && simple[i - 1].face === OPPOSITE_FACE[simple[i].face];
+        expect(sandwich).toBe(false);
+      }
+    }
+  });
+});
+
+describe('relabelling moves for a turned cube', () => {
+  /** The cube as it looks after turning the whole thing by z2: stickers move, and so do the colours' names. */
+  function turnedByZ2(state: CubeState): CubeState {
+    const halfTurnAboutFront = (v: Vec3) => rotateQuarter(rotateQuarter(v, 'F'), 'F');
+    const same = (a: Vec3, b: Vec3) => a.every((x, i) => x === b[i]);
+    const turned = [...state];
+    for (const from of STICKERS) {
+      const to = STICKERS.find(
+        (s) => same(s.cubie, halfTurnAboutFront(from.cubie)) && same(s.normal, halfTurnAboutFront(from.normal)),
+      )!;
+      turned[to.index] = Z2_RELABEL[state[from.index]];
+    }
+    return turned;
+  }
+
+  it('Z2_RELABEL is where a half turn about the front-back axis really sends each face', () => {
+    for (const face of FACES) {
+      const normal = rotateQuarter(rotateQuarter(FACE_NORMAL[face], 'F'), 'F');
+      const lands = FACES.find((f) => FACE_NORMAL[f].every((x, i) => x === normal[i]));
+      expect(Z2_RELABEL[face]).toBe(lands);
+    }
+  });
+
+  it('changes only the face letters', () => {
+    expect(relabelMoves("U D' R2 L F B'", Z2_RELABEL)).toBe("D U' L2 R F B'");
+    expect(relabelMoves('', Z2_RELABEL)).toBe('');
+    expect(relabelMoves(relabelMoves("R U R' U'", Z2_RELABEL), Z2_RELABEL)).toBe("R U R' U'");
+  });
+
+  it('gives exactly the turned cube: relabelled moves on solved = the original result turned by z2', () => {
+    expect(turnedByZ2(solved)).toEqual(solved);
+    for (let seed = 1; seed <= 40; seed++) {
+      const scramble = randomScramble(25, seed);
+      expect(applyMoves(solved, relabelMoves(scramble, Z2_RELABEL))).toEqual(turnedByZ2(applyMoves(solved, scramble)));
+    }
   });
 });
 

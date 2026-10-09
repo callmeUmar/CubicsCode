@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { GoalNet } from '../components/GoalNet';
@@ -6,11 +6,14 @@ import { Hints } from '../components/Hints';
 import { KeyMap } from '../components/KeyMap';
 import { MoveButtons } from '../components/MoveButtons';
 import { ResultPanel } from '../components/ResultPanel';
-import { FACES, formatMoves, type Face } from '../engine';
-import { PROBLEMS, getProblem, resolveProblem, type Problem } from '../problems';
-import { canMove } from '../session/session';
-import { formatTime, useCubeSession, useElapsed } from '../session/useCubeSession';
+import { SavedAlgorithms } from '../components/SavedAlgorithms';
+import { FACES, type Face, type Move } from '../engine';
+import { PROBLEMS, getProblem, isMatchProblem, resolveProblem, type MatchProblem } from '../problems';
+import { canMove, moveCount } from '../session/session';
+import { formatTime, useAttemptRecorder, useCubeSession, useElapsed } from '../session/useCubeSession';
+import { store } from '../storage';
 import { useProgress } from '../storage/useProgress';
+import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
 
 export function ProblemPage() {
   const { id } = useParams();
@@ -25,6 +28,19 @@ export function ProblemPage() {
       </div>
     );
   }
+  if (!isMatchProblem(problem)) {
+    return (
+      <div className="page narrow">
+        <h1>
+          {problem.number}. {problem.title}
+        </h1>
+        <p>This kind of problem cannot be played yet.</p>
+        <p>
+          <Link to="/">Back to the problem list</Link>
+        </p>
+      </div>
+    );
+  }
   // Keyed so that moving to another problem starts a fresh attempt.
   return <ProblemView key={problem.id} problem={problem} />;
 }
@@ -33,15 +49,22 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-function ProblemView({ problem }: { problem: Problem }) {
+function ProblemView({ problem }: { problem: MatchProblem }) {
   const resolved = useMemo(() => resolveProblem(problem), [problem]);
-  const { state, move, double, undo, reset, viewSolution } = useCubeSession(resolved);
+  const { state, move, double, undo, reset, replay, noteSolutionViewed } = useCubeSession(resolved);
   const elapsed = useElapsed(state);
   const { progress, recordSolve } = useProgress();
+  const { algorithms, save: saveAlgorithm, remove: deleteAlgorithm } = useSavedAlgorithms(problem.id);
+  const saveIfAbandoned = useAttemptRecorder(problem, state);
   const cubeRef = useRef<Cube3DHandle>(null);
+  const limitRef = useRef<HTMLElement>(null);
+  /** The solve (by its result) whose algorithm has been saved, so it cannot be saved twice. */
+  const [savedResult, setSavedResult] = useState<object | null>(null);
 
   const playable = canMove(state);
   const masked = resolved.mask.some((counts) => !counts);
+  const allowedFaces = problem.constraints?.allowedMoves;
+  const maxMoves = problem.constraints?.maxMoves;
   const index = PROBLEMS.indexOf(problem);
   const previous = PROBLEMS[index - 1];
   const next = PROBLEMS[index + 1];
@@ -50,6 +73,52 @@ function ProblemView({ problem }: { problem: Problem }) {
   useEffect(() => {
     if (state.result) void recordSolve(problem.id, state.result);
   }, [state.result, problem.id, recordSolve]);
+
+  // On a small screen the turn buttons are below the cube, so bring the notice into view.
+  useEffect(() => {
+    if (state.status === 'limit') limitRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [state.status]);
+
+  // The reference solution may have been shown on an earlier visit.
+  useEffect(() => {
+    let cancelled = false;
+    void store.wasSolutionViewed(problem.id).then((viewed) => {
+      if (viewed && !cancelled) noteSolutionViewed();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [problem.id, noteSolutionViewed]);
+
+  /** The reference solution is being shown: remember it, now and for later visits. */
+  const solutionShown = useCallback(() => {
+    noteSolutionViewed();
+    void store.markSolutionViewed(problem.id);
+  }, [problem.id, noteSolutionViewed]);
+
+  const viewSolution = () => {
+    solutionShown();
+    replay('reference', resolved.reference);
+  };
+  const replayOwn = (moves: readonly Move[]) => replay('own', moves);
+
+  /** Reset ends the current attempt (stored as abandoned if unfinished) and starts a new one. */
+  const startOver = () => {
+    saveIfAbandoned();
+    reset();
+  };
+
+  const saveCurrentAlgorithm = (rawMoves: string, simplifiedMoves: string) => {
+    if (!state.result) return;
+    setSavedResult(state.result);
+    void saveAlgorithm({
+      problemId: problem.id,
+      rawMoves,
+      simplifiedMoves,
+      moveCount: state.result.moves,
+      timeMs: state.result.timeMs,
+    });
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -97,6 +166,16 @@ function ProblemView({ problem }: { problem: Problem }) {
             {progress[problem.id]?.solved && <span className="solved-badge">✓ Solved</span>}
           </p>
           <p className="description">{problem.description}</p>
+          {problem.constraints && (
+            <ul className="rules" aria-label="Rules for this problem">
+              {allowedFaces && <li>Only these faces may be turned: {allowedFaces.join(', ')}.</li>}
+              {maxMoves !== undefined && (
+                <li>
+                  At most {maxMoves} {maxMoves === 1 ? 'move' : 'moves'}. One more ends the attempt.
+                </li>
+              )}
+            </ul>
+          )}
 
           <h2>Goal</h2>
           <GoalNet
@@ -110,8 +189,11 @@ function ProblemView({ problem }: { problem: Problem }) {
           </p>
         </section>
 
-        <div className="panel hints-panel">
-          <Hints problem={problem} />
+        <div className="side-panels">
+          <div className="panel">
+            <Hints problem={problem} onSolutionRevealed={solutionShown} />
+          </div>
+          <SavedAlgorithms algorithms={algorithms} onDelete={(id) => void deleteAlgorithm(id)} />
         </div>
 
         <section className="panel play" aria-label="Cube">
@@ -122,9 +204,27 @@ function ProblemView({ problem }: { problem: Problem }) {
               session={state}
               best={progress[problem.id]}
               nextProblem={next}
+              algorithmSaved={savedResult === state.result}
               onViewSolution={viewSolution}
-              onRetry={reset}
+              onReplayOwn={replayOwn}
+              onSaveAlgorithm={saveCurrentAlgorithm}
+              onRetry={startOver}
             />
+          )}
+
+          {state.status === 'limit' && (
+            <section className="limit" ref={limitRef} role="status" aria-labelledby="limit-heading">
+              <h2 id="limit-heading">Move limit reached</h2>
+              <p>
+                This problem allows at most {maxMoves} {maxMoves === 1 ? 'move' : 'moves'}, and that was move{' '}
+                {moveCount(state)}. Reset to try again.
+              </p>
+              <div className="button-row">
+                <button type="button" className="button primary" onClick={startOver}>
+                  Reset
+                </button>
+              </div>
+            </section>
           )}
 
           <div className="stage">
@@ -138,7 +238,10 @@ function ProblemView({ problem }: { problem: Problem }) {
           <dl className="stats">
             <div>
               <dt>Moves</dt>
-              <dd>{state.result ? state.result.moves : state.history.length}</dd>
+              <dd>
+                {moveCount(state)}
+                {maxMoves !== undefined && <span className="stat-limit"> / {maxMoves}</span>}
+              </dd>
             </div>
             <div>
               <dt>Time</dt>
@@ -146,20 +249,18 @@ function ProblemView({ problem }: { problem: Problem }) {
             </div>
           </dl>
 
-          <div className="history">
-            <h2>{state.result && state.status !== 'solved' ? 'Reference solution' : 'Your moves'}</h2>
-            <p className="moves" aria-live="polite">
-              {state.history.length > 0 ? formatMoves(state.history) : <span className="muted">No moves yet</span>}
+          <MoveButtons onMove={move} disabled={!playable} allowedFaces={allowedFaces} />
+          {state.rejected && allowedFaces && (
+            <p className="notice" role="status" key={state.rejected.seq}>
+              {state.rejected.face} did not turn: this problem only allows turns of {allowedFaces.join(', ')}.
             </p>
-          </div>
-
-          <MoveButtons onMove={move} disabled={!playable} />
+          )}
 
           <div className="button-row">
-            <button type="button" className="button" onClick={undo} disabled={!playable || state.history.length === 0}>
+            <button type="button" className="button" onClick={undo} disabled={!playable || state.undoStack.length === 0}>
               Undo
             </button>
-            <button type="button" className="button" onClick={reset} disabled={state.status === 'ready'}>
+            <button type="button" className="button" onClick={startOver} disabled={state.status === 'ready'}>
               Reset
             </button>
           </div>

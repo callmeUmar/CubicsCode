@@ -3,8 +3,8 @@
 A LeetCode-style practice site for the Rubik's cube. Pick a problem, look at the
 goal picture, and turn a virtual 3x3 cube until it matches.
 
-This first version has 10 problems, no login and no backend. Progress is saved
-in the browser.
+There is no login and no backend; progress is saved in the browser. The problem
+set is being grown in batches (see "Adding problems in batches").
 
 ## Run it
 
@@ -19,7 +19,8 @@ npm run build      # type-check and build into dist/
 ```
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
-(serve the built site) and `npm run find-references` (see
+(serve the built site), and `npm run find-references` and
+`npm run pattern-references` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
@@ -37,22 +38,45 @@ shows every goal picture at once.
   | `U` `D` `L` `R` `F` `B`     | that face, clockwise         |
   | `Shift` + letter            | that face, counterclockwise  |
   | letter, then `2`            | half turn (counts as 1 move) |
-  | `Backspace`                 | undo                         |
+  | `Backspace`                 | undo (see below)             |
 
-- The timer starts on your first move. Moves are counted in the half-turn
-  metric: every face turn counts as one, including half turns. Undo takes a move
-  back off the count.
-- The cube is held white on top, green in front. The centre of each face carries
-  its letter, and centres never move.
+- The timer starts on your first move. While you solve, only the move counter
+  and the timer are shown; your moves are recorded silently.
+- **How moves are counted.** R, R' and R2 each count 1. Turning the same face
+  several times in a row counts 1 in total, however many turns it is and even if
+  they cancel out, because it is one visit to that face (R then R is one move,
+  like R2). R U R counts 3.
+- **Undo** takes back your last turn by making the opposite turn. That turn is
+  recorded like any other, so the counter never goes back down. Undoing straight
+  after a turn is free, because both turns are on the same face.
+- **Reset** ends the attempt and starts a new one.
+- **After a solve** two buttons show sequences on the cube, and they are
+  different things:
+  - **Algorithm (your moves)** opens a panel with the moves you made. Simplify
+    switches between every turn as you made it and the same sequence with
+    cancelling turns removed (R R becomes R2, R L R' becomes L). Copy copies what
+    is shown, Replay on cube plays it from the problem's start, and Save keeps it
+    in a "Saved algorithms" list on the problem page.
+  - **View solution (reference)** plays the problem's reference solution.
+- The cube is held yellow on top and green in front, with white underneath,
+  orange on the right, red on the left and blue behind. That is the standard
+  colour scheme turned upside down, so the first layer is built on the white
+  bottom face and last-layer sequences act on the yellow top face. The centre of
+  each face carries its letter, and centres never move.
+- Some problems add **rules**, listed under the description: only certain faces
+  may be turned (the other buttons are dimmed and nothing turns), or there is a
+  move limit (going one move over ends the attempt, and Reset starts again).
 
 ## Project layout
 
 ```
 src/
   engine/      The cube itself. Pure TypeScript, no React or three.js.
+  cube3x3/     Code that only makes sense for the 3x3 cube: the cube as pieces, the rules
+               a real cube obeys, random states, the pattern checks, the solver bridge.
   problems/    The problem format, the problems, and the checks that validate them.
-  storage/     Saved progress, behind an interface.
-  session/     One attempt at a problem: moves, undo, timer, solved check.
+  storage/     Progress, attempts and saved algorithms, behind interfaces.
+  session/     One attempt at a problem: recorded moves, undo, timer, solved check.
   render/      The three.js 3D cube, and the still 3D pictures used in the gallery.
   components/  React components.
   pages/       The problem list, the problem page and the gallery.
@@ -75,34 +99,81 @@ The main functions, all exported from `src/engine`:
 | `isSolved(state)`                 | Is every face one colour?                                |
 | `matchesGoal(state, goal, mask?)` | Compare with a goal, ignoring stickers the mask excludes |
 | `randomScramble(length, seed)`    | A repeatable scramble                                    |
+| `judgeMove(made, next, constraints)` | Whether a turn is allowed, and whether the move limit is passed |
+| `relabelMoves(moves, faceMap)`    | The same sequence for a cube held in another orientation |
+| `countMoves(moves)`               | Move count as defined under "How to play"                |
+| `simplify(moves)`                 | Merge and cancel turns: `"R L R'"` becomes `"L"`         |
 | `findShortestSolution(start, goal, mask, maxDepth)` | Shortest solution up to a depth cap, or `null` |
 
 A **mask** is 54 booleans: `true` for stickers that count, `false` for "don't
 care". Helpers: `crossMask(face)`, `layerMask(face)` and `maskFromString(text)`.
 
+### The 3x3 toolkit
+
+`src/cube3x3/` holds what is specific to the 3x3 cube. Like the engine it is
+pure TypeScript with no React. Its main functions:
+
+| Function                               | What it does                                                        |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `readCubies(state)` / `fromCubies`     | Stickers to pieces and back; rejects pictures no physical cube could show |
+| `checkReachable(state)`                | Can a real cube be turned into this? If not, which rule is broken   |
+| `composeStates(a, b)`, `invertState(a)` | Do one state after another; undo a state                            |
+| `randomState(seed)`                    | A uniformly random reachable cube, the same for the same seed       |
+| `randomStateHolding(seed, pieces)`     | The same with the named pieces left solved                          |
+| `buildEffect(effect)`                  | A state from a description: which pieces cycle, twist or flip       |
+| `describeEffect(state)`                | The reverse: the description of a state                             |
+| `PATTERN_CHECKS`                       | Plain-language checks for named patterns                            |
+
+**Which positions are reachable.** A cube taken apart and reassembled at random
+can be solved only one time in twelve. A position is reachable exactly when
+three things hold: the twists of the eight corners add up to a multiple of
+three, the number of flipped edges is even, and corners and edges have been
+shuffled with the same parity (so two pieces cannot be swapped by themselves).
+`checkReachable` reports which of these fail.
+
+**The solver.** Full solutions come from the `cubejs` package (Kociemba's
+two-phase algorithm), reached only through the bridge in `src/cube3x3/solver.ts`.
+It gives `solve(state)` and `solveBetween(a, b)`, refuses states no real cube
+can reach (the search might never end), and is prepared once and reused. Tests
+and scripts load it with `getSolver()` from `solverNode.ts`. The app must load
+`solverBrowser.ts` with a dynamic import at the moment it is first needed; there
+cubejs runs in a Web Worker, because preparing it takes about a second and would
+otherwise freeze the page. cubejs is therefore never part of what the page loads
+at start. Nothing in the app uses the solver yet.
+
 ## Add a new problem
+
+Every problem has a `kind`. Six kinds are declared in `src/problems/types.ts`
+(match, predict, possible, cycle, multi, chain); only **match** (turn the cube
+until it matches a goal picture) can be validated and played so far.
 
 1. Create a file in `src/problems/data/`, for example `11-my-problem.ts`:
 
    ```ts
-   import type { Problem } from '../types';
+   import type { MatchProblem } from '../types';
 
-   const problem: Problem = {
+   const problem: MatchProblem = {
      id: 'my-problem',            // unique, lowercase, used in the URL
-     number: 11,                  // position in the list
+     number: 11,                  // position in the list; never reused
      title: 'My Problem',
-     cubeSize: '3x3',
-     difficulty: 'Medium',        // 'Easy' | 'Medium' | 'Hard'
-     tags: ['Patterns'],
+     puzzle: '3x3',               // the only puzzle for now
+     kind: 'match',
+     difficulty: 'Easy',          // must follow the difficulty rule, or give a difficultyNote
+     tags: ['Warm-up'],           // one or more skill tags, from the closed set below
      description: 'One or two plain sentences.',
-     start: "R U R' U'",          // moves applied to a solved cube ('' = solved)
-     goal: { kind: 'solved' },    // see below
+     start: { kind: 'scramble', moves: "R U R' U'" },   // see below
+     goal: { kind: 'solved' },                          // see below
      referenceSolution: "U R U' R'",
      bestKnownMoves: 4,           // must equal the length of referenceSolution
-     provenOptimal: true,         // only for 6 moves or fewer; validation checks it
+     provenOptimal: true,         // only for 7 moves or fewer; validation checks it
+     provenance: {                // where each item came from; see "Provenance"
+       start: { source: 'memory', verifiedBy: 'validate: the reference takes it to the goal' },
+       goal: { source: 'computed', note: 'The solved cube.' },
+       reference: { source: 'search', note: 'findShortestSolution, depth cap 6' },
+     },
      hints: {
        nudge: 'Hint 1: a nudge in words.',
-       firstSteps: 'Hint 2: the first few moves.',
+       firstSteps: 'Hint 2: a method, or the first few moves.',
        explanation: 'Hint 3: shown next to the full reference solution.',
      },
    };
@@ -114,15 +185,25 @@ care". Helpers: `crossMask(face)`, `layerMask(face)` and `maskFromString(text)`.
 
 3. Run `npm run validate` and fix anything it reports.
 
-4. Open `/gallery` and look at the goal picture. It should be something a person
-   wants to make, and for a partial goal the grey stickers should make it obvious
-   what is not required.
+4. Open `/gallery?review=1` (see "Review mode") and look at the goal picture, the
+   start picture and the checks. The goal should be something a person wants to
+   make, and for a partial goal the grey stickers should make it obvious what is
+   not required.
 
-No other code needs to change. New tags appear in the filters on their own.
+No other code needs to change.
 
-Starts and scrambles must be fixed: write the moves out, or use
-`randomScramble(length, seed)` with a hard-coded seed. Nothing is random at
-runtime, so every user sees the same problem.
+**Skill tags** are a closed set; validation rejects any other string: Warm-up,
+Visualize, Patterns, Decompose, Build a tool, Impossible or not?, Cycles, Work
+backwards, Shortest path.
+
+**The start** is one of two things, and it must be fixed, never random at
+runtime, so every user sees the same problem:
+
+- `{ kind: 'scramble', moves: "R U R' U'" }`: face turns applied to a solved cube
+  (`''` for the solved cube itself). Write the moves out, or generate them once
+  with a seeded script and paste the output, recording the script and seed in
+  the provenance.
+- `{ kind: 'state', stickers: '...' }`: 54 face letters in sticker order.
 
 **The goal** can be written three ways:
 
@@ -139,20 +220,78 @@ the goal picture and ignored when checking:
 import { crossMask } from '../../engine';
 // ...
 goal: { kind: 'solved' },
-mask: crossMask('U'),   // or layerMask('U'), or maskFromString('...')
+mask: crossMask('D'),   // or layerMask('D'), or maskFromString('...')
 ```
+
+**Constraints** are optional rules on the moves:
+
+```ts
+constraints: { allowedMoves: ['R', 'U'], maxMoves: 6 },
+```
+
+`allowedMoves` lists the faces that may be turned (every turn of a listed face is
+allowed). `maxMoves` is a move limit: an attempt that goes over it ends. The
+reference solution must obey both, and `maxMoves` cannot be below
+`bestKnownMoves`.
+
+**A scramble shown in the description.** When a problem is about undoing a given
+sequence, the description quotes the scramble. Say so in the data:
+
+```ts
+start: { kind: 'scramble', moves: "R U D U' F" },
+scrambleShown: 'shortcut',   // or 'plain'
+```
+
+With `'plain'`, validation checks that the description contains the scramble
+exactly as stored. With `'shortcut'`, the description also promises that the
+scramble can be undone in fewer moves than it has, and validation checks that
+the reference solution is shorter than the scramble.
+
+**A goal that is a named pattern.** A pattern's goal is whatever a remembered
+sequence produces, and a remembered sequence can be wrong. So every problem
+tagged Patterns must say how its picture is verified:
+
+```ts
+goal: { kind: 'moves', moves: "U D' R L' F B' U D'" },
+pattern: { check: 'six-spots' },
+// or, when no check can be written:
+pattern: { visualOnly: 'Why there is no check, and what to look for.' },
+```
+
+A check lives in `src/cube3x3/patterns.ts`. It states in plain words what the
+pattern looks like ("on every face the eight outer stickers share one colour,
+different from the centre") and tests a cube state against that. Validation runs
+it on the goal, so a wrong sequence fails instead of quietly becoming a different
+picture. Write the check from what the pattern is, before running the sequence,
+and never loosen it to make a sequence pass. A pattern with `visualOnly` has to
+be judged by eye in review mode.
+
+**Provenance** records, for each item of the problem (`start`, `goal`,
+`reference`), where it came from:
+
+| source      | meaning                                                              |
+| ----------- | -------------------------------------------------------------------- |
+| memory      | typed from memory; `verifiedBy` must say how it was checked          |
+| solver      | output of the cubejs solver                                          |
+| search      | output of `findShortestSolution`, so proven shortest                 |
+| constructed | produced by a script; `note` must name the script and its seed       |
+| computed    | derived by the engine when the problem is loaded or validated        |
+| legacy      | an older problem whose origin is not known                           |
 
 ## Difficulty rule
 
-Difficulty follows the length of the reference solution (`bestKnownMoves`):
+Difficulty follows a measure that depends on the problem's kind
+(`expectedDifficulty` in `src/problems/types.ts`):
 
-| Difficulty | Moves       |
-| ---------- | ----------- |
-| Easy       | up to 8     |
-| Medium     | 9 to 14     |
-| Hard       | 15 or more  |
+| Kind            | Measured by                                              | Rule                                  |
+| --------------- | -------------------------------------------------------- | ------------------------------------- |
+| match           | `bestKnownMoves`                                         | Easy up to 8, Medium 9 to 14, Hard 15+ |
+| multi           | reference length (shared) or the sum over cubes (independent) | same                             |
+| chain           | the sum of the stage references                          | same                                  |
+| predict         | the length of the sequence                               | Easy up to 3, Medium 4 to 6, Hard 7+  |
+| possible, cycle | nothing                                                  | set by hand, with a `difficultyNote`  |
 
-A problem may depart from the rule, for example a short sequence that has to be
+A problem may depart from its rule, for example a short sequence that has to be
 known in advance, or a goal that is mostly masked. In that case give the reason
 in a `difficultyNote` in the problem file. Validation fails a problem whose
 difficulty breaks the rule with no note.
@@ -163,28 +302,52 @@ No move sequence is trusted because someone remembered it. `npm run validate`
 (and `npm test`, which runs the same checks) goes through every problem and
 fails, naming the problem id and the reason, unless:
 
+- the puzzle is a known one, the kind is implemented, and every tag is a skill
+  tag;
+- the start is a physical cube that can be reached by turning faces, and so is
+  the goal when every sticker of it counts;
 - the reference solution takes the start to the goal under its mask;
+- the reference solution never turns the same face twice in a row;
 - `bestKnownMoves` equals the length of the reference solution;
 - the start does not already match the goal;
-- ids and numbers are unique, and the title, difficulty, at least one tag, the
-  description and all three hint tiers are present;
+- the reference solution obeys the constraints (allowed faces only, no longer
+  than `maxMoves`), and `maxMoves` is not below `bestKnownMoves`;
+- ids and numbers are unique, and no two problems share the same start, goal and
+  mask;
+- if the problem says its description shows the scramble, the description
+  contains it exactly; and if it promises a shortcut, the reference solution is
+  shorter than that scramble;
+- a problem tagged Patterns says how its goal picture is verified, and if that
+  is a pattern check, the goal passes it;
+- the title, difficulty, at least one tag, the description, all three hint tiers
+  and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.
 
+It ends with a summary table of every problem: number, id, kind, difficulty,
+tags, moves, whether optimality is proven, and constraints. Below the table it
+lists every pattern goal with the check it passed, or "visual check only".
+
 **Best known and proven optimal.** `bestKnownMoves` is the shortest solution we
-know, not a promise that nothing shorter exists. For reference solutions of 6
+know, not a promise that nothing shorter exists. For reference solutions of 7
 moves or fewer, validation runs an exhaustive search
-(`findShortestSolution` in `src/engine/search.ts`) for anything shorter. If it
-finds one, the problem fails and the shorter sequence is printed. If it finds
-none, the problem must be marked `provenOptimal: true`, and the site then labels
-the number "Optimal" instead of "Best known". Longer solutions cannot be checked
-this way in reasonable time, so they may not claim it.
+(`findShortestSolution` in `src/engine/search.ts`) of every shorter sequence, so
+up to 6 moves. If it finds a solution, the problem fails and the shorter
+sequence is printed. If it finds none, the problem must be marked
+`provenOptimal: true`, and the site then labels the number "Optimal" instead of
+"Best known". Longer solutions cannot be checked this way in reasonable time, so
+they may not claim it. When a problem restricts the allowed faces, the search is
+restricted the same way.
+
+The search skips sequences that only repeat others ("R R'", or "D U" when "U D"
+is tried). A test checks that this loses nothing: with and without the skipping,
+exactly the same cube states are reached for every depth up to 4.
 
 **Where reference solutions come from:**
 
 | Kind of problem                         | Source                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------- |
 | Named algorithm (Sune, T-perm, ...)     | The standard sequence; validation proves it does what is claimed       |
-| Pattern (checkerboard, ...)             | Goal = a known sequence applied to solved; reference from the solver   |
+| Pattern (checkerboard, ...)             | Goal = a remembered sequence applied to solved, verified by a pattern check; reference = that sequence or the solver's way to the same state, whichever is shorter |
 | Full-state goal                         | The Kociemba two-phase solver in the `cubejs` package                  |
 | Partial (masked) goal                   | `findShortestSolution`, with a depth cap; scrambles are chosen to fit  |
 
@@ -198,33 +361,71 @@ whose references came from a search. In the first 10 problems those are
 **White Cross** and **First Layer** (shortest possible for the masked goal) and
 **The Full Solve** (`cubejs`, 22 moves, short but not guaranteed shortest).
 
+White Cross and First Layer were first made on the top layer. When the colour
+scheme was turned over they moved to the bottom, where white now is, by
+relabelling their moves through the same whole-cube turn (U and D swap, R and L
+swap, F and B stay, directions unchanged). `relabelMoves` in the engine does
+this, and the script applies it, so no sequence was edited by hand.
+
+`npm run pattern-references` does the same for the patterns. It applies each
+remembered sequence to a solved cube, runs the pattern's check, prints the
+picture, and compares the sequence with the cubejs solver's way to the same
+state.
+
+## Review mode
+
+`/gallery?review=1` exists in development only (`npm run dev`); it is not part of
+a production build. Each card additionally shows the start picture, the
+scramble, the reference solution, whether optimality is proven, the result of
+the validator for that problem, its provenance, and a **Replay reference**
+button that plays the reference on a 3D cube from the start. At the top of the
+page a **Solver check** loads the solver in this browser, solves a cube, and
+reports how long that took and whether the page froze meanwhile.
+
 ## Adding problems in batches
 
-The problem set grows one category at a time, with a review between batches:
+The problem set is being grown in Stage 2, one step at a time with a review
+between steps. The steps, the rules they follow and a progress log are in
+`docs/stage-2-plan.md`. For each batch of problems:
 
 1. Add the batch's problem files and list them in `src/problems/index.ts`.
 2. Run `npm run validate`. Every problem must pass.
-3. Note, for each sequence, whether it was written from memory (and then proven
-   by validation) or produced by the solver or search, and flag any that are
-   uncertain.
-4. Review the batch at `/gallery`, filtered by its tag. If a goal picture looks
-   wrong, fix that problem and validate again before going on.
-5. Only then start the next batch.
+3. Record in each problem's provenance whether a sequence was written from
+   memory (and how it was then verified) or produced by the solver, the search
+   or a seeded script, and flag any that are uncertain.
+4. Review the batch at `/gallery?review=1`, filtered by its tag. If a goal
+   picture looks wrong, fix that problem and validate again before going on.
+5. Only then start the next step.
 
-Batch order: Warm-up, Patterns, Partial goals, Last layer, Single pieces, Full
-solves.
+## What is stored, and replacing localStorage with a backend
 
-## Replacing localStorage with a backend
+Everything the app keeps goes through three interfaces in `src/storage/`, all
+async. `localStorageStore.ts` implements them and is the only file that touches
+localStorage (a test enforces this).
 
-All progress goes through the `ProgressStore` interface in
-`src/storage/ProgressStore.ts` (`getAll` and `recordSolve`, both async). Write a
-class that implements it against your API and change the one line in
-`src/storage/index.ts` that picks the store.
+| Interface        | Holds                                                                  |
+| ---------------- | ---------------------------------------------------------------------- |
+| `ProgressStore`  | Per problem: solved, fewest moves, fastest time                        |
+| `AttemptStore`   | One record per attempt (below), and which reference solutions were shown |
+| `AlgorithmStore` | The algorithms saved from the Algorithm panel                          |
 
-## Adding other cube sizes
+An **attempt** begins with its first move and ends when the goal is reached
+(`solved: true`) or when it is reset or the page is left (`solved: false`). It is
+stored in the shape a backend could accept as a submission: problem id, puzzle,
+start time, every move in notation with its time in milliseconds since the first
+move, solved, move count and total time. Each move has room for a cube index and
+a stage index, for later problem kinds. `solutionViewed` is true if the
+reference solution had been shown (by the last hint or by View solution, in
+this visit or an earlier one) before the attempt ended, so such attempts can be
+treated as assisted. The most recent 200 attempts are kept.
 
-The list filter reads its sizes from `CUBE_SIZES` in `src/problems/types.ts`.
-Adding `'2x2'` there makes it appear in the filter, but the engine and the 3D
-view are 3x3 only, so problems for other sizes need engine and rendering work
-first.
+To move to a backend, write a class that implements the three interfaces against
+your API and change the one line in `src/storage/index.ts` that picks the store.
+
+## Adding other puzzles
+
+Every problem declares its `puzzle`, and the list filter reads the choices from
+`PUZZLES` in `src/problems/types.ts`. Adding `'2x2'` there makes it appear in
+the filter, but the engine and the 3D view are 3x3 only, so problems for other
+puzzles need engine and rendering work first.
 # CubicsCode

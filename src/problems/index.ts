@@ -12,7 +12,22 @@ import cornerCycle from './data/07-corner-cycle';
 import theTPerm from './data/08-the-t-perm';
 import superflip from './data/09-superflip';
 import theFullSolve from './data/10-the-full-solve';
-import type { Problem } from './types';
+import aHalfTurn from './data/11-a-half-turn';
+import oppositeFaces from './data/12-opposite-faces';
+import threeFaces from './data/13-three-faces';
+import playItBackwards from './data/14-play-it-backwards';
+import hiddenCancellation from './data/15-hidden-cancellation';
+import fewerThanItTook from './data/16-fewer-than-it-took';
+import sixSpots from './data/17-six-spots';
+import fourSpots from './data/18-four-spots';
+import crossOnEveryFace from './data/19-cross-on-every-face';
+import cubeInACube from './data/20-cube-in-a-cube';
+import cubeInACubeInACube from './data/21-cube-in-a-cube-in-a-cube';
+import verticalStripes from './data/22-vertical-stripes';
+import tetris from './data/23-tetris';
+import anaconda from './data/24-anaconda';
+import python from './data/25-python';
+import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
   oneTwistAway,
@@ -25,14 +40,38 @@ export const PROBLEMS: readonly Problem[] = [
   theTPerm,
   superflip,
   theFullSolve,
+  aHalfTurn,
+  oppositeFaces,
+  threeFaces,
+  playItBackwards,
+  hiddenCancellation,
+  fewerThanItTook,
+  sixSpots,
+  fourSpots,
+  crossOnEveryFace,
+  cubeInACube,
+  cubeInACubeInACube,
+  verticalStripes,
+  tetris,
+  anaconda,
+  python,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {
   return PROBLEMS.find((p) => p.id === id);
 }
 
-/** Every tag in use, in order of first appearance. */
-export const ALL_TAGS: readonly string[] = [...new Set(PROBLEMS.flatMap((p) => p.tags))];
+/** Like getProblem, but only for problems of kind "match". */
+export function getMatchProblem(id: string): MatchProblem | undefined {
+  const problem = getProblem(id);
+  return problem && isMatchProblem(problem) ? problem : undefined;
+}
+
+/** The skill tags that at least one problem uses, in the order of the closed set. */
+export const ALL_TAGS: readonly SkillTag[] = SKILL_TAGS.filter((tag) => PROBLEMS.some((p) => p.tags.includes(tag)));
+
+/** The problems the app can play today. */
+export const MATCH_PROBLEMS: readonly MatchProblem[] = PROBLEMS.filter(isMatchProblem);
 
 export * from './types';
 export * from './resolve';

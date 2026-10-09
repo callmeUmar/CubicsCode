@@ -24,7 +24,7 @@ export function KeyMap() {
         <dt>
           <kbd>Backspace</kbd>
         </dt>
-        <dd>undo</dd>
+        <dd>undo (the counter does not go back)</dd>
       </div>
     </dl>
   );

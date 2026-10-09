@@ -936,7 +936,7 @@ left open for the owner.
   was then recorded as "Stage 2 – Step 8: Batch 4: Build a tool". Step 9 has not
   been started.
 
-### 2026-10-09 – Step 9: Answer formats: predict, possible, cycle (infrastructure)
+### 2026-10-09 – Step 9: Answer formats: predict, possible, cycle (infrastructure) (approved)
 
 - The three kinds that are answered instead of played now validate and play:
   predict (pick the picture a sequence makes, out of four), possible (can turning
@@ -982,4 +982,5 @@ left open for the owner.
 - Checks: `npm test` 471 passed (393 before), about 11 s; `npm run validate` exit 0,
   43 of 43 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
   review code in the bundle.
-- Not committed; waiting for approval. Step 10 has not been started.
+- Commit: the owner staged the work and approved it; it was committed as one commit,
+  "Stage 2 – Step 9: Answer formats: predict, possible, cycle".

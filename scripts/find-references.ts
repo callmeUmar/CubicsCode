@@ -20,7 +20,7 @@
  *  - Warm-up batch (problems 11 to 16): hand-chosen scrambles, each solved by
  *    findShortestSolution, so every reference is a shortest solution.
  */
-import Cube from 'cubejs';
+import { getSolver } from '../src/cube3x3/solverNode';
 import {
   ALL_MOVES,
   STICKERS,
@@ -163,8 +163,6 @@ console.log(`  goal state: ${stateToString(superflip)}`);
 console.log(`  known sequence reaches it: ${matchesGoal(applyMoves(solved, SUPERFLIP_MOVES), superflip)}`);
 
 // Problem 10: The Full Solve
-Cube.initSolver();
 const fullScramble = randomScramble(FULL_SCRAMBLE.length, FULL_SCRAMBLE.seed);
-const cube = new Cube();
-cube.move(fullScramble);
-report('10. The Full Solve', fullScramble, cube.solve().trim().replace(/\s+/g, ' '));
+const solver = await getSolver();
+report('10. The Full Solve', fullScramble, await solver.solve(applyMoves(solved, fullScramble)));

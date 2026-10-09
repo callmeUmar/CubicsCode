@@ -72,7 +72,8 @@ shows every goal picture at once.
 ```
 src/
   engine/      The cube itself. Pure TypeScript, no React or three.js.
-  cube3x3/     Code that only makes sense for the 3x3 cube, such as the pattern checks.
+  cube3x3/     Code that only makes sense for the 3x3 cube: the cube as pieces, the rules
+               a real cube obeys, random states, the pattern checks, the solver bridge.
   problems/    The problem format, the problems, and the checks that validate them.
   storage/     Progress, attempts and saved algorithms, behind interfaces.
   session/     One attempt at a problem: recorded moves, undo, timer, solved check.
@@ -106,6 +107,39 @@ The main functions, all exported from `src/engine`:
 
 A **mask** is 54 booleans: `true` for stickers that count, `false` for "don't
 care". Helpers: `crossMask(face)`, `layerMask(face)` and `maskFromString(text)`.
+
+### The 3x3 toolkit
+
+`src/cube3x3/` holds what is specific to the 3x3 cube. Like the engine it is
+pure TypeScript with no React. Its main functions:
+
+| Function                               | What it does                                                        |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `readCubies(state)` / `fromCubies`     | Stickers to pieces and back; rejects pictures no physical cube could show |
+| `checkReachable(state)`                | Can a real cube be turned into this? If not, which rule is broken   |
+| `composeStates(a, b)`, `invertState(a)` | Do one state after another; undo a state                            |
+| `randomState(seed)`                    | A uniformly random reachable cube, the same for the same seed       |
+| `randomStateHolding(seed, pieces)`     | The same with the named pieces left solved                          |
+| `buildEffect(effect)`                  | A state from a description: which pieces cycle, twist or flip       |
+| `describeEffect(state)`                | The reverse: the description of a state                             |
+| `PATTERN_CHECKS`                       | Plain-language checks for named patterns                            |
+
+**Which positions are reachable.** A cube taken apart and reassembled at random
+can be solved only one time in twelve. A position is reachable exactly when
+three things hold: the twists of the eight corners add up to a multiple of
+three, the number of flipped edges is even, and corners and edges have been
+shuffled with the same parity (so two pieces cannot be swapped by themselves).
+`checkReachable` reports which of these fail.
+
+**The solver.** Full solutions come from the `cubejs` package (Kociemba's
+two-phase algorithm), reached only through the bridge in `src/cube3x3/solver.ts`.
+It gives `solve(state)` and `solveBetween(a, b)`, refuses states no real cube
+can reach (the search might never end), and is prepared once and reused. Tests
+and scripts load it with `getSolver()` from `solverNode.ts`. The app must load
+`solverBrowser.ts` with a dynamic import at the moment it is first needed; there
+cubejs runs in a Web Worker, because preparing it takes about a second and would
+otherwise freeze the page. cubejs is therefore never part of what the page loads
+at start. Nothing in the app uses the solver yet.
 
 ## Add a new problem
 
@@ -270,6 +304,8 @@ fails, naming the problem id and the reason, unless:
 
 - the puzzle is a known one, the kind is implemented, and every tag is a skill
   tag;
+- the start is a physical cube that can be reached by turning faces, and so is
+  the goal when every sticker of it counts;
 - the reference solution takes the start to the goal under its mask;
 - the reference solution never turns the same face twice in a row;
 - `bestKnownMoves` equals the length of the reference solution;
@@ -342,7 +378,9 @@ state.
 a production build. Each card additionally shows the start picture, the
 scramble, the reference solution, whether optimality is proven, the result of
 the validator for that problem, its provenance, and a **Replay reference**
-button that plays the reference on a 3D cube from the start.
+button that plays the reference on a 3D cube from the start. At the top of the
+page a **Solver check** loads the solver in this browser, solves a cube, and
+reports how long that took and whether the page froze meanwhile.
 
 ## Adding problems in batches
 

@@ -10,14 +10,12 @@
  * Nothing here ships to the browser. The output is pasted into the problem
  * data files, and `npm run validate` re-runs every check.
  */
-import Cube from 'cubejs';
 import { PATTERN_CHECKS, type PatternId } from '../src/cube3x3';
+import { getSolver } from '../src/cube3x3/solverNode';
 import {
   FACES,
   applyMoves,
   countMoves,
-  invert,
-  simplify,
   solvedState,
   stateToString,
   stickerIndex,
@@ -76,11 +74,11 @@ function net(state: CubeState): string {
 const changedFaces = (state: CubeState) =>
   FACES.filter((face) => state.some((color, i) => Math.floor(i / 9) === FACES.indexOf(face) && color !== face)).length;
 
-Cube.initSolver();
+const solver = await getSolver();
 
 for (const { title, check, sequences } of CANDIDATES) {
   console.log(`\n=== ${title} ===`);
-  sequences.forEach((sequence, attempt) => {
+  for (const [attempt, sequence] of sequences.entries()) {
     const goal = applyMoves(solved, sequence);
     const label = attempt === 0 ? 'remembered' : `other version ${attempt}`;
     console.log(`${label}: ${sequence}   (${countMoves(sequence)} moves)`);
@@ -93,11 +91,11 @@ for (const { title, check, sequences } of CANDIDATES) {
     console.log(`  faces changed: ${changedFaces(goal)} of 6`);
     console.log(net(goal));
 
-    // Another way to the same state: undo the solver's solution of it.
-    const solverWay = simplify(invert(Cube.fromString(stateToString(goal)).solve().trim().replace(/\s+/g, ' ')));
+    // Another way to the same state, from the solver.
+    const solverWay = await solver.solveBetween(solved, goal);
     const reaches = stateToString(applyMoves(solved, solverWay)) === stateToString(goal);
     console.log(`  solver's way: ${solverWay}   (${countMoves(solverWay)} moves, reaches the same state: ${reaches})`);
     const useSolver = reaches && countMoves(solverWay) < countMoves(sequence);
     console.log(`  reference: ${useSolver ? "the solver's way (shorter)" : 'the remembered sequence'}`);
-  });
+  }
 }

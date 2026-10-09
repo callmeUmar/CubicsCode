@@ -17,7 +17,7 @@ import {
   STICKER_COUNT,
   type Constraints,
 } from '../engine';
-import { PATTERN_CHECKS, isPatternId } from '../cube3x3';
+import { PATTERN_CHECKS, isPatternId, reachabilityProblems } from '../cube3x3';
 import { resolveProblem, type ResolvedProblem } from './resolve';
 import {
   DIFFICULTIES,
@@ -129,6 +129,13 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
   if (mask.length !== STICKER_COUNT) {
     reasons.push(`mask must have ${STICKER_COUNT} entries (got ${mask.length})`);
     return;
+  }
+
+  // --- The start, and a goal where every sticker counts, must be real cubes ---
+  // (A masked goal only says what some stickers must show, so the rest need not make a real cube.)
+  for (const problem of reachabilityProblems(start)) reasons.push(`the start ${problem}`);
+  if (mask.every((counts) => counts)) {
+    for (const problem of reachabilityProblems(goal)) reasons.push(`the goal ${problem}`);
   }
 
   // --- The reference solution must work ---

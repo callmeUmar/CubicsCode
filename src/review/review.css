@@ -80,3 +80,32 @@
   color: var(--medium);
   font-weight: 600;
 }
+
+.solver-check {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+
+.solver-results {
+  border-collapse: collapse;
+  align-self: flex-start;
+}
+
+.solver-results th,
+.solver-results td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.solver-results th {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}

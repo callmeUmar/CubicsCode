@@ -11,6 +11,8 @@ import { VIEW_FACES } from '../render/staticCube';
  * `null`, and the bundler drops the import along with everything it pulls in.
  */
 const ReviewDetails = import.meta.env.DEV ? lazy(() => import('../review/ReviewDetails')) : null;
+/** Review mode's check that the solver loads and works in this browser. Development builds only. */
+const SolverCheck = import.meta.env.DEV ? lazy(() => import('../review/SolverCheck')) : null;
 
 /** Every problem's goal picture on one page, for reviewing them side by side. */
 export function GalleryPage() {
@@ -52,6 +54,12 @@ export function GalleryPage() {
           </button>
         ))}
       </div>
+
+      {reviewing && SolverCheck && (
+        <Suspense fallback={null}>
+          <SolverCheck />
+        </Suspense>
+      )}
 
       <ul className={reviewing ? 'gallery reviewing' : 'gallery'}>
         {visible.map((item) => {

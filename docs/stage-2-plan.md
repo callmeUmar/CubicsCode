@@ -769,3 +769,36 @@ left open for the owner.
   `npm run build` succeeds.
 - Commits: the owner committed the work as 2db8f7e ("New Problems"); the approval
   was then recorded as "Stage 2 – Step 5: Batch 2: Patterns".
+
+### 2026-10-09 – Step 6: Cubie layer and verification tools (awaiting approval)
+
+- Cross-check first, as required: our engine and cubejs give identical facelet
+  strings on the solved cube, all 18 single moves and 300 seeded random sequences.
+- New code in `src/cube3x3/`: `cubies.ts` (stickers to pieces and back, rejecting
+  impossible pictures), `invariants.ts` (corner twist, edge flip, permutation
+  parity; reports which fail), `algebra.ts` (compose, invert), `random.ts` (uniform
+  random reachable states and states with chosen pieces held solved, seeded with the
+  engine's existing generator), `effects.ts` (build a state from cycles, twists and
+  flips; read one back; unreachable only when explicitly allowed), and the solver
+  bridge `solver.ts` with `solverNode.ts` and `solverBrowser.ts`.
+- Decision 2: cubejs is now a runtime dependency. In the browser it runs in a Web
+  Worker, loaded only through a dynamic import of `solverBrowser.ts`. The worker
+  loads cubejs's own two browser files, which the build copies unbundled; bundling
+  cubejs as a module failed in the worker (its code relies on a global `this`).
+  Nothing in the app uses the solver yet, so the production build contains no
+  cubejs. A temporary experiment with a consumer showed it lands in two separate
+  files (22 kB and 29 kB) fetched only on use, with the initial bundle unchanged.
+- Decision 5: one sticker <-> cubejs conversion, the existing `stateToString`. The
+  two dev scripts and the pattern test now go through the bridge as well.
+- Validator: every start, and every goal whose stickers all count, must be a
+  physical cube that can be reached by turning faces.
+- The solver answers the solved cube with no moves (cubejs itself returns a
+  14-move sequence that does nothing) and returns simplified sequences.
+- Timings (this machine): preparing cubejs 1.0 to 1.1 s in Node and in a browser
+  worker; one solve of a random state 34 ms median, 371 ms worst of 100; longest
+  page freeze while the worker prepared it 12 ms. `findShortestSolution` with a
+  depth cap of 6: 4 to 6 ms when every sticker counts, 250 to 390 ms for a cross or
+  first-layer mask on a random state. `npm run validate` 0.3 s.
+- Checks: `npm test` 301 passed (229 before); `npm run validate` exit 0, 25 of 25;
+  `npm run build` succeeds.
+- Next: Step 7 – Batch 3: Decompose. Not started.

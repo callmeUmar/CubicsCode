@@ -26,7 +26,8 @@ import {
   type CubeState,
   type Face,
 } from '../../engine';
-import { PATTERN_CHECKS } from '../../cube3x3';
+import { INVARIANT_RULE, PATTERN_CHECKS, buildEffect } from '../../cube3x3';
+import { getSolver } from '../../cube3x3/solverNode';
 import { COLOR_NAMES } from '../../render/colors';
 import {
   MATCH_PROBLEMS,
@@ -403,6 +404,45 @@ describe('validation: data model v2 checks', () => {
     ]);
   });
 
+  it('a start that no real cube can reach', () => {
+    // The solved cube with one corner twisted where it sits: a physical cube, but unreachable.
+    const twisted = stateToString(buildEffect({ cornerTwists: { URF: 'clockwise' } }, { allowUnreachable: true }));
+    expect(reasonsFor({ start: { kind: 'state', stickers: twisted } })).toContain(
+      `the start cannot be reached by turning a real cube: ${INVARIANT_RULE['corner-twist']}`,
+    );
+    const swapped = stateToString(buildEffect({ edgeCycles: [['UF', 'UR']] }, { allowUnreachable: true }));
+    expect(reasonsFor({ start: { kind: 'state', stickers: swapped } })).toContain(
+      `the start cannot be reached by turning a real cube: ${INVARIANT_RULE['permutation-parity']}`,
+    );
+  });
+
+  it('a start that is not a physical cube at all', () => {
+    // Two stickers of one corner exchanged: every colour still appears nine times, but the corner is a mirror image.
+    const stickers = stateToString(solved).split('');
+    [stickers[9], stickers[20]] = [stickers[20], stickers[9]];
+    expect(reasonsFor({ start: { kind: 'state', stickers: stickers.join('') } })).toContain(
+      'the start is not a physical cube: the corner at URF shows U, F, R: the colours of the URF piece, but in mirror-image order',
+    );
+  });
+
+  it('a goal where every sticker counts must be a real, reachable cube', () => {
+    const flipped = stateToString(buildEffect({ edgeFlips: ['UF'] }, { allowUnreachable: true }));
+    expect(reasonsFor({ goal: { kind: 'state', stickers: flipped } })).toContain(
+      `the goal cannot be reached by turning a real cube: ${INVARIANT_RULE['edge-flip']}`,
+    );
+  });
+
+  it('a masked goal is not held to that: only its counted stickers matter', () => {
+    // The white cross with a goal whose top layer has a twisted corner. The mask does not look there.
+    const cross = getMatchProblem('white-cross')!;
+    const oddGoal = stateToString(buildEffect({ cornerTwists: { URF: 'clockwise' } }, { allowUnreachable: true }));
+    expect(validateProblem({ ...cross, goal: { kind: 'state', stickers: oddGoal } })).toEqual([]);
+    // Without the mask the same goal is rejected.
+    expect(validateProblem({ ...cross, goal: { kind: 'state', stickers: oddGoal }, mask: undefined })).toContain(
+      `the goal cannot be reached by turning a real cube: ${INVARIANT_RULE['corner-twist']}`,
+    );
+  });
+
   it('a Patterns problem that does not say how its picture is verified', () => {
     const board = getMatchProblem('checkerboard')!;
     expect(validateProblem({ ...board, pattern: undefined })).toEqual([
@@ -727,11 +767,11 @@ describe('Patterns batch (problems 17 to 25)', () => {
     }
   });
 
-  it("the reference is the shorter way: the cubejs solver's way to the same state is not shorter", () => {
-    Cube.initSolver();
+  it("the reference is the shorter way: the cubejs solver's way to the same state is not shorter", { timeout: 60_000 }, async () => {
+    const solver = await getSolver();
     for (const p of batch) {
       const goal = byId(p.id).goal;
-      const solverWay = simplify(invert(Cube.fromString(stateToString(goal)).solve().trim().replace(/\s+/g, ' ')));
+      const solverWay = await solver.solveBetween(solved, goal);
       expect(applyMoves(solved, solverWay)).toEqual(goal);
       expect(countMoves(solverWay), p.id).toBeGreaterThanOrEqual(p.bestKnownMoves);
     }

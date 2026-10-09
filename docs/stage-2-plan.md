@@ -853,7 +853,7 @@ left open for the owner.
   additions, the notes for later steps and the approval were committed as
   "Stage 2 – Step 6: Cubie layer and verification tools".
 
-### 2026-10-09 – Step 7: Batch 3: Decompose (awaiting approval)
+### 2026-10-09 – Step 7: Batch 3: Decompose (approved)
 
 - Eight new problems, numbers 26 to 33 (33 in total): Daisy, Cross Plus One Corner,
   2x2x2 Block, 2x2x3 Block, First Two Layers, Middle-Layer Edge Insertion, Yellow
@@ -882,4 +882,5 @@ left open for the owner.
   layer and one edge.
 - Checks: `npm test` 345 passed (313 before); `npm run validate` exit 0, 33 of 33,
   0.6 s; `npm run build` succeeds.
-- Next: Step 8 – Batch 4: Build a tool. Not started.
+- Commits: the owner committed the work as b4326a5 ("Fixing out problems"); the
+  approval was then recorded as "Stage 2 – Step 7: Batch 3: Decompose".

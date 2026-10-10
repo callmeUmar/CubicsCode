@@ -1306,3 +1306,35 @@ No code was written. The report given to the owner, in short:
   validate` exit 0, 60 of 60 and 6 samples, 0.4 s; `npm run build` succeeds.
 - Commits: the owner committed the work as 71cc499 ("Step 14 done"); the approval was
   then recorded as "Stage 2 – Step 14: Mosaic (boss)".
+
+### 2026-10-09 – Step 15: Wrap-up and Phase 2 gate
+
+- README brought up to the finished state and checked against the code: a new
+  "The problems: data model and kinds" section (common fields, the six kinds with
+  their fields, and the set by kind, tag and difficulty); the move-count definition
+  as one section, including cubes turned one by one and stages; every validation
+  rule, grouped by kind and written from the validator's own messages; provenance
+  values and which items each kind records; the three construction methods (backward
+  construction, effect builder, seeded generation) side by side; Mix; review mode for
+  every kind; how to add a problem. Stale statements were corrected (which layers
+  import which, what the samples are for, that every kind is playable).
+- Two validator rules from the first build were not pinned by a broken fixture: the
+  id format had none, and "start, goal or reference cannot be read" had one that
+  matched only part of the message. Both are now pinned exactly, so the README's
+  statement that every rule has such a test is true.
+- A test pins the counts the README states: 60 problems; match 47, predict 4,
+  possible 3, cycle 3, multi 2, chain 1; Easy 21, Medium 23, Hard 16; Warm-up 8,
+  Visualize 4, Patterns 12, Decompose 14, Build a tool 14, Impossible or not? 3,
+  Cycles 3, Work backwards 2, Shortest path 2 (problems 16 and 60 carry two tags).
+- No problem and no behaviour of the app changed in this step.
+- Deferred, for the owner to decide at the gate: showing a cube with a face other
+  than its front towards the viewer, and everything else under "Phase 5: large
+  mosaic"; Mix Medium with 6-move puzzles (fast enough, left at 4 to 5); shorter
+  published algorithms where the reference is the standard one; the unverified
+  second hint of problem 7; saving an algorithm for a problem with several move
+  lists; the rule for flipped edges, which problem 49 states without spelling out;
+  gallery cards of predict problems, which all show a solved cube; CLAUDE.md still
+  says Stage 2 is in progress.
+- Checks: `npm test` 588 passed (585 before), about 21 s; `npm run validate` exit 0,
+  60 of 60 and 6 samples, 0.3 s; `npm run build` succeeds.
+- Not committed; waiting for approval. This was the last step of Stage 2.

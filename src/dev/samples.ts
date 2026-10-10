@@ -1,10 +1,11 @@
 /**
  * Dev-only samples of the newer kinds of problem: predict, possible and cycle,
  * which are answered and not played, and multi and chain, which are played
- * with several cubes or in several stages. They exist so each format can be
- * tried in the browser (at /samples, development builds only) before real
- * problems of that kind are written. They are not problems: they are not in
- * the problem list, not counted, and no production build contains them.
+ * with several cubes or in several stages. They are small examples of each
+ * format: the tests build their broken fixtures from them, and each can be
+ * tried in the browser (at /samples, development builds only). They are not
+ * problems: they are not in the problem list, not counted, and no production
+ * build contains them.
  *
  * They are held to the same standard as problems all the same: a test runs the
  * validator on each one, and `npm run validate` lists them under their own heading.

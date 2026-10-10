@@ -171,6 +171,29 @@ describe('every problem', () => {
     expect([kinds('match'), kinds('predict'), kinds('possible'), kinds('cycle'), kinds('multi'), kinds('chain')]).toEqual([47, 4, 3, 3, 2, 1]);
   });
 
+  it('the set by kind, tag and difficulty, as the README states it', () => {
+    const counts = <K extends string>(keys: readonly K[], has: (problem: Problem, key: K) => boolean) =>
+      Object.fromEntries(keys.map((key) => [key, PROBLEMS.filter((problem) => has(problem, key)).length]));
+    expect(counts(KINDS, (p, kind) => p.kind === kind)).toEqual({ match: 47, predict: 4, possible: 3, cycle: 3, multi: 2, chain: 1 });
+    expect(counts(SKILL_TAGS, (p, tag) => p.tags.includes(tag))).toEqual({
+      'Warm-up': 8,
+      Visualize: 4,
+      Patterns: 12,
+      Decompose: 14,
+      'Build a tool': 14,
+      'Impossible or not?': 3,
+      Cycles: 3,
+      'Work backwards': 2,
+      'Shortest path': 2,
+    });
+    expect(counts(['Easy', 'Medium', 'Hard'] as const, (p, difficulty) => p.difficulty === difficulty)).toEqual({ Easy: 21, Medium: 23, Hard: 16 });
+    // Every tag of the closed set is in use, and two problems carry two tags.
+    expect(ALL_TAGS).toEqual(SKILL_TAGS);
+    expect(PROBLEMS.filter((p) => p.tags.length > 1).map((p) => p.number)).toEqual([16, 60]);
+    // No problem's origin is unknown any more.
+    expect(PROBLEMS.flatMap((p) => Object.values(p.provenance)).some((entry) => entry.source === 'legacy')).toBe(false);
+  });
+
   // The same checks as `npm run validate`.
   it('passes validation', () => {
     expect(validateProblems(PROBLEMS)).toEqual([]);
@@ -299,6 +322,29 @@ describe('validation catches broken problems', () => {
     const failures = validateProblems([good, { ...good }, { ...good, id: 'another', number: good.number }]);
     expect(failures).toContainEqual({ problemId: good.id, reason: 'id is used by 2 problems; ids must be unique' });
     expect(failures.some((f) => f.reason.startsWith(`number ${good.number} is shared by`))).toBe(true);
+  });
+});
+
+describe('validation: two older rules that had no fixture of their own', () => {
+  const good = getMatchProblem('undo-the-trigger')!;
+
+  it('an id that is not lowercase letters, digits and hyphens', () => {
+    for (const id of ['Undo The Trigger', 'undo_the_trigger', 'undo--trigger', '-undo', 'undo-', '']) {
+      expect(validateProblem({ ...good, id }), JSON.stringify(id)).toEqual(['id must be lowercase letters, digits and hyphens']);
+    }
+    for (const id of ['undo-the-trigger', 'block-2x2x2', 'a1']) expect(validateProblem({ ...good, id }), id).toEqual([]);
+  });
+
+  it('a start, goal or reference that cannot be read', () => {
+    expect(validateProblem({ ...good, start: { kind: 'state', stickers: 'UUU' } })).toEqual([
+      'start, goal or reference solution cannot be read: A state needs 54 stickers, got 3.',
+    ]);
+    expect(validateProblem({ ...good, goal: { kind: 'moves', moves: 'R Q' } })[0]).toMatch(
+      /^start, goal or reference solution cannot be read: Invalid move "Q"/,
+    );
+    expect(validateProblem({ ...good, referenceSolution: 'R x' })[0]).toMatch(
+      /^start, goal or reference solution cannot be read: Invalid move "x"/,
+    );
   });
 });
 

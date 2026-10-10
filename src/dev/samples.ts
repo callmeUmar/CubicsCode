@@ -1,16 +1,17 @@
 /**
- * Dev-only samples of the kinds that are answered and not played: predict,
- * possible and cycle. They exist so the three formats can be tried in the
- * browser (at /samples, development builds only) before real problems of these
- * kinds are written. They are not problems: they are not in the problem list,
- * not counted, and no production build contains them.
+ * Dev-only samples of the newer kinds of problem: predict, possible and cycle,
+ * which are answered and not played, and multi and chain, which are played
+ * with several cubes or in several stages. They exist so each format can be
+ * tried in the browser (at /samples, development builds only) before real
+ * problems of that kind are written. They are not problems: they are not in
+ * the problem list, not counted, and no production build contains them.
  *
  * They are held to the same standard as problems all the same: a test runs the
  * validator on each one, and `npm run validate` lists them under their own heading.
  */
 import { buildEffect } from '../cube3x3';
-import { predictOptions, stateToString } from '../engine';
-import type { CycleProblem, PossibleProblem, PredictProblem, Problem } from '../problems/types';
+import { crossMask, invert, layerMask, mirror, predictOptions, stateToString } from '../engine';
+import type { ChainProblem, CycleProblem, MultiProblem, PossibleProblem, PredictProblem, Problem } from '../problems/types';
 
 const PREDICT_SEQUENCE = 'R F';
 const PREDICT_SEED = 5;
@@ -146,5 +147,105 @@ export const sampleCycle: CycleProblem = {
   },
 };
 
-/** One sample of each kind, plus a second "possible" one so that both answers can be tried. */
-export const SAMPLE_PROBLEMS: readonly Problem[] = [samplePredict, samplePossibleYes, samplePossibleNo, sampleCycle];
+/** The one sequence behind both cubes of the multi sample. */
+const TWIN_SEQUENCE = "R U F'";
+
+export const sampleMulti: MultiProblem = {
+  id: 'sample-multi',
+  number: 905,
+  title: 'Sample: Twin Cubes',
+  puzzle: '3x3',
+  kind: 'multi',
+  difficulty: 'Easy',
+  tags: ['Work backwards'],
+  description:
+    'Two cubes are turned together: every turn you make is made on both of them. The first cube is three turns away from solved. The second starts solved and has to end up showing the pattern in its goal picture. Find one sequence that does both jobs at once.',
+  cubes: [
+    { start: { kind: 'scramble', moves: invert(TWIN_SEQUENCE) }, goal: { kind: 'solved' } },
+    { start: { kind: 'scramble', moves: '' }, goal: { kind: 'moves', moves: TWIN_SEQUENCE } },
+  ],
+  moveMode: 'shared',
+  referenceSolutions: [TWIN_SEQUENCE],
+  provenance: {
+    cubes: {
+      source: 'constructed',
+      note: 'Built in this file from one three-turn sequence S (no seed). The first cube starts where S played backwards leaves a solved cube, and its goal is the solved cube. The second starts solved, and its goal is where S leaves it.',
+      verifiedBy: 'validate: both starts and goals are real cubes, and the cubes are not the same puzzle',
+    },
+    reference: {
+      source: 'memory',
+      note: 'S itself, three turns chosen by hand as the definition of the sample.',
+      verifiedBy: 'validate: the one sequence takes each cube to its own goal',
+    },
+  },
+  hints: {
+    nudge: 'Forget the second cube for a moment. The first one is only three turns from solved.',
+    firstSteps:
+      'Solve the first cube by taking back its three turns, the last one first. Whatever you do to it is done to the second cube too, so watch what that makes there.',
+    explanation:
+      'The sequence that solves the first cube is the very sequence that makes the pattern on a solved cube, so it finishes both at the same moment.',
+  },
+};
+
+/** The three stage references of the chain sample. The start is these, undone, on a solved cube. */
+const CHAIN_STAGES = { cross: "L'", layer: "R U R'", rest: mirror("R U R' U R U2 R'") };
+
+export const sampleChain: ChainProblem = {
+  id: 'sample-chain',
+  number: 906,
+  title: 'Sample: Three Stages',
+  puzzle: '3x3',
+  kind: 'chain',
+  difficulty: 'Medium',
+  tags: ['Decompose'],
+  description:
+    'This cube is solved in three stages, each with its own goal: first the white cross on the bottom, then the whole bottom layer, then the whole cube. A stage is done the moment its goal is met, and the next one carries on from wherever the cube is. Your score is the number of moves over all three.',
+  start: {
+    kind: 'scramble',
+    moves: [invert(CHAIN_STAGES.rest), invert(CHAIN_STAGES.layer), invert(CHAIN_STAGES.cross)].join(' '),
+  },
+  stages: [
+    { title: 'The white cross', goal: { kind: 'solved' }, mask: crossMask('D') },
+    { title: 'The bottom layer', goal: { kind: 'solved' }, mask: layerMask('D') },
+    { title: 'The whole cube', goal: { kind: 'solved' } },
+  ],
+  referenceSolutions: [CHAIN_STAGES.cross, CHAIN_STAGES.layer, CHAIN_STAGES.rest],
+  provenance: {
+    start: {
+      source: 'constructed',
+      note: 'Built in this file by undoing the three stage references, last stage first, on a solved cube (no seed).',
+      verifiedBy: 'validate: a real cube, and no stage is already met when it begins',
+    },
+    stages: {
+      source: 'computed',
+      note: 'The solved cube under three masks from the engine: the cross on D, the layer on D, and every sticker.',
+      verifiedBy: 'validate: each stage counts everything the stage before counted, with the same colours',
+    },
+    reference: {
+      source: 'memory',
+      note: 'One turn, a three-turn corner insertion, and the mirror image of the Sune, chosen by hand as the definition of the sample.',
+      verifiedBy: 'validate: played in order, each one reaches its own stage\'s goal',
+    },
+  },
+  hints: {
+    nudge: 'Every stage here is short. In the first, a single white edge is out of place, and one turn brings it home.',
+    firstSteps:
+      'Stage 1 is one turn of the left face. Stage 2 puts the one missing white corner in, with three turns of the right face and the top. Stage 3 changes only the top layer.',
+    explanation:
+      'Stage 3 is the Sune of problem 6 done in mirror image, with the left face where the Sune uses the right.',
+  },
+};
+
+/**
+ * One sample of each kind, plus a second "possible" one so that both answers
+ * can be tried. The multi sample has shared moves; independent moves have no
+ * page yet.
+ */
+export const SAMPLE_PROBLEMS: readonly Problem[] = [
+  samplePredict,
+  samplePossibleYes,
+  samplePossibleNo,
+  sampleCycle,
+  sampleMulti,
+  sampleChain,
+];

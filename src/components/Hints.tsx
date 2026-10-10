@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Problem } from '../problems';
+import { referenceLines, type Problem } from '../problems';
 
 interface Props {
   problem: Problem;
@@ -14,7 +14,8 @@ interface Props {
  */
 export function Hints({ problem, onSolutionRevealed }: Props) {
   const [revealed, setRevealed] = useState(0);
-  const reference = problem.kind === 'match' ? problem.referenceSolution : null;
+  /** The reference solution in full, for a problem that is played; null for one that is answered. */
+  const reference = referenceLines(problem);
   const revealNext = () => {
     if (revealed === 2 && reference !== null) onSolutionRevealed?.();
     setRevealed(revealed + 1);
@@ -41,7 +42,12 @@ export function Hints({ problem, onSolutionRevealed }: Props) {
         {revealed >= 3 && (
           <li>
             <span className="hint-label">{lastLabel}</span>
-            {reference !== null && <p className="moves">{reference}</p>}
+            {reference?.map((line, i) => (
+              <p key={i} className="moves">
+                {line.label && <span className="reference-label">{line.label}</span>}
+                {line.moves}
+              </p>
+            ))}
             <p>{explanation}</p>
           </li>
         )}

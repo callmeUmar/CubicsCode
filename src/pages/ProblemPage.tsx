@@ -8,21 +8,14 @@ import { MoveButtons } from '../components/MoveButtons';
 import { ResultPanel } from '../components/ResultPanel';
 import { SavedAlgorithms } from '../components/SavedAlgorithms';
 import { FACES, type Face, type Move } from '../engine';
-import {
-  PROBLEMS,
-  getProblem,
-  isAnswerProblem,
-  isMatchProblem,
-  resolveProblem,
-  type MatchProblem,
-  type Problem,
-} from '../problems';
+import { getProblem, isAnswerProblem, toPlayable, type Playable, type Problem } from '../problems';
 import { canMove, moveCount } from '../session/session';
 import { formatTime, useAttemptRecorder, useCubeSession, useElapsed } from '../session/useCubeSession';
 import { store } from '../storage';
 import { useProgress } from '../storage/useProgress';
 import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
 import { AnswerProblemView } from './AnswerProblemView';
+import { navFor, type ProblemNav } from './problemNav';
 
 export function ProblemPage() {
   const { id } = useParams();
@@ -37,19 +30,15 @@ export function ProblemPage() {
       </div>
     );
   }
-  if (isAnswerProblem(problem)) {
-    const index = PROBLEMS.indexOf(problem);
-    const link = (other: Problem | undefined) => (other ? `/problems/${other.id}` : undefined);
-    // Keyed so that moving to another problem starts with a clean answer.
-    return (
-      <AnswerProblemView
-        key={problem.id}
-        problem={problem}
-        nav={{ back: { to: '/', label: '← All problems' }, previous: link(PROBLEMS[index - 1]), next: link(PROBLEMS[index + 1]) }}
-      />
-    );
-  }
-  if (!isMatchProblem(problem)) {
+  // Keyed so that moving to another problem starts a fresh attempt or a clean answer.
+  if (isAnswerProblem(problem)) return <AnswerProblemView key={problem.id} problem={problem} nav={navFor(problem)} />;
+  return <PlayablePage key={problem.id} problem={problem} nav={navFor(problem)} />;
+}
+
+/** The page of a problem that is played by turning cubes, or a note that its kind has no page yet. */
+export function PlayablePage({ problem, nav }: { problem: Problem; nav: ProblemNav }) {
+  const play = useMemo(() => toPlayable(problem), [problem]);
+  if (!play) {
     return (
       <div className="page narrow">
         <h1>
@@ -57,38 +46,45 @@ export function ProblemPage() {
         </h1>
         <p>This kind of problem cannot be played yet.</p>
         <p>
-          <Link to="/">Back to the problem list</Link>
+          <Link to={nav.back.to}>{nav.back.label}</Link>
         </p>
       </div>
     );
   }
-  // Keyed so that moving to another problem starts a fresh attempt.
-  return <ProblemView key={problem.id} problem={problem} />;
+  return <PlayView play={play} nav={nav} />;
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
-function ProblemView({ problem }: { problem: MatchProblem }) {
-  const resolved = useMemo(() => resolveProblem(problem), [problem]);
-  const { state, move, double, undo, reset, replay, noteSolutionViewed } = useCubeSession(resolved);
+/**
+ * One or more cubes, all turned by the same moves, taken through one or more
+ * stages. The usual problem is one cube and one stage; a multi problem shows
+ * its cubes side by side, and a chain shows which stage is being worked on.
+ */
+function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
+  const { problem, setup } = play;
+  const { state, move, double, undo, reset, replay, noteSolutionViewed } = useCubeSession(setup);
   const elapsed = useElapsed(state);
   const { progress, recordSolve } = useProgress();
   const { algorithms, save: saveAlgorithm, remove: deleteAlgorithm } = useSavedAlgorithms(problem.id);
   const saveIfAbandoned = useAttemptRecorder(problem, state);
-  const cubeRef = useRef<Cube3DHandle>(null);
+  const cubeRefs = useRef<(Cube3DHandle | null)[]>([]);
   const limitRef = useRef<HTMLElement>(null);
   /** The solve (by its result) whose algorithm has been saved, so it cannot be saved twice. */
   const [savedResult, setSavedResult] = useState<object | null>(null);
 
   const playable = canMove(state);
-  const masked = resolved.mask.some((counts) => !counts);
+  const stageCount = setup.stages.length;
+  const staged = stageCount > 1;
+  const several = setup.starts.length > 1;
+  /** The stage whose goal is on show: the one being worked on, or the last once all are done. */
+  const shownStage = Math.min(state.stage, stageCount - 1);
+  const goals = setup.stages[shownStage].goals;
+  const masked = goals.some(({ mask }) => mask.some((counts) => !counts));
   const allowedFaces = problem.constraints?.allowedMoves;
   const maxMoves = problem.constraints?.maxMoves;
-  const index = PROBLEMS.indexOf(problem);
-  const previous = PROBLEMS[index - 1];
-  const next = PROBLEMS[index + 1];
 
   // Save the solve once, when the result first appears.
   useEffect(() => {
@@ -119,7 +115,7 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
 
   const viewSolution = () => {
     solutionShown();
-    replay('reference', resolved.reference);
+    replay('reference', play.reference);
   };
   const replayOwn = (moves: readonly Move[]) => replay('own', moves);
 
@@ -160,13 +156,30 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [move, double, undo]);
 
+  const cubes = state.cubes.map((cube, i) => (
+    <div className="stage" key={i}>
+      <Cube3D
+        ref={(handle) => {
+          cubeRefs.current[i] = handle;
+        }}
+        state={cube}
+        transition={state.transition}
+      />
+      {several && <p className="stage-label">{play.cubeLabels[i]}</p>}
+      <button type="button" className="button small reset-view" onClick={() => cubeRefs.current[i]?.resetView()}>
+        Reset view
+      </button>
+      <p className="stage-tip muted">Drag to look around</p>
+    </div>
+  ));
+
   return (
     <div className="page problem-page">
       <nav className="problem-nav" aria-label="Problems">
-        <Link to="/">← All problems</Link>
+        <Link to={nav.back.to}>{nav.back.label}</Link>
         <span className="problem-nav-steps">
-          {previous && <Link to={`/problems/${previous.id}`}>Previous</Link>}
-          {next && <Link to={`/problems/${next.id}`}>Next</Link>}
+          {nav.previous && <Link to={nav.previous}>Previous</Link>}
+          {nav.next && <Link to={nav.next}>Next</Link>}
         </span>
       </nav>
 
@@ -187,8 +200,9 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
             {progress[problem.id]?.solved && <span className="solved-badge">✓ Solved</span>}
           </p>
           <p className="description">{problem.description}</p>
-          {problem.constraints && (
+          {(problem.constraints || several) && (
             <ul className="rules" aria-label="Rules for this problem">
+              {several && <li>Every turn is made on all {setup.starts.length} cubes at once.</li>}
               {allowedFaces && <li>Only these faces may be turned: {allowedFaces.join(', ')}.</li>}
               {maxMoves !== undefined && (
                 <li>
@@ -198,12 +212,46 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
             </ul>
           )}
 
-          <h2>Goal</h2>
-          <GoalNet
-            state={resolved.goal}
-            mask={resolved.mask}
-            label={`Goal for ${problem.title}, shown as an unfolded cube${masked ? '. Grey stickers can be any colour' : ''}.`}
-          />
+          {staged && (
+            <>
+              <h2>Stages</h2>
+              <ol className="stage-list">
+                {play.stageTitles.map((title, i) => (
+                  <li
+                    key={i}
+                    className={i < state.stage ? 'done' : i === state.stage ? 'current' : undefined}
+                    aria-current={i === state.stage ? 'step' : undefined}
+                  >
+                    <span className="stage-mark" aria-hidden="true">
+                      {i < state.stage ? '✓' : i + 1}
+                    </span>
+                    {title}
+                    {i < state.stage && <span className="visually-hidden"> (done)</span>}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+
+          <h2>{staged ? `Goal of stage ${shownStage + 1}: ${play.stageTitles[shownStage]}` : several ? 'Goals' : 'Goal'}</h2>
+          {goals.map(({ goal, mask }, i) => {
+            const whose = several ? `${play.cubeLabels[i]} of ${problem.title}` : problem.title;
+            const net = (
+              <GoalNet
+                state={goal}
+                mask={mask}
+                label={`Goal for ${whose}, shown as an unfolded cube${mask.some((counts) => !counts) ? '. Grey stickers can be any colour' : ''}.`}
+              />
+            );
+            return several ? (
+              <figure className="goal-figure" key={i}>
+                <figcaption>{play.cubeLabels[i]}</figcaption>
+                {net}
+              </figure>
+            ) : (
+              <div key={i}>{net}</div>
+            );
+          })}
           <p className="muted caption">
             The cube unfolded: U is the top face, F the front.
             {masked && ' Grey stickers can be any colour.'}
@@ -217,14 +265,15 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
           <SavedAlgorithms algorithms={algorithms} onDelete={(id) => void deleteAlgorithm(id)} />
         </div>
 
-        <section className="panel play" aria-label="Cube">
+        <section className="panel play" aria-label={several ? 'Cubes' : 'Cube'}>
           {state.result && (
             <ResultPanel
-              problem={problem}
-              reference={resolved.reference}
+              scoring={play}
+              reference={play.reference}
               session={state}
               best={progress[problem.id]}
-              nextProblem={next}
+              nav={nav}
+              stageTitles={play.stageTitles}
               algorithmSaved={savedResult === state.result}
               onViewSolution={viewSolution}
               onReplayOwn={replayOwn}
@@ -248,13 +297,14 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
             </section>
           )}
 
-          <div className="stage">
-            <Cube3D ref={cubeRef} state={state.cube} transition={state.transition} />
-            <button type="button" className="button small reset-view" onClick={() => cubeRef.current?.resetView()}>
-              Reset view
-            </button>
-            <p className="stage-tip muted">Drag to look around</p>
-          </div>
+          {staged && state.stage > 0 && !state.result && (
+            <p className="notice" role="status" key={state.stage}>
+              Stage {state.stage} done: {play.stageTitles[state.stage - 1]}. Now stage {state.stage + 1}:{' '}
+              {play.stageTitles[state.stage]}.
+            </p>
+          )}
+
+          {several ? <div className="cube-row">{cubes}</div> : cubes[0]}
 
           <dl className="stats">
             <div>
@@ -268,6 +318,15 @@ function ProblemView({ problem }: { problem: MatchProblem }) {
               <dt>Time</dt>
               <dd>{formatTime(elapsed)}</dd>
             </div>
+            {staged && (
+              <div>
+                <dt>Stage</dt>
+                <dd>
+                  {shownStage + 1}
+                  <span className="stat-limit"> / {stageCount}</span>
+                </dd>
+              </div>
+            )}
           </dl>
 
           <MoveButtons onMove={move} disabled={!playable} allowedFaces={allowedFaces} />

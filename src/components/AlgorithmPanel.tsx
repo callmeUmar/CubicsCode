@@ -8,6 +8,8 @@ interface Props {
   saved: boolean;
   onReplay(moves: readonly Move[]): void;
   onSave(rawMoves: string, simplifiedMoves: string): void;
+  /** For a problem with several stages: their titles. The turns are then also listed stage by stage. */
+  stageTitles?: readonly string[];
 }
 
 /** Copy text to the clipboard. Resolves to false if the browser will not allow it. */
@@ -45,7 +47,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
  * The user's own moves after a solve: every turn as it was made, or the same
  * sequence simplified, with buttons to copy it, replay it on the cube and save it.
  */
-export function AlgorithmPanel({ session, saved, onReplay, onSave }: Props) {
+export function AlgorithmPanel({ session, saved, onReplay, onSave, stageTitles = [] }: Props) {
   const [simplified, setSimplified] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -100,6 +102,22 @@ export function AlgorithmPanel({ session, saved, onReplay, onSave }: Props) {
           </span>
         ))}
       </p>
+      {stageTitles.length > 1 && (
+        <ol className="by-stage" aria-label="Every turn you made, stage by stage">
+          {stageTitles.map((title, stage) => {
+            const turns = session.moves.filter((timed) => timed.stage === stage).map((timed) => timed.move);
+            return (
+              <li key={stage}>
+                <span className="reference-label">
+                  Stage {stage + 1}: {title}
+                </span>
+                <span className="moves">{turns.length > 0 ? formatMoves(turns) : 'no turns'}</span>
+                <span className="muted">{plural(turns.length, 'turn')}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
       <div className="button-row">
         <button
           type="button"

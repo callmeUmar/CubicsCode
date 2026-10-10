@@ -25,13 +25,9 @@ import { OPTION_LETTERS, judgeCount, parseCount, wrongAnswersText } from '../ses
 import type { Transition } from '../session/session';
 import type { AnswerProgress } from '../storage';
 import { useProgress } from '../storage/useProgress';
+import type { ProblemNav } from './problemNav';
 
-/** Where the links around the problem lead. */
-export interface AnswerNav {
-  readonly back: { readonly to: string; readonly label: string };
-  readonly previous?: string;
-  readonly next?: string;
-}
+type AnswerNav = ProblemNav;
 
 interface ViewProps<P extends AnswerProblem> {
   problem: P;

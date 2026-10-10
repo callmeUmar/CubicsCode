@@ -26,8 +26,8 @@ Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
 shows every problem's picture at once. With `npm run dev` only, `/samples` has
-one sample of each kind of problem that is answered instead of played (see
-"Problems that are answered").
+a sample of each newer kind of problem: the three that are answered instead of
+played, one with two cubes turned together, and one solved in stages.
 
 ## How to play
 
@@ -88,6 +88,23 @@ Three kinds of problem have no cube to turn. You look, think and answer:
 
 Such a problem counts as solved once it has been answered correctly. Wrong
 answers given before that are counted and shown in the problem list.
+
+### Several cubes, and stages
+
+Two more kinds are played by turning, on the same page as the usual problems.
+There are no problems of these kinds yet, only samples at `/samples`.
+
+- **Several cubes turned together.** The cubes are shown side by side, each
+  with its own goal. Every turn you make, with the buttons or the keyboard, is
+  made on all of them, and Undo and Reset act on all of them too. There is one
+  move counter and one timer. The problem is solved when every cube matches
+  its goal at the same moment; one cube at its goal is not enough.
+- **Stages.** One cube has several goals in a row, listed under the
+  description. The goal picture shown is the one for the stage you are on. A
+  stage is done the first time its goal is met; the next stage then starts
+  from wherever the cube is, and a stage that is done stays done even if you
+  break it again. The score is the number of moves over all the stages, and
+  after the last stage the Algorithm panel also lists your turns stage by stage.
 
 ## Project layout
 
@@ -180,8 +197,9 @@ at start. Nothing in the app uses the solver yet.
 Every problem has a `kind`. Six kinds are declared in `src/problems/types.ts`.
 **match** (turn the cube until it matches a goal picture) is described first.
 **predict**, **possible** and **cycle** are answered instead of played; see
-"Problems of the answered kinds" below. **multi** and **chain** cannot be
-validated or played yet.
+"Problems of the answered kinds" below. **multi** (several cubes) and
+**chain** (stages) are played like match problems; see "Several cubes, and
+stages" below.
 
 1. Create a file in `src/problems/data/`, for example `11-my-problem.ts`:
 
@@ -364,6 +382,38 @@ out, not the answer itself.
 problems (they are not in `PROBLEMS`), but `npm run validate` checks them and
 lists them under their own heading.
 
+**Several cubes, and stages.** Both kinds have the common fields and these:
+
+```ts
+// multi: several cubes
+kind: 'multi',
+cubes: [
+  { start: { kind: 'scramble', moves: "F U' R'" }, goal: { kind: 'solved' } },
+  { start: { kind: 'scramble', moves: '' }, goal: { kind: 'moves', moves: "R U F'" } },   // each may have a mask
+],
+moveMode: 'shared',                    // one move list turns every cube
+referenceSolutions: ["R U F'"],        // one list when shared; one per cube when 'independent'
+
+// chain: one cube, several stages
+kind: 'chain',
+start: { kind: 'scramble', moves: "L' U2 L U L' U L R U' R' L" },
+stages: [
+  { title: 'The white cross', goal: { kind: 'solved' }, mask: crossMask('D') },
+  { title: 'The bottom layer', goal: { kind: 'solved' }, mask: layerMask('D') },
+  { title: 'The whole cube', goal: { kind: 'solved' } },
+],
+referenceSolutions: ["L'", "R U R'", "L' U' L U' L' U2 L"],   // one per stage, each carrying on from the last
+```
+
+There is no `bestKnownMoves`: the "best known" number shown is the length of
+the reference solutions, all together. Difficulty follows that total.
+
+A multi problem with `moveMode: 'independent'` (each cube has its own moves) is
+validated, but there is no page to play it on yet. A cube may also name a
+`viewFace`, the face meant to point at the viewer; validation checks that some
+sticker that counts is on that face, but for now every cube is drawn from the
+usual angle. Moves always name the cube's own faces, the letters on its centres.
+
 **Constraints** are optional rules on the moves:
 
 ```ts
@@ -478,6 +528,19 @@ fails, naming the problem id and the reason, unless:
 - no two predict problems ask for the same picture from the same start, no two
   possible problems show the same position, and no two cycle problems have
   sequences that do the same to the cube;
+- multi: there are at least two cubes, and no two of them are the same; with
+  shared moves there is one reference and it takes every cube to its own goal,
+  and not every cube is at its goal already; with independent moves there is
+  one reference per cube, each takes its cube to its goal, and no cube starts
+  at its goal; a `viewFace` is a real face with a counted sticker on it;
+- chain: there are at least two stages, each with a title and a reference;
+  played in order, each reference ends with its stage's goal met; no stage is
+  already met when it begins; every stage counts all the stickers the stage
+  before counted, with the same colours; and the references never turn the
+  same face twice in a row, even from the end of one stage to the start of the
+  next, so that the total is what the move counter would show;
+- for both, the references keep to the constraints (the move limit applies to
+  all the moves together), and the difficulty follows the total number of moves;
 - the title, difficulty, at least one tag, the description, all three hint tiers
   and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.
@@ -622,8 +685,9 @@ An **attempt** begins with its first move and ends when the goal is reached
 (`solved: true`) or when it is reset or the page is left (`solved: false`). It is
 stored in the shape a backend could accept as a submission: problem id, puzzle,
 start time, every move in notation with its time in milliseconds since the first
-move, solved, move count and total time. Each move has room for a cube index and
-a stage index, for later problem kinds. `solutionViewed` is true if the
+move, solved, move count and total time. In a problem with stages each move also
+carries the stage it was made in; there is room for a cube index too, for
+problems where each cube has its own moves. `solutionViewed` is true if the
 reference solution had been shown (by the last hint or by View solution, in
 this visit or an earlier one) before the attempt ended, so such attempts can be
 treated as assisted. The most recent 200 attempts are kept.

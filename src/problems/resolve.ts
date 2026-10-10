@@ -12,7 +12,18 @@ import {
 } from '../engine';
 import { matchingOptions, orderByRepeating } from '../engine';
 import { checkReachable, cycleStructure, type PieceCycle, type Reachability } from '../cube3x3';
-import type { CycleProblem, GoalSpec, MatchProblem, PossibleProblem, PredictProblem, StartSpec } from './types';
+import type {
+  ChainProblem,
+  CycleProblem,
+  GoalSpec,
+  MatchProblem,
+  MultiProblem,
+  PossibleProblem,
+  PredictProblem,
+  Problem,
+  StartSpec,
+} from './types';
+import type { Face } from '../engine';
 
 /** A match problem with its start, goal and reference worked out. */
 export interface ResolvedProblem {
@@ -112,4 +123,176 @@ export interface ResolvedCycle {
 export function resolveCycle(problem: CycleProblem): ResolvedCycle {
   const after = applyMoves(solvedState(), problem.sequence);
   return { problem, after, order: orderByRepeating(problem.sequence), cycles: cycleStructure(after) };
+}
+
+// --- Several cubes, several stages -----------------------------------------
+
+/** One cube of a multi problem, worked out. */
+export interface ResolvedMultiCube {
+  readonly start: CubeState;
+  readonly goal: CubeState;
+  readonly mask: Mask;
+  /** Which face points at the viewer; F unless the problem says otherwise. */
+  readonly viewFace: Face;
+}
+
+export interface ResolvedMulti {
+  readonly problem: MultiProblem;
+  readonly cubes: readonly ResolvedMultiCube[];
+  /** One list when the moves are shared; one per cube when they are independent. */
+  readonly references: readonly (readonly Move[])[];
+  readonly constraints: Constraints | undefined;
+}
+
+export function resolveMulti(problem: MultiProblem): ResolvedMulti {
+  return {
+    problem,
+    cubes: problem.cubes.map((cube) => ({
+      start: resolveStart(cube.start),
+      goal: resolveGoal(cube.goal),
+      mask: cube.mask ?? fullMask(),
+      viewFace: cube.viewFace ?? 'F',
+    })),
+    references: problem.referenceSolutions.map((moves) => parseMoves(moves)),
+    constraints: problem.constraints,
+  };
+}
+
+export interface ResolvedChainStage {
+  readonly title: string;
+  readonly goal: CubeState;
+  readonly mask: Mask;
+  readonly reference: readonly Move[];
+  /** The cube when this stage begins, if the reference solutions are followed. */
+  readonly before: CubeState;
+  /** The cube when this stage's reference has been played. */
+  readonly after: CubeState;
+}
+
+export interface ResolvedChain {
+  readonly problem: ChainProblem;
+  readonly start: CubeState;
+  readonly stages: readonly ResolvedChainStage[];
+  readonly constraints: Constraints | undefined;
+}
+
+export function resolveChain(problem: ChainProblem): ResolvedChain {
+  const start = resolveStart(problem.start);
+  let cube = start;
+  const stages = problem.stages.map((stage, i): ResolvedChainStage => {
+    const reference = parseMoves(problem.referenceSolutions[i] ?? '');
+    const before = cube;
+    cube = applyMoves(before, reference);
+    return { title: stage.title, goal: resolveGoal(stage.goal), mask: stage.mask ?? fullMask(), reference, before, after: cube };
+  });
+  return { problem, start, stages, constraints: problem.constraints };
+}
+
+// --- What the play page needs, whatever the kind ----------------------------
+
+/** What each cube must look like for a stage to be done. One entry per cube. */
+export interface StageGoals {
+  readonly goals: readonly { readonly goal: CubeState; readonly mask: Mask }[];
+}
+
+/**
+ * One or more cubes, all turned by the same moves, taken through one or more
+ * stages. A match problem is one cube and one stage; a multi problem with
+ * shared moves is several cubes and one stage; a chain is one cube and several stages.
+ */
+export interface PlaySetup {
+  readonly starts: readonly CubeState[];
+  readonly stages: readonly StageGoals[];
+  readonly constraints: Constraints | undefined;
+}
+
+/** A problem that is played by turning, with everything its page needs. */
+export interface Playable {
+  readonly problem: MatchProblem | MultiProblem | ChainProblem;
+  readonly setup: PlaySetup;
+  /** A name for each cube when there are several ("Cube 1"); empty for a single cube. */
+  readonly cubeLabels: readonly string[];
+  /** The title of each stage when there are several; empty for a single stage. */
+  readonly stageTitles: readonly string[];
+  /** The reference solution from start to finish. */
+  readonly reference: readonly Move[];
+  /** The same, one list per stage. */
+  readonly referenceByStage: readonly (readonly Move[])[];
+  /** The length of the reference: the shortest way we know from start to finish. */
+  readonly bestKnownMoves: number;
+  readonly provenOptimal: boolean;
+}
+
+/**
+ * A problem as the play page takes it, or null for a problem that is not
+ * played by turning cubes together: the kinds that are answered, and a multi
+ * problem with independent moves, which has no page yet.
+ */
+export function toPlayable(problem: Problem): Playable | null {
+  switch (problem.kind) {
+    case 'match': {
+      const { start, goal, mask, reference, constraints } = resolveProblem(problem);
+      return {
+        problem,
+        setup: { starts: [start], stages: [{ goals: [{ goal, mask }] }], constraints },
+        cubeLabels: [],
+        stageTitles: [],
+        reference,
+        referenceByStage: [reference],
+        bestKnownMoves: problem.bestKnownMoves,
+        provenOptimal: problem.provenOptimal === true,
+      };
+    }
+    case 'multi': {
+      if (problem.moveMode !== 'shared') return null;
+      const { cubes, references, constraints } = resolveMulti(problem);
+      const reference = references[0] ?? [];
+      return {
+        problem,
+        setup: { starts: cubes.map((cube) => cube.start), stages: [{ goals: cubes.map(({ goal, mask }) => ({ goal, mask })) }], constraints },
+        cubeLabels: cubes.map((_, i) => `Cube ${i + 1}`),
+        stageTitles: [],
+        reference,
+        referenceByStage: [reference],
+        bestKnownMoves: reference.length,
+        provenOptimal: false,
+      };
+    }
+    case 'chain': {
+      const { start, stages, constraints } = resolveChain(problem);
+      const reference = stages.flatMap((stage) => stage.reference);
+      return {
+        problem,
+        setup: { starts: [start], stages: stages.map(({ goal, mask }) => ({ goals: [{ goal, mask }] })), constraints },
+        cubeLabels: [],
+        stageTitles: stages.map((stage) => stage.title),
+        reference,
+        referenceByStage: stages.map((stage) => stage.reference),
+        bestKnownMoves: reference.length,
+        provenOptimal: false,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The reference solution of a played problem as lines of text, for showing in
+ * full: one line, or one per cube or stage with its name in front. Null for a
+ * problem that has no moves to show.
+ */
+export function referenceLines(problem: Problem): { readonly label: string | null; readonly moves: string }[] | null {
+  switch (problem.kind) {
+    case 'match':
+      return [{ label: null, moves: problem.referenceSolution }];
+    case 'multi':
+      return problem.moveMode === 'shared'
+        ? [{ label: null, moves: problem.referenceSolutions[0] ?? '' }]
+        : problem.referenceSolutions.map((moves, i) => ({ label: `Cube ${i + 1}`, moves }));
+    case 'chain':
+      return problem.referenceSolutions.map((moves, i) => ({ label: `Stage ${i + 1}: ${problem.stages[i]?.title ?? ''}`, moves }));
+    default:
+      return null;
+  }
 }

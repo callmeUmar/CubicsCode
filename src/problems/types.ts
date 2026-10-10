@@ -3,9 +3,8 @@
  * adding a file in ./data and listing it in ./index.ts.
  *
  * Every problem has the common fields below plus the fields of its `kind`.
- * All six kinds are declared here. "match", "predict", "possible" and "cycle"
- * are implemented; the validator rejects "multi" and "chain" until their step
- * lands.
+ * All six kinds are declared here and can be validated. Every kind can be
+ * played except "multi" with independent moves, whose page comes later.
  */
 import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
@@ -19,8 +18,8 @@ export type Puzzle = (typeof PUZZLES)[number];
 export const KINDS = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'] as const;
 export type Kind = (typeof KINDS)[number];
 
-/** The kinds the app can validate and play today. */
-export const IMPLEMENTED_KINDS: readonly Kind[] = ['match', 'predict', 'possible', 'cycle'];
+/** The kinds the validator knows how to check. */
+export const IMPLEMENTED_KINDS: readonly Kind[] = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'];
 
 export const DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
@@ -245,34 +244,55 @@ export interface CycleProblem extends ProblemBase {
 export interface MultiCube {
   readonly start: StartSpec;
   readonly goal: GoalSpec;
+  /** Which goal stickers count for this cube. Omit it and every sticker counts. */
   readonly mask?: Mask;
-  /** Which face points at the viewer. Defaults to F. */
+  /**
+   * Which face of this cube points at the viewer. Defaults to F. It says how
+   * the cube is shown, not how its moves are written: moves always name the
+   * cube's own faces, the letters on its centres. At least one sticker that
+   * counts must be on this face.
+   */
   readonly viewFace?: Face;
 }
 
-/** Several cubes at once, turned together or one by one. */
+/**
+ * Several cubes at once.
+ *
+ *  - "shared": one move list turns every cube. Solved when every cube matches
+ *    its own goal at the same moment.
+ *  - "independent": each cube has its own move list. (Validated, but there is
+ *    no page to play it on yet.)
+ */
 export interface MultiProblem extends ProblemBase {
   readonly kind: 'multi';
+  /** Two or more. */
   readonly cubes: readonly MultiCube[];
-  /** "shared": one move list turns every cube. "independent": each cube has its own. */
   readonly moveMode: 'shared' | 'independent';
-  /** One sequence when shared; one per cube when independent. */
+  /** One sequence when shared; one per cube, in the order of `cubes`, when independent. */
   readonly referenceSolutions: readonly string[];
+  /** allowedMoves applies to every move list; maxMoves to all the moves together. */
   readonly constraints?: Constraints;
 }
 
 export interface ChainStage {
+  /** What this stage makes, in a few words: "The white cross". */
   readonly title: string;
   readonly goal: GoalSpec;
+  /** Which goal stickers count. It must include everything the stage before counted, with the same colours. */
   readonly mask?: Mask;
 }
 
-/** One cube taken through several goals in order, each continuing from the last. */
+/**
+ * One cube taken through several goals in order. A stage is done the first
+ * time its goal is met; the next stage then starts from wherever the cube is.
+ * The score is the total number of moves.
+ */
 export interface ChainProblem extends ProblemBase {
   readonly kind: 'chain';
   readonly start: StartSpec;
+  /** Two or more. */
   readonly stages: readonly ChainStage[];
-  /** One sequence per stage. */
+  /** One sequence per stage, each continuing from where the one before ends. */
   readonly referenceSolutions: readonly string[];
   readonly constraints?: Constraints;
 }

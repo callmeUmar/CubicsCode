@@ -6,6 +6,12 @@
  * An attempt begins with its first move and ends when the goal is reached or
  * the user resets. Every turn is recorded with its time, including the turns
  * that Undo makes. Nothing is ever removed from the record.
+ *
+ * In general an attempt has one or more cubes, all turned by the same moves,
+ * and one or more stages. A stage is done the first time every cube matches
+ * what that stage asks of it; the next stage then starts from wherever the
+ * cubes are, and a stage that is done stays done. The attempt is solved when
+ * the last stage is done. The usual problem is one cube and one stage.
  */
 import {
   applyMove,
@@ -17,14 +23,26 @@ import {
   type Face,
   type Move,
 } from '../engine';
-import type { ResolvedProblem } from '../problems';
+import type { PlaySetup, ResolvedProblem } from '../problems';
+
+/** The general form of what a session runs: cubes turned together through stages. */
+export type SessionSetup = PlaySetup;
 
 /**
- * What a session needs to know about the cube it runs: where it starts, what
- * counts as done, and the rules on moves. A resolved match problem has all of
- * it; anything else that only wants a cube to play a sequence on can supply it too.
+ * What a session can be started from: the general form, or simply one cube
+ * with one goal, as a resolved match problem has it.
  */
-export type SessionProblem = Pick<ResolvedProblem, 'start' | 'goal' | 'mask' | 'constraints'>;
+export type SessionProblem = Pick<ResolvedProblem, 'start' | 'goal' | 'mask' | 'constraints'> | SessionSetup;
+
+/** Any session problem in the general form. */
+export function toSetup(problem: SessionProblem): SessionSetup {
+  if ('starts' in problem) return problem;
+  return {
+    starts: [problem.start],
+    stages: [{ goals: [{ goal: problem.goal, mask: problem.mask }] }],
+    constraints: problem.constraints,
+  };
+}
 
 export type SessionStatus =
   /** No move made yet; the timer has not started. */
@@ -51,6 +69,8 @@ export interface TimedMove {
   readonly move: Move;
   /** Milliseconds since the attempt's first move (which is at 0). */
   readonly t: number;
+  /** In a problem with several stages: the stage the turn was made in, counting from 0. */
+  readonly stage?: number;
 }
 
 export interface SolveSummary {
@@ -72,7 +92,12 @@ export interface Replay {
 }
 
 export interface SessionState {
+  /** The cube, or the first of them when there are several. */
   readonly cube: CubeState;
+  /** Every cube, in the problem's order. They are all turned by the same moves. */
+  readonly cubes: readonly CubeState[];
+  /** How many stages are done. It never goes down, and equals the number of stages once the attempt is solved. */
+  readonly stage: number;
   /** Every turn of this attempt in the order it was made, undo turns included. */
   readonly moves: readonly TimedMove[];
   /** The turns Undo can still take back, most recent last. */
@@ -120,8 +145,11 @@ export type SessionAction =
   | { readonly type: 'replayStep' };
 
 export function initialSession(problem: SessionProblem, seq = 0, solutionViewed = false): SessionState {
+  const { starts } = toSetup(problem);
   return {
-    cube: problem.start,
+    cube: starts[0],
+    cubes: starts,
+    stage: 0,
     moves: [],
     undoStack: [],
     status: 'ready',
@@ -145,6 +173,13 @@ export function moveCount(state: SessionState): number {
 }
 
 export function createSessionReducer(problem: SessionProblem, options: SessionOptions = {}) {
+  const setup = toSetup(problem);
+  /** Whether turns are recorded with their stage: only when there is more than one. */
+  const staged = setup.stages.length > 1;
+  /** Whether every cube matches what a stage asks of it. */
+  const stageMet = (cubes: readonly CubeState[], stage: number) =>
+    setup.stages[stage].goals.every(({ goal, mask }, i) => matchesGoal(cubes[i], goal, mask));
+
   /**
    * Put a turn to the judge. A refused turn changes nothing but the notice.
    * An accepted turn is made and recorded, and then either reaches the goal,
@@ -160,20 +195,28 @@ export function createSessionReducer(problem: SessionProblem, options: SessionOp
     const judgement = judgeMove(
       state.moves.map((m) => m.move),
       turn,
-      problem.constraints,
+      setup.constraints,
     );
     if (!judgement.accepted) {
       return { ...state, rejected: { face: judgement.face, seq: (state.rejected?.seq ?? 0) + 1 } };
     }
 
-    const cube = applyMove(state.cube, turn);
+    const cubes = state.cubes.map((cube) => applyMove(cube, turn));
     const startedAt = state.startedAt ?? now;
-    const moves = [...state.moves, { move: turn, t: now - startedAt }];
-    // Reaching the goal with too many moves does not count as solving it.
-    const solved = !judgement.overLimit && matchesGoal(cube, problem.goal, problem.mask);
+    const timed: TimedMove = staged ? { move: turn, t: now - startedAt, stage: state.stage } : { move: turn, t: now - startedAt };
+    const moves = [...state.moves, timed];
+    // A turn can finish a stage, and with it any later stage whose goal happens to be met already.
+    // Reaching a goal with too many moves does not count.
+    let stage = state.stage;
+    if (!judgement.overLimit) {
+      while (stage < setup.stages.length && stageMet(cubes, stage)) stage++;
+    }
+    const solved = !judgement.overLimit && stage === setup.stages.length;
     return {
       ...state,
-      cube,
+      cube: cubes[0],
+      cubes,
+      stage,
       moves,
       undoStack,
       startedAt,
@@ -204,14 +247,15 @@ export function createSessionReducer(problem: SessionProblem, options: SessionOp
         return afterTurn(state, invertMove(last), state.undoStack.slice(0, -1), action.now, false);
       }
       case 'reset':
-        return initialSession(problem, state.transition.seq + 1, state.solutionViewed);
+        return initialSession(setup, state.transition.seq + 1, state.solutionViewed);
       case 'solutionViewed':
         return state.solutionViewed ? state : { ...state, solutionViewed: true };
       case 'replayStart':
         if (state.result === null && !options.replayAnytime) return state;
         return {
           ...state,
-          cube: problem.start,
+          cube: setup.starts[0],
+          cubes: setup.starts,
           status: action.moves.length === 0 ? 'replayed' : 'replaying',
           canDouble: false,
           solutionViewed: state.solutionViewed || action.source === 'reference',
@@ -222,9 +266,11 @@ export function createSessionReducer(problem: SessionProblem, options: SessionOp
         if (state.status !== 'replaying' || !state.replay) return state;
         const move = state.replay.moves[state.replay.index];
         const index = state.replay.index + 1;
+        const cubes = state.cubes.map((cube) => applyMove(cube, move));
         return {
           ...state,
-          cube: applyMove(state.cube, move),
+          cube: cubes[0],
+          cubes,
           replay: { ...state.replay, index },
           status: index === state.replay.moves.length ? 'replayed' : 'replaying',
           transition: { seq: state.transition.seq + 1, kind: 'turn', move },

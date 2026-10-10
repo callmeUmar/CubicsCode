@@ -1,13 +1,14 @@
 /**
- * /samples: the dev-only samples of the kinds that are answered and not
- * played, each as a gallery card in review mode and as a page that can be
- * tried. Development builds only: App.tsx loads this file through a dynamic
+ * /samples: the dev-only samples of the newer kinds of problem, each as a
+ * gallery card in review mode and as a page that can be tried. Development builds only: App.tsx loads this file through a dynamic
  * import that a production build drops.
  */
 import { useState } from 'react';
 import { Link, Route, Routes, useParams } from 'react-router-dom';
 import { ProblemCard } from '../components/ProblemCard';
 import { AnswerProblemView } from '../pages/AnswerProblemView';
+import { PlayablePage } from '../pages/ProblemPage';
+import type { ProblemNav } from '../pages/problemNav';
 import { isAnswerProblem } from '../problems';
 import { SAMPLE_PROBLEMS } from './samples';
 
@@ -33,9 +34,9 @@ function SampleList() {
         <p className="muted">{SAMPLE_PROBLEMS.length} samples · development only</p>
       </div>
       <p className="samples-note">
-        These are not problems. They are here so that the three kinds of problem that are answered instead of played can be
-        tried before real ones are written. They are not in the problem list, are not counted, and are left out of a
-        production build. Open one to try it.
+        These are not problems. They are here so that the newer kinds of problem can be tried before real ones are
+        written: three that are answered instead of played, one with two cubes turned together, and one solved in stages.
+        They are not in the problem list, are not counted, and are left out of a production build. Open one to try it.
       </p>
       <div className="chips" role="group" aria-label="How the cards are shown">
         <button type="button" className="chip" aria-pressed={reviewing} onClick={() => setReviewing(true)}>
@@ -66,7 +67,7 @@ function SamplePlay() {
   const { id } = useParams();
   const index = SAMPLE_PROBLEMS.findIndex((sample) => sample.id === id);
   const problem = SAMPLE_PROBLEMS[index];
-  if (!problem || !isAnswerProblem(problem)) {
+  if (!problem) {
     return (
       <div className="page narrow">
         <h1>Sample not found</h1>
@@ -78,15 +79,14 @@ function SamplePlay() {
   }
   const previous = SAMPLE_PROBLEMS[index - 1];
   const next = SAMPLE_PROBLEMS[index + 1];
-  return (
-    <AnswerProblemView
-      key={problem.id}
-      problem={problem}
-      nav={{
-        back: { to: '/samples', label: '← All samples' },
-        previous: previous && linkTo(previous.id),
-        next: next && linkTo(next.id),
-      }}
-    />
+  const nav: ProblemNav = {
+    back: { to: '/samples', label: '← All samples' },
+    previous: previous && linkTo(previous.id),
+    next: next && linkTo(next.id),
+  };
+  return isAnswerProblem(problem) ? (
+    <AnswerProblemView key={problem.id} problem={problem} nav={nav} />
+  ) : (
+    <PlayablePage key={problem.id} problem={problem} nav={nav} />
   );
 }

@@ -1024,3 +1024,44 @@ left open for the owner.
   review code in the bundle.
 - Commits: the owner committed the work as 18c9176 ("Step 10"); the approval was
   then recorded as "Stage 2 – Step 10: Batch 5: New formats".
+
+### 2026-10-09 – Step 11: Multi-cube (shared moves) and chain (infrastructure)
+
+- The last two kinds now validate, and two of their three forms can be played: multi
+  with shared moves (several cubes, every turn made on all of them) and chain (one
+  cube taken through several goals in order). Multi with independent moves is
+  validated only; its page is Step 14's. No problems of these kinds were added.
+- The session engine was generalised instead of copied: an attempt is one or more
+  cubes turned by the same moves, taken through one or more stages. A match problem
+  is one cube and one stage, so the existing pages run on the same code. A stage is
+  done the first time every cube meets it and then stays done; one turn can finish
+  several stages; the move limit applies to the whole attempt. All 48 earlier
+  session tests pass unchanged.
+- The problem page was reworked around that: cubes side by side with one counter and
+  one timer for multi; a stage list, the current stage's goal, a notice when a stage
+  is done and a Stage figure for chain. Undo, Reset, the keyboard, the result panel,
+  View solution, the Algorithm panel, saved algorithms and progress work for both.
+  The Algorithm panel lists the turns stage by stage for a chain.
+- Validator. Multi: at least two cubes, no two the same; the reference (one list, or
+  one per cube) takes every cube to its goal; something is left to solve; a viewFace
+  is a real face with a counted sticker on it. Chain: at least two titled stages; the
+  references, played in order, each end with their stage met; no stage is met before
+  it begins; goals nest (a later stage keeps every sticker an earlier one counted,
+  with the same colours); no face is turned twice in a row, even across two stages.
+  Both: constraints (the move limit is on all the moves together), difficulty by the
+  total, duplicates across the set. Every check has a broken fixture.
+- Attempts record the stage of each move. The summary table shows the total moves for
+  both kinds.
+- Gallery cards for both, and review details with a replay that shows every cube, or
+  every stage with a tick as it is reached.
+- Dev-only samples at `/samples`: Twin Cubes (two cubes, one three-move sequence that
+  solves the first and makes the second's pattern) and Three Stages (white cross,
+  bottom layer, whole cube; 11 moves).
+- Not done here, on purpose: showing a cube with its viewFace towards the viewer. The
+  field is typed, validated and carried through, but every cube is still drawn from
+  the usual angle; changing the cameras is part of what Step 14 has to report on
+  before any code is written. A replay for independent moves is left to Step 14 too.
+- Checks: `npm test` 530 passed (487 before), about 11 s; `npm run validate` exit 0,
+  53 of 53 and 6 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
+  review code in the bundle.
+- Not committed; waiting for approval. Step 12 has not been started.

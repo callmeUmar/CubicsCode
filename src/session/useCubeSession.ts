@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Move } from '../engine';
-import type { MatchProblem } from '../problems';
+import type { Problem } from '../problems';
 import { store } from '../storage';
 import { buildAttempt } from './attempt';
 import {
@@ -52,7 +52,7 @@ export function useCubeSession(problem: SessionProblem, options?: SessionOptions
  * goal is reached. The returned function stores an unfinished attempt as
  * abandoned; call it before Reset. It also runs by itself when the page is left.
  */
-export function useAttemptRecorder(problem: MatchProblem, state: SessionState): () => void {
+export function useAttemptRecorder(problem: Pick<Problem, 'id' | 'puzzle'>, state: SessionState): () => void {
   const latest = useRef(state);
   latest.current = state;
 

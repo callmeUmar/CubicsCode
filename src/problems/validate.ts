@@ -16,8 +16,12 @@ import {
   parseMoves,
   solvedState,
   stateToString,
+  STICKERS,
   STICKER_COUNT,
   type Constraints,
+  type CubeState,
+  type Mask,
+  type Move,
 } from '../engine';
 import {
   EFFECT_SHAPES,
@@ -29,11 +33,15 @@ import {
   reachabilityProblems,
 } from '../cube3x3';
 import {
+  resolveChain,
   resolveCycle,
+  resolveMulti,
   resolvePossible,
   resolvePredict,
   resolveProblem,
+  type ResolvedChain,
   type ResolvedCycle,
+  type ResolvedMulti,
   type ResolvedPossible,
   type ResolvedPredict,
   type ResolvedProblem,
@@ -47,8 +55,10 @@ import {
   SKILL_TAGS,
   difficultyForMoves,
   expectedDifficulty,
+  type ChainProblem,
   type CycleProblem,
   type MatchProblem,
+  type MultiProblem,
   type PossibleProblem,
   type PredictProblem,
   type Problem,
@@ -472,6 +482,192 @@ function checkCycle(problem: CycleProblem, reasons: string[]): void {
   if (resolved.order === 1) reasons.push('the sequence leaves the cube solved after one go, so there is nothing to count');
 }
 
+// --- Several cubes, several stages -------------------------------------------
+
+/** The rule every kind measured in moves shares: Easy, Medium or Hard by the total, unless a note says why not. */
+function checkDifficultyByMoves(problem: Problem, total: number, reasons: string[]): void {
+  const expected = difficultyForMoves(total);
+  if (DIFFICULTIES.includes(problem.difficulty) && problem.difficulty !== expected && !isText(problem.difficultyNote)) {
+    reasons.push(
+      `difficulty is ${problem.difficulty} but ${plural(total)} in all means ${expected} by the rule; change it or give the reason in difficultyNote`,
+    );
+  }
+}
+
+/** Checks a set of move lists against the constraints: each list for the faces it turns, all together for the limit. */
+function checkReferencesAgainstConstraints(
+  constraints: Constraints | undefined,
+  lists: readonly (readonly Move[])[],
+  reasons: string[],
+): void {
+  if (!checkConstraintShape(constraints, reasons) || !constraints) return;
+  const total = lists.reduce((sum, list) => sum + list.length, 0);
+  for (const list of lists) {
+    // The limit is on all the moves together, so each list is checked for its faces only.
+    for (const violation of constraintViolations(list, { allowedMoves: constraints.allowedMoves })) {
+      reasons.push(`a reference solution ${violation}`);
+    }
+  }
+  if (constraints.maxMoves !== undefined && constraints.maxMoves < total) {
+    reasons.push(`maxMoves is ${constraints.maxMoves} but the reference solutions need ${plural(total)} in all, so no known solution fits the limit`);
+  }
+}
+
+const samePuzzle = (a: { start: CubeState; goal: CubeState; mask: Mask }, b: typeof a) =>
+  stateToString(a.start) === stateToString(b.start) &&
+  a.mask.every((counts, i) => counts === b.mask[i] && (!counts || a.goal[i] === b.goal[i]));
+
+function checkMulti(problem: MultiProblem, reasons: string[]): void {
+  checkProvenance(problem, ['cubes', 'reference'], reasons);
+  if (problem.moveMode !== 'shared' && problem.moveMode !== 'independent') {
+    reasons.push(`moveMode must be "shared" or "independent" (got ${quoted(problem.moveMode)})`);
+    return;
+  }
+  const shared = problem.moveMode === 'shared';
+  const cubeCount = Array.isArray(problem.cubes) ? problem.cubes.length : 0;
+  if (cubeCount < 2) {
+    reasons.push(`needs at least two cubes (got ${cubeCount})`);
+    return;
+  }
+  const solutionCount = Array.isArray(problem.referenceSolutions) ? problem.referenceSolutions.length : 0;
+  if (shared && solutionCount !== 1) {
+    reasons.push(`shared moves need exactly one reference solution (got ${solutionCount})`);
+    return;
+  }
+  if (!shared && solutionCount !== cubeCount) {
+    reasons.push(`independent moves need one reference solution per cube (${cubeCount} cubes, ${solutionCount} solutions)`);
+    return;
+  }
+
+  let resolved: ResolvedMulti;
+  try {
+    resolved = resolveMulti(problem);
+  } catch (error) {
+    reasons.push(`cubes or reference solutions cannot be read: ${(error as Error).message}`);
+    return;
+  }
+  const { cubes, references, constraints } = resolved;
+  const wrongMask = cubes.findIndex((cube) => cube.mask.length !== STICKER_COUNT);
+  if (wrongMask >= 0) {
+    reasons.push(`cube ${wrongMask + 1}: mask must have ${STICKER_COUNT} entries (got ${cubes[wrongMask].mask.length})`);
+    return;
+  }
+
+  cubes.forEach((cube, i) => {
+    const name = `cube ${i + 1}`;
+    // --- Real cubes ---
+    for (const problem of reachabilityProblems(cube.start)) reasons.push(`the start of ${name} ${problem}`);
+    if (cube.mask.every((counts) => counts)) {
+      for (const problem of reachabilityProblems(cube.goal)) reasons.push(`the goal of ${name} ${problem}`);
+    }
+    // --- The face shown to the viewer must have something to show ---
+    if (!FACES.includes(cube.viewFace)) {
+      reasons.push(`${name}: viewFace must be one of ${FACES.join(', ')} (got ${quoted(cube.viewFace)})`);
+    } else if (!STICKERS.some((sticker) => sticker.face === cube.viewFace && cube.mask[sticker.index])) {
+      reasons.push(`${name}: its viewFace is ${cube.viewFace}, but none of the stickers that count are on that face`);
+    }
+    // --- The same cube twice asks nothing new ---
+    for (let other = 0; other < i; other++) {
+      if (samePuzzle(cubes[other], cube)) reasons.push(`cubes ${other + 1} and ${i + 1} are the same: same start, goal and mask`);
+    }
+  });
+
+  // --- The reference must work: one list for every cube, or one list each ---
+  const startsDone = cubes.map((cube) => matchesGoal(cube.start, cube.goal, cube.mask));
+  if (shared) {
+    if (startsDone.every(Boolean)) reasons.push('every cube already matches its goal at the start, so there is nothing to solve');
+    cubes.forEach((cube, i) => {
+      if (!matchesGoal(applyMoves(cube.start, references[0]), cube.goal, cube.mask)) {
+        reasons.push(`the reference solution does not take cube ${i + 1} to its goal`);
+      }
+    });
+  } else {
+    cubes.forEach((cube, i) => {
+      if (startsDone[i]) reasons.push(`cube ${i + 1} already matches its goal at the start, so there is nothing to solve on it`);
+      if (!matchesGoal(applyMoves(cube.start, references[i]), cube.goal, cube.mask)) {
+        reasons.push(`the reference solution for cube ${i + 1} does not take it to its goal`);
+      }
+    });
+  }
+  references.forEach((reference, i) => {
+    const repeat = sameFaceTwice(reference, reference.map(formatMove));
+    if (repeat) {
+      reasons.push(`the reference solution${shared ? '' : ` for cube ${i + 1}`} turns the same face twice in a row (${repeat})`);
+    }
+  });
+
+  checkReferencesAgainstConstraints(constraints, references, reasons);
+  checkDifficultyByMoves(problem, references.reduce((sum, reference) => sum + reference.length, 0), reasons);
+}
+
+function checkChain(problem: ChainProblem, reasons: string[]): void {
+  checkProvenance(problem, ['start', 'stages', 'reference'], reasons);
+  const stageCount = Array.isArray(problem.stages) ? problem.stages.length : 0;
+  if (stageCount < 2) {
+    reasons.push(`needs at least two stages (got ${stageCount})`);
+    return;
+  }
+  const solutionCount = Array.isArray(problem.referenceSolutions) ? problem.referenceSolutions.length : 0;
+  if (solutionCount !== stageCount) {
+    reasons.push(`needs one reference solution per stage (${stageCount} stages, ${solutionCount} solutions)`);
+    return;
+  }
+  problem.stages.forEach((stage, i) => {
+    if (!isText(stage?.title)) reasons.push(`stage ${i + 1} has no title`);
+  });
+
+  let resolved: ResolvedChain;
+  try {
+    resolved = resolveChain(problem);
+  } catch (error) {
+    reasons.push(`start, stages or reference solutions cannot be read: ${(error as Error).message}`);
+    return;
+  }
+  const { start, stages, constraints } = resolved;
+  const name = (i: number) => `stage ${i + 1} (${quoted(stages[i].title)})`;
+  const wrongMask = stages.findIndex((stage) => stage.mask.length !== STICKER_COUNT);
+  if (wrongMask >= 0) {
+    reasons.push(`${name(wrongMask)}: mask must have ${STICKER_COUNT} entries (got ${stages[wrongMask].mask.length})`);
+    return;
+  }
+
+  for (const problem of reachabilityProblems(start)) reasons.push(`the start ${problem}`);
+  stages.forEach((stage, i) => {
+    if (stage.mask.every((counts) => counts)) {
+      for (const problem of reachabilityProblems(stage.goal)) reasons.push(`the goal of ${name(i)} ${problem}`);
+    }
+
+    // --- Goals nest: a later stage never lets go of what an earlier one made ---
+    if (i > 0) {
+      const earlier = stages[i - 1];
+      const lost = earlier.mask.filter((counted, k) => counted && (!stage.mask[k] || stage.goal[k] !== earlier.goal[k])).length;
+      if (lost > 0) {
+        reasons.push(
+          `${name(i)} does not include the goal of stage ${i}: ${lost} ${lost === 1 ? 'sticker that counted there no longer counts or has' : 'stickers that counted there no longer count or have'} another colour`,
+        );
+      }
+    }
+
+    // --- Each reference does its stage's work, and there is work to do ---
+    if (stage.reference.length === 0) {
+      reasons.push(`the reference solution for ${name(i)} has no moves`);
+    } else if (matchesGoal(stage.before, stage.goal, stage.mask)) {
+      reasons.push(`${name(i)} is already met when it begins, so there is nothing to do in it`);
+    }
+    if (!matchesGoal(stage.after, stage.goal, stage.mask)) {
+      reasons.push(`the reference solution for ${name(i)} does not reach that stage's goal`);
+    }
+  });
+
+  // The score is the total, so the lists must count as their lengths add up: no face twice in a row, even across stages.
+  const whole = stages.flatMap((stage) => stage.reference);
+  const repeat = sameFaceTwice(whole, whole.map(formatMove));
+  if (repeat) reasons.push(`the reference solutions turn the same face twice in a row (${repeat})`);
+
+  checkReferencesAgainstConstraints(constraints, [whole], reasons);
+  checkDifficultyByMoves(problem, whole.length, reasons);
+}
+
 /** Every reason this one problem is not acceptable. Empty means it passed. */
 export function validateProblem(problem: Problem): string[] {
   const reasons: string[] = [];
@@ -489,6 +685,10 @@ export function validateProblem(problem: Problem): string[] {
     checkPossible(problem, reasons);
   } else if (problem.kind === 'cycle') {
     checkCycle(problem, reasons);
+  } else if (problem.kind === 'multi') {
+    checkMulti(problem, reasons);
+  } else if (problem.kind === 'chain') {
+    checkChain(problem, reasons);
   }
   return reasons;
 }
@@ -502,7 +702,11 @@ export function validateProblem(problem: Problem): string[] {
  *  - predict: the start and the picture the sequence makes
  *  - possible: the position
  *  - cycle: what the sequence does to the cube (two spellings of the same thing count as one)
+ *  - multi: the move mode, and every cube's start and goal on the stickers that count, in order
+ *  - chain: the start, and every stage's goal on the stickers that count, in order
  */
+const counted = (goal: CubeState, mask: Mask) => goal.map((color, i) => (mask[i] ? color : '.')).join('');
+
 function puzzleKey(problem: Problem): { readonly key: string; readonly same: string } | null {
   try {
     switch (problem.kind) {
@@ -522,6 +726,22 @@ function puzzleKey(problem: Problem): { readonly key: string; readonly same: str
         return { key: `possible ${stateToString(resolvePossible(problem).position)}`, same: 'shows the same position as' };
       case 'cycle':
         return { key: `cycle ${stateToString(resolveCycle(problem).after)}`, same: 'has a sequence that does the same to the cube as the one in' };
+      case 'multi': {
+        const { cubes } = resolveMulti(problem);
+        if (cubes.some((cube) => cube.mask.length !== STICKER_COUNT)) return null;
+        return {
+          key: `multi ${problem.moveMode} ${cubes.map((cube) => `${stateToString(cube.start)}>${counted(cube.goal, cube.mask)}`).join(' ')}`,
+          same: 'has the same cubes, with the same starts and goals, as',
+        };
+      }
+      case 'chain': {
+        const { start, stages } = resolveChain(problem);
+        if (stages.some((stage) => stage.mask.length !== STICKER_COUNT)) return null;
+        return {
+          key: `chain ${stateToString(start)}>${stages.map((stage) => counted(stage.goal, stage.mask)).join('>')}`,
+          same: 'has the same start and the same stages as',
+        };
+      }
       default:
         return null;
     }
@@ -628,17 +848,35 @@ export function describeConstraints(constraints: Constraints | undefined): strin
   return parts.length > 0 ? parts.join(', ') : '-';
 }
 
+/** The number in the "moves" column: the length of the reference solutions, all together. "-" for kinds without moves. */
+function referenceMoves(problem: Problem): string {
+  try {
+    switch (problem.kind) {
+      case 'match':
+        return String(problem.bestKnownMoves);
+      case 'multi':
+      case 'chain':
+        return String(problem.referenceSolutions.reduce((sum, moves) => sum + parseMoves(moves).length, 0));
+      default:
+        return '-';
+    }
+  } catch {
+    return '?';
+  }
+}
+
 export function summaryRow(problem: Problem): SummaryRow {
   const match = problem.kind === 'match' ? problem : undefined;
+  const constrained = problem.kind === 'match' || problem.kind === 'multi' || problem.kind === 'chain' ? problem : undefined;
   return {
     number: problem.number,
     id: problem.id,
     kind: problem.kind,
     difficulty: problem.difficulty,
     tags: (problem.tags ?? []).join(', '),
-    bestKnownMoves: match ? String(match.bestKnownMoves) : '-',
+    bestKnownMoves: referenceMoves(problem),
     provenOptimal: match ? (match.provenOptimal ? 'yes' : 'no') : '-',
-    constraints: match ? describeConstraints(match.constraints) : '-',
+    constraints: constrained ? describeConstraints(constrained.constraints) : '-',
     answer: computedAnswer(problem),
   };
 }

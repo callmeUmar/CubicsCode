@@ -59,7 +59,15 @@ import { getSolver } from '../../cube3x3/solverNode';
 import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
 import { CYCLE_RECIPES, POSSIBLE_RECIPES, PREDICT_RECIPES } from '../../../scripts/answer-recipes';
 import { TOOL_CASES, TOP_LAYER, repairsThatWork } from '../../../scripts/tool-candidates';
-import { SAMPLE_PROBLEMS, sampleCycle, samplePossibleNo, samplePossibleYes, samplePredict } from '../../dev/samples';
+import {
+  SAMPLE_PROBLEMS,
+  sampleChain,
+  sampleCycle,
+  sampleMulti,
+  samplePossibleNo,
+  samplePossibleYes,
+  samplePredict,
+} from '../../dev/samples';
 import { COLOR_NAMES } from '../../render/colors';
 import {
   MATCH_PROBLEMS,
@@ -67,12 +75,18 @@ import {
   PROVABLE_MOVES,
   PUZZLES,
   ALL_TAGS,
+  IMPLEMENTED_KINDS,
+  KINDS,
   SKILL_TAGS,
   computedAnswer,
   difficultyForMoves,
   expectedDifficulty,
   getMatchProblem,
   isAnswerProblem,
+  referenceLines,
+  resolveChain,
+  resolveMulti,
+  toPlayable,
   resolveCycle,
   resolvePossible,
   resolvePredict,
@@ -81,8 +95,10 @@ import {
   validateProblem,
   validateProblems,
   validateSet,
+  type ChainProblem,
   type CycleProblem,
   type MatchProblem,
+  type MultiProblem,
   type PossibleProblem,
   type PredictProblem,
   type Problem,
@@ -278,20 +294,20 @@ describe('validation: data model v2 checks', () => {
     }
   });
 
-  it('a kind that is declared but not implemented yet', () => {
+  it('every declared kind is implemented: none is turned away as "not implemented yet"', () => {
+    // predict, possible and cycle were turned away until Step 9; multi and chain until Step 11.
+    expect([...IMPLEMENTED_KINDS].sort()).toEqual([...KINDS].sort());
+    expect(SAMPLE_PROBLEMS.map((sample) => sample.kind).sort()).toEqual(['chain', 'cycle', 'multi', 'possible', 'possible', 'predict']);
+    for (const sample of SAMPLE_PROBLEMS) expect(validateProblem(sample).join()).not.toContain('not implemented');
+    // The two that used to be the examples here are now judged on their merits.
     const { id, number, title, puzzle, difficulty, tags, description, hints, provenance } = good;
     const common = { id, number, title, puzzle, difficulty, tags, description, hints, provenance };
     const start = { kind: 'scramble', moves: '' } as const;
     const goal = { kind: 'solved' } as const;
-    const others: Problem[] = [
-      { ...common, kind: 'multi', cubes: [{ start, goal }], moveMode: 'shared', referenceSolutions: ['R'] },
-      { ...common, kind: 'chain', start, stages: [{ title: 'One', goal }], referenceSolutions: ['R'] },
-    ];
-    for (const problem of others) {
-      expect(validateProblem(problem)).toEqual([`kind "${problem.kind}" is not implemented yet`]);
-    }
-    // predict, possible and cycle were on this list until Step 9.
-    for (const sample of SAMPLE_PROBLEMS) expect(validateProblem(sample).join()).not.toContain('not implemented');
+    const multi: Problem = { ...common, kind: 'multi', cubes: [{ start, goal }], moveMode: 'shared', referenceSolutions: ['R'] };
+    const chain: Problem = { ...common, kind: 'chain', start, stages: [{ title: 'One', goal }], referenceSolutions: ['R'] };
+    expect(validateProblem(multi)).toContain('needs at least two cubes (got 1)');
+    expect(validateProblem(chain)).toContain('needs at least two stages (got 1)');
   });
 
   it('a kind that does not exist at all', () => {
@@ -841,6 +857,8 @@ describe('validation: predict, possible and cycle', () => {
       ['sample-possible-yes', 'possible'],
       ['sample-possible-no', 'impossible'],
       ['sample-cycle', '6'],
+      ['sample-multi', '-'],
+      ['sample-chain', '-'],
     ]);
     expect(summaryRow(sampleCycle)).toEqual({
       number: 904,
@@ -866,9 +884,9 @@ describe('validation: predict, possible and cycle', () => {
 
 describe('the dev-only samples', () => {
   it('are one of each new kind, with a second "possible" one so both answers can be tried', () => {
-    expect(SAMPLE_PROBLEMS.map((p) => p.kind)).toEqual(['predict', 'possible', 'possible', 'cycle']);
+    expect(SAMPLE_PROBLEMS.map((p) => p.kind)).toEqual(['predict', 'possible', 'possible', 'cycle', 'multi', 'chain']);
     expect(SAMPLE_PROBLEMS.every((p) => p.id.startsWith('sample-') && p.title.startsWith('Sample: '))).toBe(true);
-    expect(SAMPLE_PROBLEMS.every(isAnswerProblem)).toBe(true);
+    expect(SAMPLE_PROBLEMS.filter(isAnswerProblem)).toHaveLength(4);
     expect(PROBLEMS.filter(isAnswerProblem)).toHaveLength(10);
   });
 
@@ -2462,3 +2480,363 @@ describe('New formats batch (problems 44 to 53)', () => {
     }
   });
 });
+
+describe('validation: multi and chain', () => {
+  const TWIN = "R U F'";
+  /** The multi sample with each cube given its own move list. */
+  const independent: MultiProblem = {
+    ...sampleMulti,
+    id: 'sample-multi-independent',
+    number: 955,
+    moveMode: 'independent',
+    referenceSolutions: [TWIN, TWIN],
+  };
+  const multi = (changes: Partial<MultiProblem> | Record<string, unknown>, base: MultiProblem = sampleMulti) =>
+    validateProblem({ ...base, ...changes } as MultiProblem);
+  const chain = (changes: Partial<ChainProblem> | Record<string, unknown>) => validateProblem({ ...sampleChain, ...changes } as ChainProblem);
+  /** The cubes of the multi sample with one of them changed. */
+  const withCube = (index: number, changes: Record<string, unknown>) => sampleMulti.cubes.map((cube, i) => (i === index ? { ...cube, ...changes } : cube));
+  /** The stages of the chain sample with one of them changed. */
+  const withStage = (index: number, changes: Record<string, unknown>) => sampleChain.stages.map((stage, i) => (i === index ? { ...stage, ...changes } : stage));
+  const withReference = (index: number, moves: string) => sampleChain.referenceSolutions.map((reference, i) => (i === index ? moves : reference));
+  const oneFlip = stateToString(buildEffect({ edgeFlips: ['UF'] }, { allowUnreachable: true }));
+
+  it('accepts the samples, and the multi sample with independent moves', () => {
+    expect(validateProblem(sampleMulti)).toEqual([]);
+    expect(validateProblem(sampleChain)).toEqual([]);
+    expect(validateProblem(independent)).toEqual([]);
+  });
+
+  // --- multi ---
+
+  it('multi: a move mode that does not exist, too few cubes, the wrong number of reference solutions', () => {
+    expect(multi({ moveMode: 'together' })).toEqual(['moveMode must be "shared" or "independent" (got "together")']);
+    expect(multi({ cubes: sampleMulti.cubes.slice(0, 1) })).toEqual(['needs at least two cubes (got 1)']);
+    expect(multi({ cubes: undefined })).toEqual(['needs at least two cubes (got 0)']);
+    expect(multi({ referenceSolutions: [TWIN, TWIN] })).toEqual(['shared moves need exactly one reference solution (got 2)']);
+    expect(multi({ referenceSolutions: [TWIN] }, independent)).toEqual([
+      'independent moves need one reference solution per cube (2 cubes, 1 solutions)',
+    ]);
+  });
+
+  it('multi: a cube or a reference that cannot be read, and a mask of the wrong size', () => {
+    expect(multi({ referenceSolutions: ['R U x'] })[0]).toMatch(/^cubes or reference solutions cannot be read: Invalid move "x"/);
+    expect(multi({ cubes: withCube(1, { start: { kind: 'state', stickers: 'UUU' } }) })[0]).toMatch(
+      /^cubes or reference solutions cannot be read: A state needs 54 stickers/,
+    );
+    expect(multi({ cubes: withCube(1, { mask: [true, false] }) })).toEqual(['cube 2: mask must have 54 entries (got 2)']);
+  });
+
+  it('multi: a reference that does not take every cube to its goal', () => {
+    // Shared moves: the one list solves the first cube but leaves the second off its goal.
+    expect(multi({ cubes: withCube(1, { goal: { kind: 'moves', moves: 'R U F' } }) })).toEqual([
+      'the reference solution does not take cube 2 to its goal',
+    ]);
+    expect(multi({ referenceSolutions: ['R U F'] })).toEqual([
+      'the reference solution does not take cube 1 to its goal',
+      'the reference solution does not take cube 2 to its goal',
+    ]);
+    // Independent moves: each list is checked against its own cube.
+    expect(multi({ referenceSolutions: [TWIN, 'R U'] }, independent)).toEqual([
+      'the reference solution for cube 2 does not take it to its goal',
+    ]);
+  });
+
+  it('multi: nothing to solve', () => {
+    const done = [
+      { start: { kind: 'scramble', moves: 'R' }, goal: { kind: 'moves', moves: 'R' } },
+      { start: { kind: 'scramble', moves: 'U' }, goal: { kind: 'moves', moves: 'U' } },
+    ];
+    expect(multi({ cubes: done, referenceSolutions: ['F'] })).toContain(
+      'every cube already matches its goal at the start, so there is nothing to solve',
+    );
+    // With shared moves one cube may start at its goal, as long as not all do: it still has to end there.
+    expect(multi({ cubes: [sampleMulti.cubes[0], { start: { kind: 'scramble', moves: '' }, goal: { kind: 'solved' }, mask: crossMask('D') }], referenceSolutions: [TWIN] }).join()).not.toContain('already matches');
+    // With independent moves every cube needs something to do.
+    expect(multi({ cubes: [sampleMulti.cubes[0], done[1]], referenceSolutions: [TWIN, 'F'] }, independent)).toEqual([
+      'cube 2 already matches its goal at the start, so there is nothing to solve on it',
+      'the reference solution for cube 2 does not take it to its goal',
+    ]);
+  });
+
+  it('multi: the same cube twice', () => {
+    expect(multi({ cubes: [sampleMulti.cubes[0], sampleMulti.cubes[0]] })).toEqual([
+      'cubes 1 and 2 are the same: same start, goal and mask',
+    ]);
+    // The same start written another way is still the same cube.
+    const rewritten = { start: { kind: 'state', stickers: stateToString(applyMoves(solved, invert(TWIN))) }, goal: { kind: 'solved' } };
+    expect(multi({ cubes: [sampleMulti.cubes[0], rewritten] })).toEqual(['cubes 1 and 2 are the same: same start, goal and mask']);
+  });
+
+  it('multi: a start or goal that no real cube can reach', () => {
+    const reasons = multi({ cubes: withCube(1, { start: { kind: 'state', stickers: oneFlip } }) });
+    expect(reasons).toContain(`the start of cube 2 cannot be reached by turning a real cube: ${INVARIANT_RULE['edge-flip']}`);
+    expect(multi({ cubes: withCube(1, { goal: { kind: 'state', stickers: oneFlip } }) })).toContain(
+      `the goal of cube 2 cannot be reached by turning a real cube: ${INVARIANT_RULE['edge-flip']}`,
+    );
+  });
+
+  it('multi: a face shown to the viewer that is not a face, or that shows nothing that counts', () => {
+    expect(multi({ cubes: withCube(1, { viewFace: 'X' }) })).toEqual(['cube 2: viewFace must be one of U, R, F, D, L, B (got "X")']);
+    // Any real face will do when every sticker counts.
+    for (const face of FACES) expect(multi({ cubes: withCube(1, { viewFace: face }) }), face).toEqual([]);
+    expect(resolveMulti({ ...sampleMulti, cubes: withCube(1, { viewFace: 'R' }) } as MultiProblem).cubes.map((cube) => cube.viewFace)).toEqual(['F', 'R']);
+    // Only the bottom face counts, but the cube is shown from the top.
+    const bottomOnly = STICKERS.map((sticker) => sticker.face === 'D');
+    expect(multi({ cubes: withCube(0, { mask: bottomOnly, viewFace: 'D' }) })).toEqual([]);
+    expect(multi({ cubes: withCube(0, { mask: bottomOnly, viewFace: 'U' }) })).toEqual([
+      'cube 1: its viewFace is U, but none of the stickers that count are on that face',
+    ]);
+    // Left out, the face is F, so a mask must then count something on F.
+    expect(multi({ cubes: withCube(0, { mask: bottomOnly }) })).toEqual([
+      'cube 1: its viewFace is F, but none of the stickers that count are on that face',
+    ]);
+  });
+
+  it('multi: a reference that turns the same face twice in a row', () => {
+    expect(multi({ referenceSolutions: ["R U U' U F'"] })).toEqual([
+      "the reference solution turns the same face twice in a row (U U')",
+    ]);
+    expect(multi({ referenceSolutions: [TWIN, "R U F2 F"] }, independent)).toEqual([
+      'the reference solution for cube 2 turns the same face twice in a row (F2 F)',
+    ]);
+  });
+
+  it('multi: constraints the reference does not keep, and constraints that make no sense', () => {
+    expect(multi({ constraints: { allowedMoves: ['R', 'U'] } })).toEqual([
+      "a reference solution uses F', but only turns of R, U are allowed",
+    ]);
+    expect(multi({ constraints: { maxMoves: 2 } })).toEqual([
+      'maxMoves is 2 but the reference solutions need 3 moves in all, so no known solution fits the limit',
+    ]);
+    // The limit is on all the moves together: two lists of three need six.
+    expect(multi({ constraints: { maxMoves: 5 } }, independent)).toEqual([
+      'maxMoves is 5 but the reference solutions need 6 moves in all, so no known solution fits the limit',
+    ]);
+    expect(multi({ constraints: { maxMoves: 6, allowedMoves: ['R', 'U', 'F'] } }, independent)).toEqual([]);
+    expect(multi({ constraints: { allowedMoves: [] } })).toEqual(['constraints: allowedMoves must list at least one face']);
+  });
+
+  it('multi: difficulty by the number of moves in all, and missing provenance', () => {
+    expect(multi({ difficulty: 'Hard' })).toEqual([
+      'difficulty is Hard but 3 moves in all means Easy by the rule; change it or give the reason in difficultyNote',
+    ]);
+    expect(multi({ difficulty: 'Hard', difficultyNote: 'Two cubes to watch at once.' })).toEqual([]);
+    // Independent lists add up: nine moves each is eighteen, which is Hard.
+    const nine = "R U F' L D B' R' U' F";
+    const cubes = [
+      { start: { kind: 'scramble', moves: invert(nine) }, goal: { kind: 'solved' } },
+      { start: { kind: 'scramble', moves: '' }, goal: { kind: 'moves', moves: nine } },
+    ];
+    expect(multi({ cubes, referenceSolutions: [nine, nine], difficulty: 'Hard' }, independent)).toEqual([]);
+    expect(multi({ cubes, referenceSolutions: [nine], difficulty: 'Medium' })).toEqual([]);
+    expect(multi({ cubes, referenceSolutions: [nine, nine], difficulty: 'Medium' }, independent)).toEqual([
+      'difficulty is Medium but 18 moves in all means Hard by the rule; change it or give the reason in difficultyNote',
+    ]);
+    expect(multi({ provenance: {} })).toEqual(['provenance is missing for "cubes"', 'provenance is missing for "reference"']);
+  });
+
+  // --- chain ---
+
+  it('chain: too few stages, the wrong number of reference solutions, a stage with no title', () => {
+    expect(chain({ stages: sampleChain.stages.slice(0, 1) })).toEqual(['needs at least two stages (got 1)']);
+    expect(chain({ referenceSolutions: sampleChain.referenceSolutions.slice(0, 2) })).toEqual([
+      'needs one reference solution per stage (3 stages, 2 solutions)',
+    ]);
+    expect(chain({ stages: withStage(1, { title: ' ' }) })).toEqual(['stage 2 has no title']);
+  });
+
+  it('chain: something that cannot be read, and a mask of the wrong size', () => {
+    expect(chain({ referenceSolutions: withReference(1, 'R U y') })[0]).toMatch(
+      /^start, stages or reference solutions cannot be read: Invalid move "y"/,
+    );
+    expect(chain({ stages: withStage(0, { mask: [true] }) })).toEqual(['stage 1 ("The white cross"): mask must have 54 entries (got 1)']);
+  });
+
+  it('chain: a reference that does not reach its stage, or has no moves', () => {
+    // The corner goes in the wrong way round: the layer is not made, and so neither is the rest.
+    expect(chain({ referenceSolutions: withReference(1, "R U' R'") })).toEqual([
+      'the reference solution for stage 2 ("The bottom layer") does not reach that stage\'s goal',
+      'the reference solution for stage 3 ("The whole cube") does not reach that stage\'s goal',
+    ]);
+    expect(chain({ referenceSolutions: withReference(1, '') })).toEqual([
+      'the reference solution for stage 2 ("The bottom layer") has no moves',
+      'the reference solution for stage 2 ("The bottom layer") does not reach that stage\'s goal',
+      'the reference solution for stage 3 ("The whole cube") does not reach that stage\'s goal',
+      // With the middle list empty, stage 1's last turn and stage 3's first are both of the left face.
+      "the reference solutions turn the same face twice in a row (L' L')",
+      'difficulty is Medium but 8 moves in all means Easy by the rule; change it or give the reason in difficultyNote',
+    ]);
+  });
+
+  it('chain: a stage that is already met when it begins', () => {
+    // The start without its last turn: the cross is there before a single move is made.
+    const start = { kind: 'scramble', moves: scrambleOfChain().replace(/ L$/, '') } as const;
+    expect(scrambleOfChain().endsWith(' L')).toBe(true);
+    expect(chain({ start })).toContain('stage 1 ("The white cross") is already met when it begins, so there is nothing to do in it');
+    // A first reference that overshoots: it makes the cross and the layer, so the second stage has nothing left.
+    const overshoot = ["L' R U R'", 'U', sampleChain.referenceSolutions[2]];
+    expect(chain({ referenceSolutions: overshoot })).toContain(
+      'stage 2 ("The bottom layer") is already met when it begins, so there is nothing to do in it',
+    );
+  });
+
+  it('chain: goals that do not nest', () => {
+    // The second stage asks for the top layer and has let go of the cross on the bottom.
+    const reasons = chain({ stages: withStage(1, { mask: layerMask('U') }) });
+    const lost = crossMask('D').filter((counts, i) => counts && !layerMask('U')[i]).length;
+    expect(lost).toBeGreaterThan(1);
+    expect(reasons).toContain(
+      `stage 2 ("The bottom layer") does not include the goal of stage 1: ${lost} stickers that counted there no longer count or have another colour`,
+    );
+    // The same stickers with other colours do not nest either: here the last stage wants the cube turned over.
+    const other = chain({ stages: withStage(2, { goal: { kind: 'moves', moves: 'R2 L2' } }) });
+    expect(other.join('\n')).toMatch(/stage 3 \("The whole cube"\) does not include the goal of stage 2: \d+ stickers that counted there/);
+    // One sticker: the wording is singular.
+    const allButOne = layerMask('D').map((counts, i) => counts && i !== layerMask('D').lastIndexOf(true));
+    const cross = crossMask('D');
+    if (cross[layerMask('D').lastIndexOf(true)]) {
+      expect(chain({ stages: withStage(1, { mask: allButOne }) })).toContain(
+        'stage 2 ("The bottom layer") does not include the goal of stage 1: 1 sticker that counted there no longer counts or has another colour',
+      );
+    }
+  });
+
+  it('chain: the same face twice in a row, inside a stage or across two stages', () => {
+    expect(chain({ referenceSolutions: withReference(0, 'L2 L') })).toEqual([
+      'the reference solutions turn the same face twice in a row (L2 L)',
+    ]);
+    // Stage 1 ends with U and stage 2 begins with U': each list is fine alone, but together they are not.
+    expect(chain({ referenceSolutions: ["L' U", "U' R U R'", sampleChain.referenceSolutions[2]] })).toEqual([
+      "the reference solutions turn the same face twice in a row (U U')",
+    ]);
+  });
+
+  it('chain: a start or a whole-cube goal that no real cube can reach', () => {
+    expect(chain({ start: { kind: 'state', stickers: oneFlip } })).toContain(
+      `the start cannot be reached by turning a real cube: ${INVARIANT_RULE['edge-flip']}`,
+    );
+    expect(chain({ stages: withStage(2, { goal: { kind: 'state', stickers: oneFlip } }) })).toContain(
+      `the goal of stage 3 ("The whole cube") cannot be reached by turning a real cube: ${INVARIANT_RULE['edge-flip']}`,
+    );
+  });
+
+  it('chain: constraints, difficulty by the total, and missing provenance', () => {
+    expect(chain({ constraints: { allowedMoves: ['L', 'U'] } })).toEqual([
+      "a reference solution uses R, R', but only turns of L, U are allowed",
+    ]);
+    expect(chain({ constraints: { maxMoves: 10 } })).toEqual([
+      'maxMoves is 10 but the reference solutions need 11 moves in all, so no known solution fits the limit',
+    ]);
+    expect(chain({ constraints: { maxMoves: 11 } })).toEqual([]);
+    expect(chain({ difficulty: 'Easy' })).toEqual([
+      'difficulty is Easy but 11 moves in all means Medium by the rule; change it or give the reason in difficultyNote',
+    ]);
+    expect(chain({ difficulty: 'Easy', difficultyNote: 'Each stage is tiny.' })).toEqual([]);
+    expect(chain({ provenance: {} })).toEqual([
+      'provenance is missing for "start"',
+      'provenance is missing for "stages"',
+      'provenance is missing for "reference"',
+    ]);
+  });
+
+  // --- the set, the table, the play page ---
+
+  it('the same multi or chain problem twice', () => {
+    const twin = <P extends Problem>(problem: P, changes: Partial<P> = {}) => ({ ...problem, id: `${problem.id}-twin`, number: problem.number + 50, ...changes });
+    expect(validateSet([sampleMulti, twin(sampleMulti)])).toEqual([
+      { problemId: 'sample-multi-twin', reason: 'has the same cubes, with the same starts and goals, as "sample-multi" (number 905)' },
+    ]);
+    // The same cubes with independent moves are a different problem.
+    expect(validateSet([sampleMulti, independent])).toEqual([]);
+    expect(validateSet([sampleChain, twin(sampleChain, { referenceSolutions: ["L'", "R U R'", sampleChain.referenceSolutions[2]] })])).toEqual([
+      { problemId: 'sample-chain-twin', reason: 'has the same start and the same stages as "sample-chain" (number 906)' },
+    ]);
+    expect(validateSet([sampleChain, twin(sampleChain, { stages: sampleChain.stages.slice(1), referenceSolutions: ["L' R U R'", sampleChain.referenceSolutions[2]] })])).toEqual([]);
+    expect(validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS, independent])).toEqual([]);
+  });
+
+  it('the summary row shows the moves in all', () => {
+    expect(summaryRow(sampleMulti)).toMatchObject({ kind: 'multi', bestKnownMoves: '3', provenOptimal: '-', constraints: '-', answer: '-' });
+    expect(summaryRow(independent).bestKnownMoves).toBe('6');
+    expect(summaryRow(sampleChain)).toMatchObject({ kind: 'chain', bestKnownMoves: '11', provenOptimal: '-', constraints: '-', answer: '-' });
+    expect(summaryRow({ ...sampleChain, constraints: { maxMoves: 11 } }).constraints).toBe('max 11');
+  });
+
+  it('toPlayable: what the play page takes, whatever the kind', () => {
+    const match = toPlayable(getMatchProblem('undo-the-trigger')!)!;
+    expect([match.setup.starts.length, match.setup.stages.length, match.cubeLabels, match.stageTitles]).toEqual([1, 1, [], []]);
+    expect([match.bestKnownMoves, match.provenOptimal, formatMoves(match.reference)]).toEqual([4, true, "U R U' R'"]);
+
+    const twins = toPlayable(sampleMulti)!;
+    expect([twins.setup.starts.length, twins.setup.stages.length, twins.cubeLabels]).toEqual([2, 1, ['Cube 1', 'Cube 2']]);
+    expect(twins.setup.stages[0].goals).toHaveLength(2);
+    expect([twins.bestKnownMoves, twins.provenOptimal, formatMoves(twins.reference)]).toEqual([3, false, TWIN]);
+
+    const stages = toPlayable(sampleChain)!;
+    expect([stages.setup.starts.length, stages.setup.stages.length]).toEqual([1, 3]);
+    expect(stages.stageTitles).toEqual(['The white cross', 'The bottom layer', 'The whole cube']);
+    expect(stages.referenceByStage.map((moves) => formatMoves(moves))).toEqual(["L'", "R U R'", "L' U' L U' L' U2 L"]);
+    expect([stages.bestKnownMoves, formatMoves(stages.reference)]).toEqual([11, "L' R U R' L' U' L U' L' U2 L"]);
+
+    // Not played by turning cubes together: the answered kinds, and independent moves, which have no page yet.
+    expect(toPlayable(independent)).toBeNull();
+    for (const sample of [samplePredict, samplePossibleNo, sampleCycle]) expect(toPlayable(sample)).toBeNull();
+    // Every real problem is either played or answered.
+    for (const problem of PROBLEMS) expect(toPlayable(problem) !== null, problem.id).toBe(!isAnswerProblem(problem));
+  });
+
+  it('referenceLines: the reference in full, named by cube or stage where there are several', () => {
+    expect(referenceLines(getMatchProblem('undo-the-trigger')!)).toEqual([{ label: null, moves: "U R U' R'" }]);
+    expect(referenceLines(sampleMulti)).toEqual([{ label: null, moves: TWIN }]);
+    expect(referenceLines(independent)).toEqual([
+      { label: 'Cube 1', moves: TWIN },
+      { label: 'Cube 2', moves: TWIN },
+    ]);
+    expect(referenceLines(sampleChain)).toEqual([
+      { label: 'Stage 1: The white cross', moves: "L'" },
+      { label: 'Stage 2: The bottom layer', moves: "R U R'" },
+      { label: 'Stage 3: The whole cube', moves: "L' U' L U' L' U2 L" },
+    ]);
+    expect(referenceLines(sampleCycle)).toBeNull();
+  });
+
+  // --- the samples say true things ---
+
+  it('multi sample: one sequence solves the first cube and makes the pattern on the second', () => {
+    const { cubes, references } = resolveMulti(sampleMulti);
+    expect(references.map((moves) => formatMoves(moves))).toEqual([TWIN]);
+    expect(cubes[0].start).toEqual(applyMoves(solved, invert(TWIN)));
+    expect(isSolved(applyMoves(cubes[0].start, TWIN))).toBe(true);
+    expect(cubes[1].start).toEqual(solved);
+    expect(applyMoves(cubes[1].start, TWIN)).toEqual(cubes[1].goal);
+    // "Three turns away from solved": no shorter sequence solves the first cube.
+    expect(findShortestSolution(cubes[0].start, solved, undefined, 3)).toHaveLength(3);
+  });
+
+  it('chain sample: one edge out, then one corner out, then only the top layer', () => {
+    const { start, stages } = resolveChain(sampleChain);
+    // Stage 1: a single white edge is out of place, and one turn of the left face brings it home.
+    expect(notHome(start, ['DF', 'DR', 'DB', 'DL'])).toEqual(['DL']);
+    expect(formatMoves(stages[0].reference)).toBe("L'");
+    expect(notHome(stages[0].after, ['DF', 'DR', 'DB', 'DL'])).toEqual([]);
+    // Stage 2: one white corner is missing; three turns of the right face and the top put it in.
+    expect(notHome(stages[1].before, FIRST_LAYER)).toEqual(['DFR']);
+    expect(stages[1].reference.every((move) => 'RU'.includes(move.face)) && stages[1].reference.length === 3).toBe(true);
+    expect(notHome(stages[1].after, FIRST_LAYER)).toEqual([]);
+    // Stage 3 changes only the top layer, and is the Sune of problem 6 in mirror image.
+    expect(notHome(stages[2].before, FIRST_TWO_LAYERS)).toEqual([]);
+    expect(formatMoves(stages[2].reference)).toBe(mirror(getMatchProblem('the-sune')!.referenceSolution));
+    expect(isSolved(stages[2].after)).toBe(true);
+    // The masks are the engine's, and they nest.
+    expect(sampleChain.stages.map((stage) => stage.mask)).toEqual([crossMask('D'), layerMask('D'), undefined]);
+    expect(crossMask('D').every((counts, i) => !counts || layerMask('D')[i])).toBe(true);
+    expect(COLOR_NAMES.D).toBe('white');
+  });
+});
+
+/** The scramble the chain sample starts from. */
+function scrambleOfChain(): string {
+  if (sampleChain.start.kind !== 'scramble') throw new Error('the chain sample does not start from a scramble');
+  return sampleChain.start.moves;
+}

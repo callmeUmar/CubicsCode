@@ -1,14 +1,17 @@
-import { Suspense, lazy, useMemo } from 'react';
+import { Fragment, Suspense, lazy, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMoves } from '../engine';
 import {
-  isAnswerProblem,
+  resolveChain,
   resolveCycle,
+  resolveMulti,
   resolvePossible,
   resolvePredict,
   resolveProblem,
+  type ChainProblem,
   type CycleProblem,
   type MatchProblem,
+  type MultiProblem,
   type PossibleProblem,
   type PredictProblem,
   type Problem,
@@ -22,6 +25,7 @@ import { CubePictures } from './CubePictures';
  */
 const ReviewDetails = import.meta.env.DEV ? lazy(() => import('../review/ReviewDetails')) : null;
 const AnswerReviewDetails = import.meta.env.DEV ? lazy(() => import('../review/AnswerReviewDetails')) : null;
+const PlayReviewDetails = import.meta.env.DEV ? lazy(() => import('../review/PlayReviewDetails')) : null;
 
 interface Props {
   problem: Problem;
@@ -55,12 +59,8 @@ export function ProblemCard(props: Props) {
       {problem.kind === 'predict' && <PredictCard {...props} problem={problem} />}
       {problem.kind === 'possible' && <PossibleCard {...props} problem={problem} />}
       {problem.kind === 'cycle' && <CycleCard {...props} problem={problem} />}
-      {!isAnswerProblem(problem) && problem.kind !== 'match' && (
-        <>
-          <Meta problem={problem} summary={problem.kind} />
-          <p className="muted caption">This kind of problem has no picture yet.</p>
-        </>
-      )}
+      {problem.kind === 'multi' && <MultiCard {...props} problem={problem} />}
+      {problem.kind === 'chain' && <ChainCard {...props} problem={problem} />}
     </li>
   );
 }
@@ -148,6 +148,62 @@ function CycleCard({ problem, reviewing }: Props & { problem: CycleProblem }) {
       <CubePictures state={after} label={`A solved cube after ${problem.sequence}`} />
       <p className="muted caption">A solved cube after the sequence has been done once.</p>
       <AnswerReview problem={problem} reviewing={reviewing} />
+    </>
+  );
+}
+
+const movesIn = (lists: readonly (readonly unknown[])[]) => {
+  const total = lists.reduce((sum, list) => sum + list.length, 0);
+  return `${total} ${total === 1 ? 'move' : 'moves'}`;
+};
+
+/** The review details of a problem with several cubes or stages, when review mode is on. */
+function PlayReview({ problem, reviewing, replaying, onReplay, onCloseReplay }: Props & { problem: MultiProblem | ChainProblem }) {
+  if (!reviewing || !PlayReviewDetails) return null;
+  return (
+    <Suspense fallback={loading}>
+      <PlayReviewDetails problem={problem} replaying={replaying} onReplay={onReplay} onCloseReplay={onCloseReplay} />
+    </Suspense>
+  );
+}
+
+function MultiCard(props: Props & { problem: MultiProblem }) {
+  const { problem } = props;
+  const { cubes, references } = useMemo(() => resolveMulti(problem), [problem]);
+  const masked = cubes.some((cube) => cube.mask.some((counts) => !counts));
+  const how = problem.moveMode === 'shared' ? 'turned together' : 'turned one by one';
+  return (
+    <>
+      <Meta problem={problem} summary={`${cubes.length} cubes ${how}, ${movesIn(references)}`} />
+      {cubes.map((cube, i) => (
+        <Fragment key={i}>
+          <p className="card-part">Goal of cube {i + 1}</p>
+          <CubePictures state={cube.goal} mask={cube.mask} label={`Goal for cube ${i + 1} of ${problem.title}`} />
+        </Fragment>
+      ))}
+      {masked && <p className="muted caption">Grey stickers can be any colour.</p>}
+      <PlayReview {...props} />
+    </>
+  );
+}
+
+function ChainCard(props: Props & { problem: ChainProblem }) {
+  const { problem } = props;
+  const { stages } = useMemo(() => resolveChain(problem), [problem]);
+  const masked = stages.some((stage) => stage.mask.some((counts) => !counts));
+  return (
+    <>
+      <Meta problem={problem} summary={`${stages.length} stages, ${movesIn(stages.map((stage) => stage.reference))}`} />
+      {stages.map((stage, i) => (
+        <Fragment key={i}>
+          <p className="card-part">
+            Stage {i + 1}: {stage.title}
+          </p>
+          <CubePictures state={stage.goal} mask={stage.mask} label={`Goal of stage ${i + 1} of ${problem.title}`} netOnly />
+        </Fragment>
+      ))}
+      {masked && <p className="muted caption">Grey stickers can be any colour.</p>}
+      <PlayReview {...props} />
     </>
   );
 }

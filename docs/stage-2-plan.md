@@ -1067,7 +1067,7 @@ left open for the owner.
 - Commits: the owner committed the work as a718608 ("Step 11 approved"); the approval
   was then recorded as "Stage 2 – Step 11: Multi-cube (shared moves) and chain".
 
-### 2026-10-09 – Step 12: Batch 6: Hard
+### 2026-10-09 – Step 12: Batch 6: Hard (approved)
 
 - Six new problems, numbers 54 to 59 (59 in total). Nothing in this batch was typed
   from memory: every start comes from a seed and every reference from the solver, the
@@ -1107,4 +1107,5 @@ left open for the owner.
 - Checks: `npm test` 543 passed (530 before), about 17 s (11 s before; the two new
   searches account for it); `npm run validate` exit 0, 59 of 59 and 6 samples, 0.3 s;
   `npm run build` succeeds.
-- Not committed; waiting for approval. Step 13 has not been started.
+- Commits: the owner committed the work as 3af061a ("Card 54 , 55 , 59"); the approval
+  was then recorded as "Stage 2 – Step 12: Batch 6: Hard".

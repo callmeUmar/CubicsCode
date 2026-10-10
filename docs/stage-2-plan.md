@@ -1110,7 +1110,7 @@ left open for the owner.
 - Commits: the owner committed the work as 3af061a ("Card 54 , 55 , 59"); the approval
   was then recorded as "Stage 2 – Step 12: Batch 6: Hard".
 
-### 2026-10-09 – Step 13: MIX (unranked practice)
+### 2026-10-09 – Step 13: MIX (unranked practice) (approved)
 
 - `/mix`, with a Mix link in the header: a difficulty picker (Easy, Medium, Hard) and
   a Mix button that makes a puzzle on the spot. This is the only place where anything
@@ -1150,4 +1150,5 @@ left open for the owner.
 - Checks: `npm test` 556 passed (543 before), about 16 s (17 s before; the 100 solver
   runs take 5 s of it, in a file of their own); `npm run validate` exit 0, 59 of 59
   and 6 samples, 0.3 s; `npm run build` succeeds.
-- Not committed; waiting for approval. Step 14 has not been started.
+- Commits: the owner committed the work as 5f9d4a6 ("Mixer added"); the approval was
+  then recorded as "Stage 2 – Step 13: MIX (unranked practice)".

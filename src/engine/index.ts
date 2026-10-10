@@ -11,3 +11,5 @@ export * from './masks';
 export * from './scramble';
 export * from './search';
 export * from './constraints';
+export * from './predict';
+export * from './order';

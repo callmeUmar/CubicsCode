@@ -157,3 +157,98 @@ export function describeEffectCubies(cubies: CubieState): Effect {
 export function describeEffect(state: CubeState): Effect {
   return describeEffectCubies(toCubies(state));
 }
+
+// --- Shapes: what kind of effect something is ----------------------------------
+
+/**
+ * A kind of effect, stated in plain words and testable on a state. A problem
+ * that builds its start from a written effect can also say what kind of effect
+ * that is, and validation then checks the claim. Like the pattern checks, these
+ * come from what the named thing is, not from any move sequence.
+ */
+export interface EffectShape {
+  readonly says: string;
+  test(state: CubeState): boolean;
+}
+
+const inTopLayer = (name: string) => name.includes('U');
+const turned = (effect: Effect) => ({
+  corners: Object.keys(effect.cornerTwists ?? {}),
+  edges: [...(effect.edgeFlips ?? [])],
+  movedCorners: (effect.cornerCycles ?? []).flat(),
+  movedEdges: (effect.edgeCycles ?? []).flat(),
+});
+
+export const EFFECT_SHAPES = {
+  'top-layer-permutation': {
+    says: 'Only pieces of the top layer have moved, each to another place in the top layer, and every one of them still has its top colour on top.',
+    test: (state) => {
+      const { corners, edges, movedCorners, movedEdges } = turned(describeEffect(state));
+      return (
+        corners.length === 0 &&
+        edges.length === 0 &&
+        movedCorners.length + movedEdges.length > 0 &&
+        [...movedCorners, ...movedEdges].every(inTopLayer)
+      );
+    },
+  },
+
+  'three-corners-twisted': {
+    says: 'Only the top layer is disturbed. Every top edge still has its top colour on top. Exactly three of the four top corners are twisted, all three the same way, and the fourth has its top colour on top.',
+    test: (state) => {
+      const effect = describeEffect(state);
+      const { corners, edges, movedCorners, movedEdges } = turned(effect);
+      const directions = new Set(Object.values(effect.cornerTwists ?? {}));
+      return (
+        edges.length === 0 &&
+        corners.length === 3 &&
+        directions.size === 1 &&
+        [...corners, ...movedCorners, ...movedEdges].every(inTopLayer)
+      );
+    },
+  },
+
+  'two-edges-flipped': {
+    says: 'Exactly two edges are flipped where they sit. Nothing else has moved or turned.',
+    test: (state) => {
+      const { corners, edges, movedCorners, movedEdges } = turned(describeEffect(state));
+      return edges.length === 2 && corners.length + movedCorners.length + movedEdges.length === 0;
+    },
+  },
+
+  'two-corners-twisted': {
+    says: 'Exactly two corners are twisted where they sit, one clockwise and one counterclockwise. Nothing else has moved or turned.',
+    test: (state) => {
+      const effect = describeEffect(state);
+      const { corners, edges, movedCorners, movedEdges } = turned(effect);
+      const directions = Object.values(effect.cornerTwists ?? {}).sort();
+      return (
+        corners.length === 2 &&
+        directions.join() === 'clockwise,counterclockwise' &&
+        edges.length + movedCorners.length + movedEdges.length === 0
+      );
+    },
+  },
+
+  'corner-3-cycle-outside-top': {
+    says: 'Exactly three corners have traded places in a cycle, at least one of them outside the top layer. No other piece has moved or turned.',
+    test: (state) => {
+      const effect = describeEffect(state);
+      const { corners, edges, movedEdges } = turned(effect);
+      const cycles = effect.cornerCycles ?? [];
+      return (
+        cycles.length === 1 &&
+        cycles[0].length === 3 &&
+        cycles[0].some((name) => !inTopLayer(name)) &&
+        corners.every((name) => cycles[0].includes(name)) &&
+        edges.length + movedEdges.length === 0
+      );
+    },
+  },
+} satisfies Record<string, EffectShape>;
+
+export type EffectShapeId = keyof typeof EFFECT_SHAPES;
+
+export function isEffectShapeId(value: unknown): value is EffectShapeId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(EFFECT_SHAPES, value);
+}

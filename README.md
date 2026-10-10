@@ -19,12 +19,17 @@ npm run build      # type-check and build into dist/
 ```
 
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
-(serve the built site), and `npm run find-references` and
-`npm run pattern-references` (see
+(serve the built site), and `npm run find-references`,
+`npm run pattern-references`, `npm run decompose-problems`,
+`npm run tool-problems`, `npm run answer-problems`,
+`npm run hard-problems` and `npm run mosaic-problem` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
-Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
-shows every goal picture at once.
+Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
+shows every problem's picture at once, and `/mix` makes practice puzzles on the
+spot. With `npm run dev` only, `/samples` has
+a sample of each newer kind of problem: the three that are answered instead of
+played, one with two cubes turned together, and one solved in stages.
 
 ## How to play
 
@@ -67,6 +72,68 @@ shows every goal picture at once.
   may be turned (the other buttons are dimmed and nothing turns), or there is a
   move limit (going one move over ends the attempt, and Reset starts again).
 
+### Problems that are answered
+
+Three kinds of problem have no cube to turn. You look, think and answer:
+
+- **Predict.** A start picture and a sequence are given, and four pictures of
+  the whole cube unfolded. Pick the one the sequence makes and press Check
+  answer. The right picture is then shown either way, and **Replay on cube**
+  plays the sequence on a 3D cube.
+- **Possible.** A cube is shown that you can look at from every side but not
+  turn. Say whether a solved cube could get there by turning its faces. The
+  explanation is shown after you answer, right or wrong.
+- **Cycle.** A sequence is given, with a picture of a solved cube after doing it
+  once. Type how many times it must be done before the cube is solved again
+  for the first time. A wrong number can be corrected; after the right one, the
+  page explains the answer from how the pieces move.
+
+Such a problem counts as solved once it has been answered correctly. Wrong
+answers given before that are counted and shown in the problem list.
+
+### Several cubes, and stages
+
+Two more kinds are played by turning, on the same page as the usual problems:
+problems 58 and 60 have several cubes, and problem 59 has five stages.
+
+- **Several cubes turned together.** The cubes are shown side by side, each
+  with its own goal. Every turn you make, with the buttons or the keyboard, is
+  made on all of them, and Undo and Reset act on all of them too. There is one
+  move counter and one timer. The problem is solved when every cube matches
+  its goal at the same moment; one cube at its goal is not enough.
+- **Several cubes turned one by one.** Each cube has its own moves. In problem
+  60, the Mosaic, four cubes sit in a square and their front faces make one
+  picture, drawn flat; only those faces count. Click a cube in the picture to
+  select it: it is the one shown in 3D, and the one your turns go to. Moves are
+  counted cube by cube and added up, Undo takes back the last turn on the cube
+  it was made on, and the Algorithm panel lists your turns cube by cube.
+- **Stages.** One cube has several goals in a row, listed under the
+  description. The goal picture shown is the one for the stage you are on. A
+  stage is done the first time its goal is met; the next stage then starts
+  from wherever the cube is, and a stage that is done stays done even if you
+  break it again. The score is the number of moves over all the stages, and
+  after the last stage the Algorithm panel also lists your turns stage by stage.
+
+### Mix
+
+`/mix` makes a practice puzzle each time you press **Mix**, at one of three
+difficulties:
+
+- **Easy**: a cube 2 or 3 moves from solved. **Medium**: 4 or 5 moves. The page
+  tells you the number ("Solvable in 4 moves, and not in fewer"), and it is
+  true: the puzzle is kept only if a search finds that no shorter way exists.
+- **Hard**: a cube in a completely random position, every reachable position
+  being equally likely. Its scramble is shown as text, so the same cube can be
+  set up on a real one. The first Hard puzzle takes a second or so, because the
+  solver is fetched and started only then.
+
+Mix is not ranked. It never changes your progress on the problems, and its
+puzzles are not saved. The page keeps a few personal figures per difficulty:
+how many you have solved, your fewest moves, your best time, and your last ten
+puzzles. **Give up and show a solution** plays a solution on the cube; a solve
+made after that is listed as not solved. The Algorithm panel works as on a
+problem, without Save.
+
 ## Project layout
 
 ```
@@ -75,11 +142,14 @@ src/
   cube3x3/     Code that only makes sense for the 3x3 cube: the cube as pieces, the rules
                a real cube obeys, random states, the pattern checks, the solver bridge.
   problems/    The problem format, the problems, and the checks that validate them.
+  mix/         Practice puzzles made at run time: the one place where anything is random.
   storage/     Progress, attempts and saved algorithms, behind interfaces.
   session/     One attempt at a problem: recorded moves, undo, timer, solved check.
   render/      The three.js 3D cube, and the still 3D pictures used in the gallery.
   components/  React components.
-  pages/       The problem list, the problem page and the gallery.
+  pages/       The problem list, the problem page, the gallery and Mix.
+  review/      Review mode for the gallery. Development builds only.
+  dev/         Samples of problem kinds that have no real problems yet. Development builds only.
 scripts/       Dev-only helpers. Nothing here ships to the browser.
 ```
 
@@ -103,6 +173,11 @@ The main functions, all exported from `src/engine`:
 | `relabelMoves(moves, faceMap)`    | The same sequence for a cube held in another orientation |
 | `countMoves(moves)`               | Move count as defined under "How to play"                |
 | `simplify(moves)`                 | Merge and cancel turns: `"R L R'"` becomes `"L"`         |
+| `commutator(a, b, setup?)`        | The sequence `S A B A' B' S'`, written out               |
+| `mirror(moves)`                   | The left-right mirror image: `"R U R' U'"` becomes `"L' U' L U"` |
+| `predictOptions(sequence, seed, start?)` | The four options of a predict problem: the sequence and three believable mistakes, in an order fixed by the seed |
+| `matchingOptions(start, sequence, options)` | Which options show the picture the sequence makes  |
+| `orderByRepeating(sequence)`      | How many repeats return a solved cube to solved, by doing them |
 | `findShortestSolution(start, goal, mask, maxDepth)` | Shortest solution up to a depth cap, or `null` |
 
 A **mask** is 54 booleans: `true` for stickers that count, `false` for "don't
@@ -122,7 +197,13 @@ pure TypeScript with no React. Its main functions:
 | `randomStateHolding(seed, pieces)`     | The same with the named pieces left solved                          |
 | `buildEffect(effect)`                  | A state from a description: which pieces cycle, twist or flip       |
 | `describeEffect(state)`                | The reverse: the description of a state                             |
+| `EFFECT_SHAPES`                        | Plain-language checks for kinds of effect ("exactly two edges are flipped where they sit") |
+| `cubeShowingFace(face, rows, seed)`    | A reachable whole cube that shows nine given stickers on one face   |
+| `cycleStructure(state)`                | Which pieces trade places in loops, and whether they come back turned |
+| `orderFromCycles(cycles)`              | How many repeats bring the cube back, from the loops alone          |
+| `describeCycles(cycles)`               | The same in plain sentences, ending with the answer                 |
 | `PATTERN_CHECKS`                       | Plain-language checks for named patterns                            |
+| `piecesMask(pieces)`, `faceMask(face, parts)`, `combineMasks(...)` | Masks for partial goals, by piece ("DF", "DFR") or by what one face shows |
 
 **Which positions are reachable.** A cube taken apart and reassembled at random
 can be solved only one time in twelve. A position is reachable exactly when
@@ -139,13 +220,18 @@ and scripts load it with `getSolver()` from `solverNode.ts`. The app must load
 `solverBrowser.ts` with a dynamic import at the moment it is first needed; there
 cubejs runs in a Web Worker, because preparing it takes about a second and would
 otherwise freeze the page. cubejs is therefore never part of what the page loads
-at start. Nothing in the app uses the solver yet.
+at start. The one place in the app that uses the solver is Mix, for its Hard
+puzzles; a build shows cubejs as two separate files (22 kB and 29 kB) that only
+the worker fetches.
 
 ## Add a new problem
 
-Every problem has a `kind`. Six kinds are declared in `src/problems/types.ts`
-(match, predict, possible, cycle, multi, chain); only **match** (turn the cube
-until it matches a goal picture) can be validated and played so far.
+Every problem has a `kind`. Six kinds are declared in `src/problems/types.ts`.
+**match** (turn the cube until it matches a goal picture) is described first.
+**predict**, **possible** and **cycle** are answered instead of played; see
+"Problems of the answered kinds" below. **multi** (several cubes) and
+**chain** (stages) are played like match problems; see "Several cubes, and
+stages" below.
 
 1. Create a file in `src/problems/data/`, for example `11-my-problem.ts`:
 
@@ -217,11 +303,156 @@ runtime, so every user sees the same problem:
 the goal picture and ignored when checking:
 
 ```ts
-import { crossMask } from '../../engine';
+import { FIRST_TWO_LAYERS, combineMasks, faceMask, piecesMask } from '../../cube3x3';
 // ...
 goal: { kind: 'solved' },
-mask: crossMask('D'),   // or layerMask('D'), or maskFromString('...')
+mask: piecesMask(['DF', 'DR', 'DB', 'DL', 'DFR']),            // the white cross and one corner
+// or: the bottom two layers, plus only the top stickers of the four top edges
+mask: combineMasks(piecesMask(FIRST_TWO_LAYERS), faceMask('U', ['edges'])),
 ```
+
+Pieces are named by the faces they touch. The engine also has `crossMask(face)`,
+`layerMask(face)` and `maskFromString(text)`.
+
+**A promise about the start.** When the description says something is already
+solved at the start ("the first layer is solved"), say so in the data too:
+
+```ts
+alreadySolved: [{ what: 'the first layer', mask: piecesMask(FIRST_LAYER) }],
+```
+
+Validation checks that the start really has those stickers solved, and that the
+description contains the words in `what`.
+
+**Building a partial-goal problem backwards.** The Decompose problems are made
+by `scripts/decompose-recipes.ts` and `npm run decompose-problems`:
+
+1. Y is a state that satisfies the goal: a seeded random cube with the goal's
+   pieces held solved, so that everything else looks scrambled.
+2. M is the intended solution, either written out or a seeded scramble.
+3. The start is Y with M undone, stored as a 54-letter state.
+4. The reference is M, unless the search finds something shorter, in which case
+   it is the search's solution. Every reference of 7 moves or fewer is then
+   proven optimal by validation.
+
+A test rebuilds every start from its recipe, so the stored state cannot drift
+from the recipe that produced it.
+
+**A start built from a written effect.** A problem about a named algorithm must
+not get its start from that algorithm: playing a sequence backwards and then
+forwards always ends on the solved cube, whatever the sequence is, so it would
+prove nothing. Instead the start is written as what has happened to the pieces,
+in words and in the form the effect builder takes:
+
+```ts
+start: { kind: 'state', stickers: 'UUUUUUUUU BLFRRRRRR FFRFFFFFF DDDDDDDDD LRLLLLLLL RBBBBBBBB' },
+effect: {
+  says: 'Two top corners have swapped: front-right and back-right. Two top edges have swapped: left and right. All four still have yellow on top, and nothing else has moved.',
+  effect: { cornerCycles: [['URF', 'UBR']], edgeCycles: [['UL', 'UR']] },
+  shape: 'top-layer-permutation',
+},
+```
+
+In a cycle the piece at each place goes to the next and the last goes to the
+first; twists and flips are named by the place where the piece ends up (see
+`src/cube3x3/effects.ts`). Validation builds the state from `effect` and fails
+unless it is exactly the stored start, and unless the start is of the kind
+`shape` names. The remembered algorithm then has to solve a start it had no
+part in making. `npm run tool-problems` prints each built start to paste in.
+
+**A commutator.** When the reference is "do A, do B, undo A, undo B", store the
+parts and generate the reference from them:
+
+```ts
+commutator: { a: "R U R'", b: 'D' },                 // plus an optional setup
+referenceSolution: commutator("R U R'", 'D'),        // R U R' D R U' R' D'
+```
+
+Validation checks that the reference is exactly what the parts give, and that
+the problem has a written effect with a `shape`.
+
+**Problems of the answered kinds.** They have the common fields (id, number,
+title, puzzle, kind, difficulty, tags, description, hints, provenance) and
+these of their own:
+
+```ts
+// predict: which picture does the sequence make?
+kind: 'predict',
+start: { kind: 'scramble', moves: '' },          // usually the solved cube
+sequence: 'R F',
+options: predictOptions('R F', 5),               // four sequences in a fixed order; 5 is the seed
+
+// possible: can turning reach this position?
+kind: 'possible',
+position: stateToString(buildEffect({ cornerCycles: [['URF', 'UFL']] }, { allowUnreachable: true })),
+answer: 'impossible',                            // your claim; the checker has the last word
+explanation: 'Shown after answering: which rule decides it, in plain words.',
+referenceSolution: undefined,                    // required for "possible", forbidden for "impossible"
+difficultyNote: 'Why this one is Medium.',       // these two kinds have no difficulty rule
+
+// cycle: how many repeats bring the cube back?
+kind: 'cycle',
+sequence: 'R2 U2',
+difficultyNote: 'Why this one is Easy.',
+```
+
+No answer is stored for predict or cycle. The right option is the one whose
+picture equals the sequence's result, and the number of repeats is counted by
+the engine, each time it is needed; validation fails a problem that carries an
+`answer` field of its own. A possible problem does store an answer, because it
+is the author's claim: validation fails unless the reachability checker says the
+same. The solver is never run on a position the checker calls unreachable.
+
+Problems 44 to 53 are of these kinds. Their sequences, seeds and positions are
+listed in `scripts/answer-recipes.ts`; the problem files hold the options and
+positions written out, and a test checks each file against its recipe, so a
+change to the option builder cannot change a problem unnoticed. Hints for these
+kinds stop short of the answer: the third one gives everything needed to work it
+out, not the answer itself.
+
+`src/dev/samples.ts` has a further example of each. Those samples are not
+problems (they are not in `PROBLEMS`), but `npm run validate` checks them and
+lists them under their own heading.
+
+**Several cubes, and stages.** Both kinds have the common fields and these:
+
+```ts
+// multi: several cubes
+kind: 'multi',
+cubes: [
+  { start: { kind: 'scramble', moves: "F U' R'" }, goal: { kind: 'solved' } },
+  { start: { kind: 'scramble', moves: '' }, goal: { kind: 'moves', moves: "R U F'" } },   // each may have a mask
+],
+moveMode: 'shared',                    // one move list turns every cube
+referenceSolutions: ["R U F'"],        // one list when shared; one per cube when 'independent'
+
+// chain: one cube, several stages
+kind: 'chain',
+start: { kind: 'scramble', moves: "L' U2 L U L' U L R U' R' L" },
+stages: [
+  { title: 'The white cross', goal: { kind: 'solved' }, mask: crossMask('D') },
+  { title: 'The bottom layer', goal: { kind: 'solved' }, mask: layerMask('D') },
+  { title: 'The whole cube', goal: { kind: 'solved' } },
+],
+referenceSolutions: ["L'", "R U R'", "L' U' L U' L' U2 L"],   // one per stage, each carrying on from the last
+```
+
+There is no `bestKnownMoves`: the "best known" number shown is the length of
+the reference solutions, all together. Difficulty follows that total.
+
+With `moveMode: 'independent'` each cube has its own moves and its own
+reference, and a cube may set `provenOptimal: true` when a search has shown its
+reference is the shortest (validation checks it, up to 7 moves). When every
+cube's goal counts one face only, as in the Mosaic, the page shows the cubes as
+one flat picture of those faces. `cubeShowingFace` in `src/cube3x3/faces.ts`
+builds the whole cube such a goal needs from the nine stickers one face must show.
+
+A cube may also name a `viewFace`, the face meant to point at the viewer.
+Validation checks that some sticker that counts is on that face, but no problem
+uses another face than the front yet, and the 3D cube is always drawn from the
+usual angle. The field is kept for larger mosaics (see "Phase 5" in
+`docs/stage-2-plan.md`). Moves always name the cube's own faces, the letters on
+its centres.
 
 **Constraints** are optional rules on the moves:
 
@@ -319,13 +550,56 @@ fails, naming the problem id and the reason, unless:
   shorter than that scramble;
 - a problem tagged Patterns says how its goal picture is verified, and if that
   is a pattern check, the goal passes it;
+- whatever the problem promises is already solved at the start really is, and
+  the description mentions it;
+- a start that comes with a written effect is exactly the state that effect
+  builds, and is of the kind of effect it names;
+- a reference that is said to be a commutator is exactly the one its stored
+  parts give;
+- predict: there are exactly four options, their four pictures all differ, and
+  exactly one is the picture the sequence makes; the sequence has at least one
+  move and never turns the same face twice in a row; no answer is stored;
+- possible: the position is a cube put together from real pieces and is not the
+  solved cube; the stored answer is what the checker says; a possible position
+  has a reference solution that solves it and an impossible one has none; there
+  is an explanation;
+- cycle: the sequence has at least one move, never turns the same face twice in
+  a row and does change the cube; no answer is stored;
+- no two predict problems ask for the same picture from the same start, no two
+  possible problems show the same position, and no two cycle problems have
+  sequences that do the same to the cube;
+- multi: there are at least two cubes; with shared moves there is one reference
+  and it takes every cube to its own goal, not every cube is at its goal
+  already, and no two cubes are the same; with independent moves there is one
+  reference per cube, each takes its cube to its goal, no cube starts at its
+  goal, and a cube that claims its reference is the shortest is checked by
+  search; a `viewFace` is a real face with a counted sticker on it;
+- chain: there are at least two stages, each with a title and a reference;
+  played in order, each reference ends with its stage's goal met; no stage is
+  already met when it begins; every stage counts all the stickers the stage
+  before counted, with the same colours; and the references never turn the
+  same face twice in a row, even from the end of one stage to the start of the
+  next, so that the total is what the move counter would show;
+- for both, the references keep to the constraints (the move limit applies to
+  all the moves together), and the difficulty follows the total number of moves;
 - the title, difficulty, at least one tag, the description, all three hint tiers
   and a provenance entry for the start, goal and reference are present;
 - the difficulty follows the rule above, or a `difficultyNote` explains why not.
 
 It ends with a summary table of every problem: number, id, kind, difficulty,
-tags, moves, whether optimality is proven, and constraints. Below the table it
-lists every pattern goal with the check it passed, or "visual check only".
+tags, moves, whether optimality is proven, constraints, and for the answered
+kinds the answer the engine computes (which option, possible or impossible, or
+how many repeats). Below the table it lists every pattern goal with the check it
+passed, or "visual check only", and then the dev-only samples.
+
+**How many repeats, computed two ways.** `orderByRepeating` in the engine does
+the sequence over and over and counts. `cycleStructure` and `orderFromCycles`
+in `src/cube3x3/cycles.ts` never repeat anything: they read off which pieces
+trade places in loops, note for each loop whether its pieces come back twisted
+or flipped (then it takes three or two trips round), and take the least common
+multiple. The two share no code, and tests require them to agree on 500 seeded
+sequences and 40 random cubes. The answer shown to the user comes from the
+first; the explanation shown after a right answer comes from the second.
 
 **Best known and proven optimal.** `bestKnownMoves` is the shortest solution we
 know, not a promise that nothing shorter exists. For reference solutions of 7
@@ -346,7 +620,10 @@ exactly the same cube states are reached for every depth up to 4.
 
 | Kind of problem                         | Source                                                                 |
 | --------------------------------------- | ---------------------------------------------------------------------- |
-| Named algorithm (Sune, T-perm, ...)     | The standard sequence; validation proves it does what is claimed       |
+| Named algorithm (Sune, T-perm, ...)     | The standard sequence, checked against a start built from a written effect and never from the sequence itself |
+| Flip two edges, twist two corners       | No remembered sequence: a commutator built from a part found by `findShortestSolution`, or the solver's solution if that is shorter |
+| Possible position (kind "possible")     | The solver, and only when the checker says the position can be reached |
+| Predict and cycle problems              | Nothing to find: the right picture and the number of repeats are computed from the sequence whenever they are needed |
 | Pattern (checkerboard, ...)             | Goal = a remembered sequence applied to solved, verified by a pattern check; reference = that sequence or the solver's way to the same state, whichever is shorter |
 | Full-state goal                         | The Kociemba two-phase solver in the `cubejs` package                  |
 | Partial (masked) goal                   | `findShortestSolution`, with a depth cap; scrambles are chosen to fit  |
@@ -367,20 +644,78 @@ relabelling their moves through the same whole-cube turn (U and D swap, R and L
 swap, F and B stay, directions unchanged). `relabelMoves` in the engine does
 this, and the script applies it, so no sequence was edited by hand.
 
+`npm run decompose-problems` builds the Decompose problems from their recipes
+(see "Building a partial-goal problem backwards") and prints, for each one, the
+start, the reference and what every move of the reference gets done.
+
 `npm run pattern-references` does the same for the patterns. It applies each
 remembered sequence to a solved cube, runs the pattern's check, prints the
 picture, and compares the sequence with the cubejs solver's way to the same
 state.
 
+`npm run tool-problems` covers the Build a tool problems. For each one it
+builds the start from the written effect, prints it, and runs every remembered
+sequence recorded in `scripts/tool-candidates.ts` against it. A sequence that
+fails is not edited: the script lists the standard repairs that work (a turn of
+the top before or after, or the mirror image) and what the sequence would solve
+as it stands. For the problems with no remembered sequence it re-runs the
+search for their parts (about 10 seconds, too slow for the test suite), builds
+the commutators and compares with the cubejs solver. It exits with an error if
+anything is not as recorded. A test re-checks everything in the record except
+that one long search.
+
+`npm run answer-problems` covers the problems that are answered (44 to 53). For
+each predict problem it prints the four options with what each wrong one is and
+the right picture. For each possible problem it prints the position, what the
+owner expected next to what the checker says, the rule that is broken, and the
+solver's solution if the position can be reached (the solver is not run on one
+that cannot). For each cycle problem it prints the number of repeats computed
+both ways next to the number usually quoted for that sequence. It exits with an
+error if any of these disagree or if a problem file differs from its recipe.
+
+`npm run hard-problems` covers the Hard batch (54 to 59), built from the
+recipes in `scripts/hard-recipes.ts`: a seeded random cube with the cross and
+one corner-and-edge pair held solved; a seeded uniformly random cube; a seeded
+scramble of R and U turns only; the first seeded six-move scramble that cannot
+be undone in fewer; the two cubes made from the sequence of problem 19; and the
+five stage references of problem 59. For that last one the cross comes from
+`findShortestSolution` and each later stage from the solver, which is asked for
+the way from where the stage before ends to a seeded random cube that has the
+next stage done (`solveBetween`); validation then plays the five in order and
+checks each goal. The script also runs the one search here that is too slow for
+the tests: every sequence of R and U turns up to 15 moves, which finds no
+solution of problem 56 shorter than its 16-move reference.
+
+`npm run mosaic-problem` covers problem 60. The picture is drawn in
+`scripts/mosaic-recipe.ts` as six rows of six, around the four front centres,
+which cannot move. For each cube the script prints the face it must show and
+how its reference was found: first our own search, counting only the front
+face, up to the proof limit of 7 moves; and only if that finds nothing, the
+solver over 20 seeded whole cubes that show the face, keeping the shortest. For
+this picture the search finds a 6-move way for every cube, so every reference
+is proven shortest and the solver is not used. The script also prints what the
+solver would have given (20 or 21 moves a cube), for comparison.
+
 ## Review mode
 
 `/gallery?review=1` exists in development only (`npm run dev`); it is not part of
 a production build. Each card additionally shows the start picture, the
-scramble, the reference solution, whether optimality is proven, the result of
-the validator for that problem, its provenance, and a **Replay reference**
+scramble, the written effect the start was built from (if it has one) and the
+parts of a commutator, the reference solution, whether optimality is proven, the
+result of the validator for that problem, its provenance, and a **Replay reference**
 button that plays the reference on a 3D cube from the start. At the top of the
 page a **Solver check** loads the solver in this browser, solves a cube, and
 reports how long that took and whether the page froze meanwhile.
+
+For a problem that is answered, the review card shows the answer and where it
+comes from: the four options with what each wrong one is (the sequence played
+backwards, its mirror image, and so on); the checker's verdict with the rule
+that is broken; or the number of repeats computed both ways, with the
+explanation. The ordinary gallery never shows an answer.
+
+`/samples`, also development only, shows the dev-only samples the same way and
+lets each be tried. Answers given there are stored like any others, under the
+samples' own ids.
 
 ## Adding problems in batches
 
@@ -399,7 +734,7 @@ between steps. The steps, the rules they follow and a progress log are in
 
 ## What is stored, and replacing localStorage with a backend
 
-Everything the app keeps goes through three interfaces in `src/storage/`, all
+Everything the app keeps goes through five interfaces in `src/storage/`, all
 async. `localStorageStore.ts` implements them and is the only file that touches
 localStorage (a test enforces this).
 
@@ -408,18 +743,26 @@ localStorage (a test enforces this).
 | `ProgressStore`  | Per problem: solved, fewest moves, fastest time                        |
 | `AttemptStore`   | One record per attempt (below), and which reference solutions were shown |
 | `AlgorithmStore` | The algorithms saved from the Algorithm panel                          |
+| `AnswerStore`    | For problems that are answered: each answer given, and per problem whether it is solved and how many wrong answers came first |
+| `MixStore`       | For Mix, per difficulty: solves, fewest moves, best time and the last ten puzzles. Kept apart from problem progress, which Mix never touches (a test checks) |
 
 An **attempt** begins with its first move and ends when the goal is reached
 (`solved: true`) or when it is reset or the page is left (`solved: false`). It is
 stored in the shape a backend could accept as a submission: problem id, puzzle,
 start time, every move in notation with its time in milliseconds since the first
-move, solved, move count and total time. Each move has room for a cube index and
-a stage index, for later problem kinds. `solutionViewed` is true if the
+move, solved, move count and total time. In a problem with stages each move also
+carries the stage it was made in; there is room for a cube index too, for
+problems where each cube has its own moves. `solutionViewed` is true if the
 reference solution had been shown (by the last hint or by View solution, in
 this visit or an earlier one) before the attempt ended, so such attempts can be
 treated as assisted. The most recent 200 attempts are kept.
 
-To move to a backend, write a class that implements the three interfaces against
+An **answer** is stored as given: problem id, puzzle, kind, what was answered
+(an option number, "possible" or "impossible", or a count), whether it was
+right, and when. A problem's progress stops changing once it has been answered
+correctly. The most recent 500 answers are kept; progress is kept separately.
+
+To move to a backend, write a class that implements the five interfaces against
 your API and change the one line in `src/storage/index.ts` that picks the store.
 
 ## Adding other puzzles

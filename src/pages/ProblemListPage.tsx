@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, type Problem } from '../problems';
-import type { ProgressMap } from '../storage';
+import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, toPlayable, type Problem } from '../problems';
+import { wrongAnswersText } from '../session/answers';
+import type { AnswerProgress } from '../storage';
 import { useProgress } from '../storage/useProgress';
 
 const ANY = 'all';
@@ -20,7 +21,7 @@ const FILTERS = [
 
 type FilterKey = (typeof FILTERS)[number]['key'];
 
-function matches(problem: Problem, key: FilterKey, value: string, progress: ProgressMap): boolean {
+function matches(problem: Problem, key: FilterKey, value: string, isSolved: (problemId: string) => boolean): boolean {
   if (value === ANY) return true;
   switch (key) {
     case 'puzzle':
@@ -30,11 +31,28 @@ function matches(problem: Problem, key: FilterKey, value: string, progress: Prog
     case 'tag':
       return (problem.tags as readonly string[]).includes(value);
     case 'status':
-      return (progress[problem.id]?.solved ?? false) === (value === 'Solved');
+      return isSolved(problem.id) === (value === 'Solved');
   }
 }
 
+/**
+ * For every problem that is played: the length of its reference, which is the
+ * number a solve is compared with. Worked out once, when the page is first loaded.
+ */
+const BEST_KNOWN: ReadonlyMap<string, number> = new Map(
+  PROBLEMS.flatMap((problem) => {
+    const play = toPlayable(problem);
+    return play ? [[problem.id, play.bestKnownMoves] as const] : [];
+  }),
+);
+
 const SEARCH_KEY = 'q';
+
+/** The "Best" cell of a problem that is answered and not played: how many wrong answers came before the right one. */
+function answerSummary(answered: AnswerProgress): string {
+  if (!answered.solved) return `${wrongAnswersText(answered.wrongAnswers)} so far`;
+  return answered.wrongAnswers === 0 ? 'first try' : `after ${wrongAnswersText(answered.wrongAnswers)}`;
+}
 
 /** True if every word typed appears in the problem's number-and-title line. */
 function matchesSearch(problem: Problem, search: string): boolean {
@@ -46,7 +64,7 @@ function matchesSearch(problem: Problem, search: string): boolean {
 }
 
 export function ProblemListPage() {
-  const { progress } = useProgress();
+  const { progress, answers, isSolved } = useProgress();
   const [params, setParams] = useSearchParams();
 
   const valueOf = (key: FilterKey) => params.get(key) ?? ANY;
@@ -73,9 +91,9 @@ export function ProblemListPage() {
   };
 
   const visible = PROBLEMS.filter(
-    (p) => matchesSearch(p, search) && FILTERS.every((f) => matches(p, f.key, valueOf(f.key), progress)),
+    (p) => matchesSearch(p, search) && FILTERS.every((f) => matches(p, f.key, valueOf(f.key), isSolved)),
   );
-  const solvedCount = PROBLEMS.filter((p) => progress[p.id]?.solved).length;
+  const solvedCount = PROBLEMS.filter((p) => isSolved(p.id)).length;
   const filtered = search !== '' || FILTERS.some((f) => valueOf(f.key) !== ANY);
 
   return (
@@ -138,10 +156,11 @@ export function ProblemListPage() {
           <tbody>
             {visible.map((problem) => {
               const done = progress[problem.id];
+              const answered = answers[problem.id];
               return (
                 <tr key={problem.id}>
                   <td className="col-status">
-                    {done?.solved ? (
+                    {isSolved(problem.id) ? (
                       <span className="check" role="img" aria-label="Solved">
                         ✓
                       </span>
@@ -169,8 +188,11 @@ export function ProblemListPage() {
                   <td className="col-best">
                     {done ? (
                       <>
-                        {done.bestMoves} {problem.kind === 'match' && <span className="muted">/ {problem.bestKnownMoves}</span>}
+                        {done.bestMoves}{' '}
+                        {BEST_KNOWN.has(problem.id) && <span className="muted">/ {BEST_KNOWN.get(problem.id)}</span>}
                       </>
+                    ) : answered ? (
+                      <span className="muted">{answerSummary(answered)}</span>
                     ) : (
                       <span className="muted" aria-label="No solve yet">
                         –
@@ -184,7 +206,10 @@ export function ProblemListPage() {
         </table>
         {visible.length === 0 && <p className="empty">No problems match the search and filters.</p>}
       </div>
-      <p className="muted footnote">Best shows your fewest moves next to the best known solution.</p>
+      <p className="muted footnote">
+        Best shows your fewest moves next to the best known solution. For a problem that is answered and not played, it
+        shows how many wrong answers came first.
+      </p>
     </div>
   );
 }

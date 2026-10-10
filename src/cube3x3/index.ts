@@ -13,6 +13,9 @@ export * from './algebra';
 export * from './random';
 export * from './effects';
 export * from './patterns';
+export * from './masks';
+export * from './cycles';
+export * from './faces';
 // The solver is deliberately not re-exported here. Import it where it is needed,
 // from './solverNode' (tests, scripts) or with a dynamic import of
 // './solverBrowser' (the app), so that nothing else pulls cubejs in.

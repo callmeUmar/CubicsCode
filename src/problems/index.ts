@@ -27,6 +27,41 @@ import verticalStripes from './data/22-vertical-stripes';
 import tetris from './data/23-tetris';
 import anaconda from './data/24-anaconda';
 import python from './data/25-python';
+import daisy from './data/26-daisy';
+import crossPlusOneCorner from './data/27-cross-plus-one-corner';
+import block2x2x2 from './data/28-block-2x2x2';
+import block2x2x3 from './data/29-block-2x2x3';
+import firstTwoLayers from './data/30-first-two-layers';
+import middleLayerEdgeInsertion from './data/31-middle-layer-edge-insertion';
+import yellowCross from './data/32-yellow-cross';
+import yellowFace from './data/33-yellow-face';
+import theAntiSune from './data/34-the-anti-sune';
+import theYPerm from './data/35-the-y-perm';
+import theJPerm from './data/36-the-j-perm';
+import uPermCounterclockwise from './data/37-u-perm-counterclockwise';
+import uPermClockwise from './data/38-u-perm-clockwise';
+import theHPerm from './data/39-the-h-perm';
+import theZPerm from './data/40-the-z-perm';
+import flipTwoEdges from './data/41-flip-two-edges';
+import twistTwoCorners from './data/42-twist-two-corners';
+import cornerCommutator from './data/43-corner-commutator';
+import afterTwoHalfTurns from './data/44-after-two-half-turns';
+import afterTheTrigger from './data/45-after-the-trigger';
+import afterFiveTurns from './data/46-after-five-turns';
+import afterTheSune from './data/47-after-the-sune';
+import oneTwistedCorner from './data/48-one-twisted-corner';
+import twoFlippedEdges from './data/49-two-flipped-edges';
+import twoSwappedEdges from './data/50-two-swapped-edges';
+import repeatTheTrigger from './data/51-repeat-the-trigger';
+import repeatTwoTurns from './data/52-repeat-two-turns';
+import repeatFiveTurns from './data/53-repeat-five-turns';
+import fullSolveHeadStart from './data/54-full-solve-head-start';
+import fullSolveRandom from './data/55-full-solve-random';
+import rightAndTopOnly from './data/56-right-and-top-only';
+import sixMovesNoMore from './data/57-six-moves-no-more';
+import twinCubes from './data/58-twin-cubes';
+import fiveStages from './data/59-five-stages';
+import mosaicSmiley from './data/60-mosaic-smiley';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -55,6 +90,41 @@ export const PROBLEMS: readonly Problem[] = [
   tetris,
   anaconda,
   python,
+  daisy,
+  crossPlusOneCorner,
+  block2x2x2,
+  block2x2x3,
+  firstTwoLayers,
+  middleLayerEdgeInsertion,
+  yellowCross,
+  yellowFace,
+  theAntiSune,
+  theYPerm,
+  theJPerm,
+  uPermCounterclockwise,
+  uPermClockwise,
+  theHPerm,
+  theZPerm,
+  flipTwoEdges,
+  twistTwoCorners,
+  cornerCommutator,
+  afterTwoHalfTurns,
+  afterTheTrigger,
+  afterFiveTurns,
+  afterTheSune,
+  oneTwistedCorner,
+  twoFlippedEdges,
+  twoSwappedEdges,
+  repeatTheTrigger,
+  repeatTwoTurns,
+  repeatFiveTurns,
+  fullSolveHeadStart,
+  fullSolveRandom,
+  rightAndTopOnly,
+  sixMovesNoMore,
+  twinCubes,
+  fiveStages,
+  mosaicSmiley,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {
@@ -70,7 +140,7 @@ export function getMatchProblem(id: string): MatchProblem | undefined {
 /** The skill tags that at least one problem uses, in the order of the closed set. */
 export const ALL_TAGS: readonly SkillTag[] = SKILL_TAGS.filter((tag) => PROBLEMS.some((p) => p.tags.includes(tag)));
 
-/** The problems the app can play today. */
+/** The problems that are played by turning a cube until it matches a goal. */
 export const MATCH_PROBLEMS: readonly MatchProblem[] = PROBLEMS.filter(isMatchProblem);
 
 export * from './types';

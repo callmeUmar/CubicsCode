@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Move } from '../engine';
-import type { MatchProblem, ResolvedProblem } from '../problems';
+import type { Problem } from '../problems';
 import { store } from '../storage';
 import { buildAttempt } from './attempt';
 import {
@@ -8,6 +8,7 @@ import {
   initialSession,
   type ReplaySource,
   type SessionOptions,
+  type SessionProblem,
   type SessionState,
 } from './session';
 
@@ -16,7 +17,7 @@ const REPLAY_LEAD_MS = 700;
 const REPLAY_STEP_MS = 520;
 
 /** One attempt at a problem: the session state plus the actions the UI can take. */
-export function useCubeSession(problem: ResolvedProblem, options?: SessionOptions) {
+export function useCubeSession(problem: SessionProblem, options?: SessionOptions) {
   const replayAnytime = options?.replayAnytime;
   const reducer = useMemo(() => createSessionReducer(problem, { replayAnytime }), [problem, replayAnytime]);
   const [state, dispatch] = useReducer(reducer, problem, (p) => initialSession(p));
@@ -27,8 +28,11 @@ export function useCubeSession(problem: ResolvedProblem, options?: SessionOption
       double: () => dispatch({ type: 'double', now: Date.now() }),
       undo: () => dispatch({ type: 'undo', now: Date.now() }),
       reset: () => dispatch({ type: 'reset' }),
-      /** Play a sequence on the cube from the problem's start. */
-      replay: (source: ReplaySource, moves: readonly Move[]) => dispatch({ type: 'replayStart', source, moves }),
+      /** Play a sequence on the cube from the problem's start. With independent moves, `targets` says which cube each move is for. */
+      replay: (source: ReplaySource, moves: readonly Move[], targets?: readonly number[]) =>
+        dispatch({ type: 'replayStart', source, moves, targets }),
+      /** With independent moves: select the cube that takes the next turn. */
+      select: (cube: number) => dispatch({ type: 'select', cube }),
       noteSolutionViewed: () => dispatch({ type: 'solutionViewed' }),
     }),
     [],
@@ -41,7 +45,8 @@ export function useCubeSession(problem: ResolvedProblem, options?: SessionOption
     const delay = replayIndex === 0 ? REPLAY_LEAD_MS : REPLAY_STEP_MS;
     const timer = setTimeout(() => dispatch({ type: 'replayStep' }), delay);
     return () => clearTimeout(timer);
-  }, [state.status, replayIndex, state.replay?.source]);
+    // A replay step that only switches to another cube leaves the index as it was, so watch the cube too.
+  }, [state.status, replayIndex, state.replay?.source, state.active]);
 
   return { state, ...actions };
 }
@@ -51,7 +56,7 @@ export function useCubeSession(problem: ResolvedProblem, options?: SessionOption
  * goal is reached. The returned function stores an unfinished attempt as
  * abandoned; call it before Reset. It also runs by itself when the page is left.
  */
-export function useAttemptRecorder(problem: MatchProblem, state: SessionState): () => void {
+export function useAttemptRecorder(problem: Pick<Problem, 'id' | 'puzzle'>, state: SessionState): () => void {
   const latest = useRef(state);
   latest.current = state;
 

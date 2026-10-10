@@ -2,13 +2,22 @@
  * `npm run validate`: checks every problem, prints a summary table, and exits
  * with an error if any problem fails. See src/problems/validate.ts for the
  * list of checks.
+ *
+ * The dev-only samples (src/dev/samples.ts) are checked too and listed under
+ * their own heading. They are not problems and are not counted, but a broken
+ * sample fails the run like a broken problem.
  */
+import { SAMPLE_PROBLEMS } from '../src/dev/samples';
 import {
   PROBLEMS,
   describePatternVerification,
   summaryRow,
+  validateProblem,
   validateProblems,
+  validateSet,
+  type Problem,
   type SummaryRow,
+  type ValidationFailure,
 } from '../src/problems';
 
 const started = Date.now();
@@ -24,26 +33,33 @@ const COLUMNS: readonly { key: keyof SummaryRow; title: string }[] = [
   { key: 'bestKnownMoves', title: 'moves' },
   { key: 'provenOptimal', title: 'optimal' },
   { key: 'constraints', title: 'constraints' },
+  // Worked out by the engine for the kinds that are answered; never read from the problem.
+  { key: 'answer', title: 'answer' },
 ];
 
-const rows = PROBLEMS.map(summaryRow);
-const widths = COLUMNS.map(({ key, title }) => Math.max(title.length, ...rows.map((row) => String(row[key]).length)));
-const line = (cells: readonly string[]) => cells.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd();
+/** Print one row per problem, with its failures underneath. */
+function printTable(problems: readonly Problem[], found: readonly ValidationFailure[]): void {
+  const rows = problems.map(summaryRow);
+  const widths = COLUMNS.map(({ key, title }) => Math.max(title.length, ...rows.map((row) => String(row[key]).length)));
+  const line = (cells: readonly string[]) => cells.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd();
 
-console.log(`Validating ${PROBLEMS.length} problems\n`);
-console.log(`        ${line(COLUMNS.map((c) => c.title))}`);
-console.log(`        ${line(widths.map((w) => '-'.repeat(w)))}`);
-for (const row of rows) {
-  const failed = failedIds.has(row.id);
-  console.log(`  ${failed ? 'FAIL' : 'ok  '}  ${line(COLUMNS.map((c) => String(row[c.key])))}`);
-  for (const failure of failures.filter((f) => f.problemId === row.id)) {
-    console.log(`          - ${failure.reason}`);
+  console.log(`        ${line(COLUMNS.map((c) => c.title))}`);
+  console.log(`        ${line(widths.map((w) => '-'.repeat(w)))}`);
+  for (const row of rows) {
+    const failed = found.some((f) => f.problemId === row.id);
+    console.log(`  ${failed ? 'FAIL' : 'ok  '}  ${line(COLUMNS.map((c) => String(row[c.key])))}`);
+    for (const failure of found.filter((f) => f.problemId === row.id)) {
+      console.log(`          - ${failure.reason}`);
+    }
+  }
+  // Failures for ids that are not in the table (should not happen, but never hide one).
+  for (const failure of found.filter((f) => !rows.some((row) => row.id === f.problemId))) {
+    console.log(`  FAIL  ${failure.problemId}: ${failure.reason}`);
   }
 }
-// Failures for ids that are not in the table (should not happen, but never hide one).
-for (const failure of failures.filter((f) => !rows.some((row) => row.id === f.problemId))) {
-  console.log(`  FAIL  ${failure.problemId}: ${failure.reason}`);
-}
+
+console.log(`Validating ${PROBLEMS.length} problems\n`);
+printTable(PROBLEMS, failures);
 
 // How each pattern's goal picture is verified. A check is run as part of validation,
 // so a pattern listed here with a check and no failure above has passed it.
@@ -57,11 +73,26 @@ if (patterns.length > 0) {
   }
 }
 
+// The samples are checked on their own and then together with the problems,
+// so that a sample can never take a problem's id or number.
+const sampleIds = SAMPLE_PROBLEMS.map((sample) => sample.id);
+const sampleFailures = [
+  ...SAMPLE_PROBLEMS.flatMap((sample) => validateProblem(sample).map((reason) => ({ problemId: sample.id, reason }))),
+  ...validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS]).filter(
+    (f) => sampleIds.includes(f.problemId) || sampleIds.some((id) => f.reason.includes(id)),
+  ),
+];
+console.log(`\nDev-only samples (${SAMPLE_PROBLEMS.length}; not problems, not counted, not in a production build):\n`);
+printTable(SAMPLE_PROBLEMS, sampleFailures);
+
 const seconds = ((Date.now() - started) / 1000).toFixed(1);
-if (failures.length > 0) {
-  console.error(
-    `\nFAILED: ${failedIds.size} of ${PROBLEMS.length} problems have errors (${failures.length} in total, ${seconds}s).`,
-  );
+if (failures.length > 0 || sampleFailures.length > 0) {
+  if (failures.length > 0) {
+    console.error(
+      `\nFAILED: ${failedIds.size} of ${PROBLEMS.length} problems have errors (${failures.length} in total, ${seconds}s).`,
+    );
+  }
+  if (sampleFailures.length > 0) console.error(`\nFAILED: the dev-only samples have ${sampleFailures.length} error(s).`);
   process.exit(1);
 }
 console.log(`\nAll ${PROBLEMS.length} problems passed (${seconds}s).`);

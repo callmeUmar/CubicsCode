@@ -3,10 +3,9 @@
  * adding a file in ./data and listing it in ./index.ts.
  *
  * Every problem has the common fields below plus the fields of its `kind`.
- * All six kinds are declared here. Only "match" is implemented so far; the
- * validator rejects the others until their step lands.
+ * All six kinds are declared here, and all of them can be validated and played.
  */
-import type { PatternId } from '../cube3x3';
+import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
 
 // --- Common vocabulary ------------------------------------------------------
@@ -18,8 +17,8 @@ export type Puzzle = (typeof PUZZLES)[number];
 export const KINDS = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'] as const;
 export type Kind = (typeof KINDS)[number];
 
-/** The kinds the app can validate and play today. */
-export const IMPLEMENTED_KINDS: readonly Kind[] = ['match'];
+/** The kinds the validator knows how to check. */
+export const IMPLEMENTED_KINDS: readonly Kind[] = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'];
 
 export const DIFFICULTIES = ['Easy', 'Medium', 'Hard'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
@@ -154,31 +153,88 @@ export interface MatchProblem extends ProblemBase {
    *    The text says why, and what to look for.
    */
   readonly pattern?: PatternVerification;
+  /**
+   * What the description promises is already solved when the problem starts,
+   * for example the first layer in a problem about the middle layer. Validation
+   * checks each promise against the start, and that the description mentions it.
+   */
+  readonly alreadySolved?: readonly StartPromise[];
+  /**
+   * For a start that is built from a description of what has happened to the
+   * pieces, and not from a move sequence. The reference solution then has to
+   * prove itself against a start it had no part in making. Validation checks
+   * that the start is exactly the state this effect builds.
+   */
+  readonly effect?: WrittenEffect;
+  /**
+   * For a reference solution that is a commutator: its parts. Validation checks
+   * that the reference is exactly S A B A' B' S'.
+   */
+  readonly commutator?: CommutatorParts;
+}
+
+export interface WrittenEffect {
+  /** What has happened to the cube at the start, in plain physical terms. */
+  readonly says: string;
+  /** The same thing in the form the effect builder takes (see cube3x3/effects.ts). */
+  readonly effect: Effect;
+  /** The kind of effect this is, if it is one of the named kinds. Validation checks the start against it. */
+  readonly shape?: EffectShapeId;
+}
+
+export interface CommutatorParts {
+  readonly a: string;
+  readonly b: string;
+  /** Moves made first and undone last, to bring the pieces to where the commutator acts. */
+  readonly setup?: string;
+}
+
+export interface StartPromise {
+  /** What is solved, in the words the description uses, e.g. "the first layer". */
+  readonly what: string;
+  /** The stickers that must already be as on a solved cube. */
+  readonly mask: Mask;
 }
 
 export type PatternVerification = { readonly check: PatternId } | { readonly visualOnly: string };
 
-/** Pick the picture a sequence produces, out of four. No answer index is stored. */
+/**
+ * Pick the picture a sequence produces, out of four. No answer index is stored:
+ * the right option is the one whose picture equals the sequence's result (see
+ * matchingOptions in the engine).
+ */
 export interface PredictProblem extends ProblemBase {
   readonly kind: 'predict';
   readonly start: StartSpec;
   readonly sequence: string;
-  /** Four options in a fixed order, each a sequence applied to the start. */
+  /**
+   * Four options in a fixed order, each a sequence applied to the start ("" is
+   * the start left as it is). Usually made by predictOptions in the engine.
+   */
   readonly options: readonly [string, string, string, string];
 }
 
 /** Decide whether a position can be reached by turning a real cube. */
 export interface PossibleProblem extends ProblemBase {
   readonly kind: 'possible';
-  /** 54 face letters; may describe a position no real cube can reach. */
+  /**
+   * 54 face letters. The cube must be put together from real pieces, but it
+   * may be one that no amount of turning can reach.
+   */
   readonly position: string;
+  /** The author's answer. Validation checks it against the reachability checker. */
   readonly answer: 'possible' | 'impossible';
+  /** Shown after answering, right or wrong: why the position is or is not possible. */
   readonly explanation: string;
-  /** Required when the answer is "possible": moves that solve the position. */
+  /** Required when the answer is "possible", and not allowed otherwise: moves that solve the position. */
   readonly referenceSolution?: string;
 }
 
-/** Say how many repeats of a sequence bring the cube back to solved. The answer is computed. */
+/**
+ * Say how many times a sequence must be done, starting from a solved cube,
+ * before the cube is solved again. The answer is computed by the engine every
+ * time it is needed and is never stored.
+ */
 export interface CycleProblem extends ProblemBase {
   readonly kind: 'cycle';
   readonly sequence: string;
@@ -187,34 +243,62 @@ export interface CycleProblem extends ProblemBase {
 export interface MultiCube {
   readonly start: StartSpec;
   readonly goal: GoalSpec;
+  /** Which goal stickers count for this cube. Omit it and every sticker counts. */
   readonly mask?: Mask;
-  /** Which face points at the viewer. Defaults to F. */
+  /**
+   * Which face of this cube points at the viewer. Defaults to F. It says how
+   * the cube is shown, not how its moves are written: moves always name the
+   * cube's own faces, the letters on its centres. At least one sticker that
+   * counts must be on this face. (No problem uses another face than F yet, and
+   * the pages draw every cube from the front; the field is here for larger mosaics.)
+   */
   readonly viewFace?: Face;
+  /**
+   * With independent moves: set to true only when an exhaustive search has
+   * shown that no shorter sequence takes this cube to its goal. Validation
+   * re-checks every cube that claims it.
+   */
+  readonly provenOptimal?: boolean;
 }
 
-/** Several cubes at once, turned together or one by one. */
+/**
+ * Several cubes at once.
+ *
+ *  - "shared": one move list turns every cube. Solved when every cube matches
+ *    its own goal at the same moment.
+ *  - "independent": each cube has its own move list. The user picks a cube and
+ *    turns it; the others stay as they are. Solved when every cube matches its goal.
+ */
 export interface MultiProblem extends ProblemBase {
   readonly kind: 'multi';
+  /** Two or more. */
   readonly cubes: readonly MultiCube[];
-  /** "shared": one move list turns every cube. "independent": each cube has its own. */
   readonly moveMode: 'shared' | 'independent';
-  /** One sequence when shared; one per cube when independent. */
+  /** One sequence when shared; one per cube, in the order of `cubes`, when independent. */
   readonly referenceSolutions: readonly string[];
+  /** allowedMoves applies to every move list; maxMoves to all the moves together. */
   readonly constraints?: Constraints;
 }
 
 export interface ChainStage {
+  /** What this stage makes, in a few words: "The white cross". */
   readonly title: string;
   readonly goal: GoalSpec;
+  /** Which goal stickers count. It must include everything the stage before counted, with the same colours. */
   readonly mask?: Mask;
 }
 
-/** One cube taken through several goals in order, each continuing from the last. */
+/**
+ * One cube taken through several goals in order. A stage is done the first
+ * time its goal is met; the next stage then starts from wherever the cube is.
+ * The score is the total number of moves.
+ */
 export interface ChainProblem extends ProblemBase {
   readonly kind: 'chain';
   readonly start: StartSpec;
+  /** Two or more. */
   readonly stages: readonly ChainStage[];
-  /** One sequence per stage. */
+  /** One sequence per stage, each continuing from where the one before ends. */
   readonly referenceSolutions: readonly string[];
   readonly constraints?: Constraints;
 }
@@ -223,6 +307,13 @@ export type Problem = MatchProblem | PredictProblem | PossibleProblem | CyclePro
 
 export function isMatchProblem(problem: Problem): problem is MatchProblem {
   return problem.kind === 'match';
+}
+
+/** The kinds that are answered with a choice or a number, not by turning a cube. */
+export type AnswerProblem = PredictProblem | PossibleProblem | CycleProblem;
+
+export function isAnswerProblem(problem: Problem): problem is AnswerProblem {
+  return problem.kind === 'predict' || problem.kind === 'possible' || problem.kind === 'cycle';
 }
 
 // --- Difficulty rules -------------------------------------------------------

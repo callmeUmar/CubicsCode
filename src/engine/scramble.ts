@@ -1,7 +1,7 @@
 /**
  * Seeded scrambles: the same (length, seed) always gives the same sequence.
  */
-import { FACES, OPPOSITE_FACE, type Move, type Turns } from './types';
+import { FACES, OPPOSITE_FACE, type Face, type Move, type Turns } from './types';
 import { formatMoves } from './notation';
 
 /** Small deterministic random number generator (mulberry32). Returns values in [0, 1). */
@@ -20,12 +20,16 @@ export function seededRandom(seed: number): () => number {
  * A scramble of `length` face turns in notation. No move repeats the previous
  * face, and a face is not turned again after only its opposite face (so
  * nothing like "R R'" or "R L R" that would cancel or merge).
+ *
+ * With `faces`, only those faces are turned (at least two are needed). Leaving
+ * it out uses all six, and gives the same scrambles as before the option existed.
  */
-export function randomScramble(length: number, seed: number): string {
+export function randomScramble(length: number, seed: number, faces: readonly Face[] = FACES): string {
+  if (length > 1 && new Set(faces).size < 2) throw new Error('A scramble needs at least two different faces.');
   const random = seededRandom(seed);
   const moves: Move[] = [];
   while (moves.length < length) {
-    const face = FACES[Math.floor(random() * FACES.length)];
+    const face = faces[Math.floor(random() * faces.length)];
     const turns = (Math.floor(random() * 3) + 1) as Turns;
     const last = moves[moves.length - 1];
     const beforeLast = moves[moves.length - 2];

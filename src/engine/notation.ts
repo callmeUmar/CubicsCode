@@ -47,6 +47,18 @@ export function invert(moves: string): string {
   return formatMoves(invertMoves(parseMoves(moves)));
 }
 
+const MIRROR_FACE: Record<Face, Face> = { R: 'L', L: 'R', U: 'U', D: 'D', F: 'F', B: 'B' };
+
+/**
+ * The left-right mirror image of a sequence: what the sequence looks like in a
+ * mirror standing beside the cube. R and L trade places and every turn goes
+ * the other way round (R -> L', L -> R', U -> U', D -> D', F -> F', B -> B').
+ * A half turn stays a half turn.
+ */
+export function mirror(moves: string): string {
+  return formatMoves(parseMoves(moves).map((move) => ({ face: MIRROR_FACE[move.face], turns: (4 - move.turns) as Turns })));
+}
+
 /**
  * How many moves a sequence counts as. This is the half-turn metric: R, R' and
  * R2 each count 1. A run of consecutive turns of the same face counts 1 in
@@ -115,6 +127,21 @@ export const Z2_RELABEL: Record<Face, Face> = { U: 'D', D: 'U', R: 'L', L: 'R', 
  */
 export function relabelMoves(moves: string, faceMap: Record<Face, Face>): string {
   return formatMoves(parseMoves(moves).map((move) => ({ face: faceMap[move.face], turns: move.turns })));
+}
+
+/**
+ * A commutator: do A, do B, undo A, undo B. If A and B disturb almost entirely
+ * different pieces, nearly everything they do is undone again, and only the few
+ * pieces both of them touch end up moved. With a setup S it becomes
+ * S A B A' B' S': S brings the pieces to where the commutator acts, and S' puts
+ * everything back afterwards.
+ *
+ * The parts are joined as they are, with no merging at the joins, so the result
+ * really is those six pieces in order.
+ */
+export function commutator(a: string, b: string, setup = ''): string {
+  const parts = [setup, a, b, invert(a), invert(b), invert(setup)];
+  return parts.filter((part) => part.trim().length > 0).join(' ');
 }
 
 /** All 18 moves, grouped by face in the order U D L R F B. */

@@ -121,3 +121,133 @@ describe('randomStateHolding', () => {
     }
   });
 });
+
+/**
+ * Passing the invariants shows a generated state is valid, not that all valid
+ * states are equally likely. These tests count, over 10,000 states, how often
+ * each piece lands in each slot, each way round, and how often the shuffle is
+ * odd. Every count is compared with what a fair generator would give, allowing
+ * six standard deviations either way: loose enough never to fail by chance,
+ * tight enough to catch a generator that favours or avoids anything.
+ */
+describe('uniformity of the random-state generators', () => {
+  const SAMPLES = 10000;
+
+  /** The range a count may fall in when each of the samples hits it with the given chance. */
+  const fairRange = (chance: number) => {
+    const expected = SAMPLES * chance;
+    const sixSigma = 6 * Math.sqrt(SAMPLES * chance * (1 - chance));
+    return { low: expected - sixSigma, high: expected + sixSigma };
+  };
+
+  const expectFair = (count: number, chance: number, what: string) => {
+    const { low, high } = fairRange(chance);
+    if (count < low || count > high) {
+      throw new Error(`${what}: ${count} times in ${SAMPLES}, outside the fair range ${Math.round(low)} to ${Math.round(high)}`);
+    }
+  };
+
+  function checkUniform(held: readonly string[]) {
+    const freeCorners = CORNER_NAMES.map((_, i) => i).filter((i) => !held.some((h) => h.length === 3 && cornerIndex(h) === i));
+    const freeEdges = EDGE_NAMES.map((_, i) => i).filter((i) => !held.some((h) => h.length === 2 && edgeIndex(h) === i));
+
+    // counts[slot][piece], twists[slot][twist], flips[slot][flip]
+    const cornerAt = CORNER_NAMES.map(() => CORNER_NAMES.map(() => 0));
+    const edgeAt = EDGE_NAMES.map(() => EDGE_NAMES.map(() => 0));
+    const twists = CORNER_NAMES.map(() => [0, 0, 0]);
+    const flips = EDGE_NAMES.map(() => [0, 0]);
+    let odd = 0;
+
+    for (let seed = 0; seed < SAMPLES; seed++) {
+      const cubies = randomCubiesHolding(seed, held);
+      cubies.corners.forEach((c, slot) => {
+        cornerAt[slot][c.piece]++;
+        twists[slot][c.twist]++;
+      });
+      cubies.edges.forEach((e, slot) => {
+        edgeAt[slot][e.piece]++;
+        flips[slot][e.flip]++;
+      });
+      odd += checkInvariants(cubies).cornerParity;
+    }
+
+    // Every free piece in every free slot, equally often. Held pieces never move.
+    for (const slot of freeCorners) {
+      for (const piece of freeCorners) {
+        expectFair(cornerAt[slot][piece], 1 / freeCorners.length, `corner ${CORNER_NAMES[piece]} at ${CORNER_NAMES[slot]}`);
+      }
+      // With two or more free corners, every twist is equally likely in every slot.
+      if (freeCorners.length >= 2) {
+        twists[slot].forEach((count, twist) => expectFair(count, 1 / 3, `twist ${twist} at ${CORNER_NAMES[slot]}`));
+      }
+    }
+    for (const slot of freeEdges) {
+      for (const piece of freeEdges) {
+        expectFair(edgeAt[slot][piece], 1 / freeEdges.length, `edge ${EDGE_NAMES[piece]} at ${EDGE_NAMES[slot]}`);
+      }
+      if (freeEdges.length >= 2) {
+        flips[slot].forEach((count, flip) => expectFair(count, 1 / 2, `flip ${flip} at ${EDGE_NAMES[slot]}`));
+      }
+    }
+    // Odd and even shuffles are equally likely, as long as both corners and edges have room to be odd.
+    if (freeCorners.length >= 2 && freeEdges.length >= 2) expectFair(odd, 1 / 2, 'an odd shuffle');
+
+    return { cornerAt, edgeAt, twists, flips, odd, freeCorners, freeEdges };
+  }
+
+  it('the fair range is what it should be', () => {
+    // 10,000 samples, 1 chance in 8: expect 1250, give or take about 198.
+    const { low, high } = fairRange(1 / 8);
+    expect(Math.round(low)).toBe(1052);
+    expect(Math.round(high)).toBe(1448);
+  });
+
+  it('the check itself catches a biased generator', () => {
+    // A count 10% above fair is well outside six standard deviations for these sample sizes.
+    expect(() => expectFair(1250 * 1.2, 1 / 8, 'a favoured slot')).toThrow(/outside the fair range/);
+    expect(() => expectFair(0, 1 / 12, 'a slot never used')).toThrow(/outside the fair range/);
+    expect(() => expectFair(1250, 1 / 8, 'a fair slot')).not.toThrow();
+  });
+
+  it('free generator: every piece in every slot, every way round, and both parities, about equally often', () => {
+    const { cornerAt, edgeAt, freeCorners, freeEdges } = checkUniform([]);
+    expect(freeCorners).toHaveLength(8);
+    expect(freeEdges).toHaveLength(12);
+    // 64 corner counts and 144 edge counts were checked, and they add up.
+    expect(cornerAt.flat().reduce((a, b) => a + b)).toBe(SAMPLES * 8);
+    expect(edgeAt.flat().reduce((a, b) => a + b)).toBe(SAMPLES * 12);
+  });
+
+  it('held-pieces generator, cross held: the 8 free edges and 8 corners are uniform among their slots', () => {
+    const held = ['DF', 'DR', 'DB', 'DL'];
+    const { edgeAt, freeEdges } = checkUniform(held);
+    expect(freeEdges).toHaveLength(8);
+    // Held edges are always at home, and never anywhere else.
+    for (const name of held) {
+      const i = edgeIndex(name);
+      expect(edgeAt[i][i]).toBe(SAMPLES);
+      expect(edgeAt.reduce((sum, row) => sum + row[i], 0)).toBe(SAMPLES);
+    }
+  });
+
+  it('held-pieces generator, first layer held: 4 free corners and 8 free edges are uniform', () => {
+    const { freeCorners, freeEdges, cornerAt } = checkUniform(['DF', 'DR', 'DB', 'DL', 'DFR', 'DLF', 'DBL', 'DRB']);
+    expect(freeCorners).toHaveLength(4);
+    expect(freeEdges).toHaveLength(8);
+    for (const name of ['DFR', 'DLF', 'DBL', 'DRB']) expect(cornerAt[cornerIndex(name)][cornerIndex(name)]).toBe(SAMPLES);
+  });
+
+  it('held-pieces generator, first two layers held: the last layer is uniform', () => {
+    const { freeCorners, freeEdges } = checkUniform([
+      'DF', 'DR', 'DB', 'DL', 'DFR', 'DLF', 'DBL', 'DRB', 'FR', 'FL', 'BL', 'BR',
+    ]);
+    expect(freeCorners).toHaveLength(4);
+    expect(freeEdges).toHaveLength(4);
+  });
+
+  it('held-pieces generator, only corners free (all edges held): corners are shuffled evenly, never oddly', () => {
+    const { odd } = checkUniform([...EDGE_NAMES]);
+    // With every edge fixed, the corners can only be shuffled an even number of times.
+    expect(odd).toBe(0);
+  });
+});

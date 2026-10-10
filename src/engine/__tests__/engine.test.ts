@@ -8,6 +8,7 @@ import {
   STICKERS,
   Z2_RELABEL,
   applyMoves,
+  commutator,
   countMoves,
   crossMask,
   flipAllEdges,
@@ -173,6 +174,35 @@ describe('simplify', () => {
   });
 });
 
+describe('commutator', () => {
+  it("is A B A' B', with a setup wrapped round it if there is one", () => {
+    expect(commutator("R U R'", 'D')).toBe("R U R' D R U' R' D'");
+    expect(commutator('R', 'U')).toBe("R U R' U'");
+    expect(commutator("R U R'", 'D', 'F2')).toBe("F2 R U R' D R U' R' D' F2");
+    expect(commutator("R U R'", 'D', "L' B")).toBe("L' B R U R' D R U' R' D' B' L");
+  });
+
+  it('does nothing when the two parts do not touch the same pieces', () => {
+    expect(isSolved(applyMoves(solved, commutator('U', 'D2')))).toBe(true);
+    expect(isSolved(applyMoves(solved, commutator('R2', "L'")))).toBe(true);
+  });
+
+  it('undone by the commutator of the same parts the other way round', () => {
+    const forward = commutator("R U R'", 'D');
+    const back = commutator('D', "R U R'");
+    expect(isSolved(applyMoves(solved, `${forward} ${back}`))).toBe(true);
+    expect(invert(forward)).toBe(back);
+  });
+
+  it('with a setup, does the same thing to different pieces: the setup is undone at the end', () => {
+    const plain = applyMoves(solved, commutator("R U R'", 'D'));
+    const withSetup = applyMoves(solved, commutator("R U R'", 'D', 'F'));
+    const changed = (state: CubeState) => state.filter((color, i) => color !== solved[i]).length;
+    expect(changed(withSetup)).toBe(changed(plain));
+    expect(withSetup).not.toEqual(plain);
+  });
+});
+
 describe('relabelling moves for a turned cube', () => {
   /** The cube as it looks after turning the whole thing by z2: stickers move, and so do the colours' names. */
   function turnedByZ2(state: CubeState): CubeState {
@@ -322,6 +352,22 @@ describe('randomScramble', () => {
   it('is deterministic for a seed and differs between seeds', () => {
     expect(randomScramble(20, 42)).toBe(randomScramble(20, 42));
     expect(randomScramble(20, 42)).not.toBe(randomScramble(20, 43));
+  });
+
+  it('can be limited to some faces, and is unchanged when it is not', () => {
+    for (let seed = 0; seed < 30; seed++) {
+      const moves = parseMoves(randomScramble(15, seed, ['U', 'R', 'F']));
+      expect(moves).toHaveLength(15);
+      expect(moves.every((m) => 'URF'.includes(m.face))).toBe(true);
+      for (let i = 1; i < moves.length; i++) expect(moves[i].face).not.toBe(moves[i - 1].face);
+      // Naming all six faces is the same as naming none.
+      expect(randomScramble(20, seed, FACES)).toBe(randomScramble(20, seed));
+    }
+    // The seeded scrambles existing problems were built from must never change.
+    expect(randomScramble(20, 2026)).toBe("F D2 U L' R U2 F R F' D R L' B' R F D' R' U F' L2");
+    expect(randomScramble(8, 3)).toBe("L F L2 F R2 L2 D' B");
+    expect(() => randomScramble(5, 1, ['R'])).toThrow(/at least two different faces/);
+    expect(randomScramble(1, 1, ['R'])).toMatch(/^R/);
   });
 
   it('has the requested length and no wasted moves', () => {

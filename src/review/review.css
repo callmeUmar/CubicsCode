@@ -109,3 +109,50 @@
   font-weight: 600;
   color: var(--muted);
 }
+
+.review-effect {
+  text-align: left;
+  color: var(--text);
+}
+
+/* The dev-only samples page and the review details of answered problems. */
+
+.samples-note {
+  max-width: 70ch;
+  margin-bottom: 20px;
+}
+
+.review-answer {
+  text-align: left;
+}
+
+.review-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-options li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.review-options li.right {
+  border-color: var(--easy);
+}
+
+.review-explanation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+

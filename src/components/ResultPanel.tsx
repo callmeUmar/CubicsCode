@@ -1,29 +1,44 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMove, type Move } from '../engine';
-import type { MatchProblem, Problem } from '../problems';
+import type { ProblemNav } from '../pages/problemNav';
 import type { SessionState } from '../session/session';
 import { formatTime } from '../session/useCubeSession';
 import type { ProblemProgress } from '../storage';
 import { AlgorithmPanel } from './AlgorithmPanel';
 
+/** What a solve is measured against: the length of the reference, and whether nothing shorter exists. */
+interface Scoring {
+  readonly bestKnownMoves: number;
+  readonly provenOptimal: boolean;
+}
+
 interface Props {
-  problem: MatchProblem;
+  scoring: Scoring;
   reference: readonly Move[];
   session: SessionState;
-  best: ProblemProgress | undefined;
-  nextProblem: Problem | undefined;
+  /** The user's best so far, where one is kept. */
+  best: Pick<ProblemProgress, 'bestMoves'> | undefined;
+  /** Where "Next problem" leads. Leave it out where there is no next problem. */
+  nav?: ProblemNav;
+  /** Buttons to add after "Try again". */
+  actions?: ReactNode;
+  /** For a problem with several stages: their titles, for the Algorithm panel. */
+  stageTitles?: readonly string[];
   /** Whether the algorithm of this solve has been saved. */
   algorithmSaved: boolean;
   /** Play the reference solution on the cube. */
   onViewSolution(): void;
   /** Play the user's own moves (as shown in the Algorithm panel) on the cube. */
-  onReplayOwn(moves: readonly Move[]): void;
-  onSaveAlgorithm(rawMoves: string, simplifiedMoves: string): void;
+  onReplayOwn(moves: readonly Move[], targets?: readonly number[]): void;
+  /** For cubes with their own moves: their names, for the Algorithm panel. */
+  cubeLabels?: readonly string[];
+  /** Leave it out where there is nowhere to save an algorithm to. */
+  onSaveAlgorithm?(rawMoves: string, simplifiedMoves: string): void;
   onRetry(): void;
 }
 
-function compare(used: number, problem: MatchProblem): string {
+function compare(used: number, problem: Scoring): string {
   const best = problem.bestKnownMoves;
   if (problem.provenOptimal) {
     return used === best ? 'That is the fewest moves possible.' : `${used - best} more than the fewest possible.`;
@@ -38,11 +53,14 @@ function compare(used: number, problem: MatchProblem): string {
  * moves (the Algorithm panel) and the reference solution.
  */
 export function ResultPanel({
-  problem,
+  scoring: problem,
   reference,
   session,
   best,
-  nextProblem,
+  nav,
+  actions,
+  stageTitles,
+  cubeLabels,
   algorithmSaved,
   onViewSolution,
   onReplayOwn,
@@ -103,19 +121,28 @@ export function ResultPanel({
         <button type="button" className="button" onClick={onRetry}>
           Try again
         </button>
-        {nextProblem ? (
-          <Link className="button" to={`/problems/${nextProblem.id}`}>
-            Next problem
-          </Link>
-        ) : (
-          <Link className="button" to="/">
-            All problems
-          </Link>
-        )}
+        {actions}
+        {nav &&
+          (nav.next ? (
+            <Link className="button" to={nav.next}>
+              Next problem
+            </Link>
+          ) : (
+            <Link className="button" to={nav.back.to}>
+              {nav.back.label.replace(/^←\s*/, '')}
+            </Link>
+          ))}
       </div>
 
       {algorithmOpen && (
-        <AlgorithmPanel session={session} saved={algorithmSaved} onReplay={onReplayOwn} onSave={onSaveAlgorithm} />
+        <AlgorithmPanel
+          session={session}
+          saved={algorithmSaved}
+          onReplay={onReplayOwn}
+          onSave={onSaveAlgorithm}
+          stageTitles={stageTitles}
+          cubeLabels={cubeLabels}
+        />
       )}
 
       {referenceReplay && (

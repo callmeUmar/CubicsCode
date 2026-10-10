@@ -221,6 +221,32 @@ the other shows the user's own moves). Record in the attempt whether the solutio
 was viewed before the goal was reached, so a later phase can treat those attempts as
 assisted. Nothing else about it changes.
 
+## Notes after Step 6
+
+Recorded 2026-10-09, when the owner approved Step 6. Each note is repeated in the
+step it concerns.
+
+- **Step 8, effects.** Write each effect in plain physical terms and state twists
+  and flips explicitly: "all four corners keep their top colour on top" for
+  permutation-only cases; which corners twist which way for Sune, Anti-Sune and
+  Twist two corners. If an algorithm fails only on orientation, report it under
+  Corrections; don't rewrite the effect to fit.
+- **Steps 12 and 13, short cases.** Short cases (Optimal or bust, MIX Easy and
+  Medium, and S for Twin cubes if it is short) come from our own search
+  (`findShortestSolution`). Use cubejs only where long solutions are expected
+  anyway: its answers for nearly solved cubes are much longer than necessary.
+- **Solver tests.** If the 60 s timeouts start to flake, share one prepared solver
+  per test file and keep solver-heavy tests from running in parallel, rather than
+  raising the timeouts further.
+
+The orientation convention these notes rely on was checked against cubejs's own
+piece arrays (`src/cube3x3/convention.test.ts`) and matches with no conversion:
+a corner's twist is 0 when its top/bottom-coloured sticker faces up or down, 1 when
+turned one step clockwise from there, 2 when counterclockwise; an edge is unflipped
+when its reference sticker (top/bottom colour, or front/back colour for the four
+middle-layer edges) is on the reference place of its position. A piece moved by the
+effect builder arrives unturned in this sense.
+
 ## D. Steps
 
 ### Step 1 – Recon and plan file (no app code)
@@ -473,6 +499,11 @@ outside the last layer. Kind "match", goal solved, tag Build a tool.
 - Flip two edges / Twist two corners: the effect is exactly that, everything else
   solved.
 
+- Note after Step 6: write each effect in plain physical terms and state twists and
+  flips explicitly ("all four corners keep their top colour on top" for
+  permutation-only cases; which corners twist which way for Sune, Anti-Sune and
+  Twist two corners). If an algorithm fails only on orientation, report it under
+  Corrections; don't rewrite the effect to fit.
 - Decision 4: also rebuild the starts of the three existing algorithm problems (Sune,
   Corner Cycle / A-perm, T-Perm) with the effect builder, replacing the starts built
   from the algorithm itself. If a rebuild changes a start or shows that an algorithm
@@ -580,7 +611,14 @@ playable in the browser.
    seeded intermediate states that satisfy each stage) and are verified by applying
    them. Say which method was used. Tag Decompose.
 
+Note after Step 6: the short cases here (Optimal or bust, and S for Twin cubes if it
+is short) come from our own search, `findShortestSolution`. Use cubejs only where
+long solutions are expected anyway.
+
 ### Step 13 – MIX (unranked practice)
+
+Note after Step 6: MIX Easy and Medium come from our own search,
+`findShortestSolution`; cubejs is for the Hard full scramble only.
 
 - A MIX button with a difficulty picker:
   - Easy: optimum 2–3 moves.
@@ -639,6 +677,82 @@ If the owner says go: build the independent-mode UI and the Mosaic problem.
   - test and validate output
   - anything deferred
   - a play-test list for the owner, one line per problem saying what to try.
+
+## Phase 5: large mosaic (Mona Lisa)
+
+Recorded 2026-10-09, when the owner approved the four-cube Mosaic of Step 14. The
+owner's long-term goal is a mosaic of the Mona Lisa. It cannot work with four cubes,
+and nothing has been built for it. This section lists what it will need, so that
+Stage 2 leaves the way open.
+
+**How many cubes.** These are estimates, not measurements, and the first job of the
+image tool below is to replace them with pictures the owner can judge.
+
+- One cube shows 3 by 3 stickers, and there are only six colours, none of them a skin
+  tone. Shades have to be made by mixing neighbouring stickers (dithering), which only
+  works when there are enough stickers.
+- The painting is a portrait, roughly two wide to three tall.
+- Recognisable: about 45 by 63 stickers, which is 15 by 21 cubes, about 300 cubes.
+- Comfortable: about 75 by 105 stickers, which is 25 by 35 cubes, about 900 cubes.
+- Below about 30 stickers across (10 cubes wide, about 150 cubes) a face is unlikely
+  to read as that painting.
+
+**viewFace on all six faces.** With every cube showing its front face, one sticker in
+nine is a green centre that cannot change. Each cube must be able to show any of its
+six faces, top and bottom included, so that its centre can be any of the six colours.
+
+- Already there: `viewFace` on each cube in the data model; the validator checks it
+  (a real face, with a counted sticker on it); the play page and the gallery read
+  the shown face from the goal's mask and do not assume the front; `FaceMosaic` draws
+  any face flat; `cubeShowingFace` builds a cube for any face.
+- Missing: a fixed rule for which way up a face is drawn when seen head on, above all
+  for the top and bottom faces, shared by the picture, the image tool and the camera.
+
+**The camera option.** The 3D cube has one fixed starting angle. It needs a starting
+direction per shown face, and Reset view must return to it. For the four side faces
+that is a turn of the present angle about the upright axis: a small change. For the
+top and bottom faces the camera and the dragging also need a different "up": more
+work, and the part most likely to feel wrong when dragging.
+
+**A tool that turns an image into a cube-colour target.** A dev script, like the
+others, whose settings are recorded with its output.
+
+- Scale the image to the sticker grid; map it to the six colours with dithering.
+- For each cube choose the face to show: the one whose centre colour fits the image
+  best there. The other eight stickers are free, and any eight can be built.
+- Write out, per cube, the face and its three rows, and a preview picture at several
+  sizes for the owner to choose from before anything else is made.
+- Find each cube's reference as in problem 60: our own search up to the proof limit,
+  then the solver over several seeded whole cubes. Many cubes will need the same face,
+  so results should be kept per distinct face (and a face can be turned into another
+  by relabelling the moves, which `relabelMoves` already does for one case).
+
+**Does the independent-move session engine scale?** The core does; what surrounds it
+does not yet.
+
+- Fine as it is: the state is one small array per cube; a move copies one cube; the
+  check after a move looks at every cube, which is a few tens of thousands of
+  comparisons for 900 cubes; Undo is one stack; one live 3D cube serves any number.
+- Must change in the engine: the move count is worked out from the whole move record
+  each time it is shown, and should be kept as a running count per cube.
+- Must change around it:
+  - An attempt lives in memory until it is solved or left. Hundreds of cubes are hours
+    of work, so an attempt in progress has to be saved and resumed.
+  - Stored attempts hold every move with its cube, and 200 attempts are kept. That
+    outgrows the browser's storage and needs a limit or a compact form.
+  - The timer assumes one sitting.
+  - The picture is drawn as one small drawing and one button per cube. For hundreds
+    of cubes it should be one drawing with zoom, and a way to find unfinished cubes.
+  - The result and Algorithm panels list every cube's moves, and the replay plays
+    them all: both need a per-cube view.
+  - Validation proves each cube's reference shortest by search. Four cubes add 0.1 s;
+    hundreds would break the two-minute rule unless proofs are kept per distinct face.
+  - The problem's data (a whole cube per goal) should be stored as face and rows and
+    built when loaded.
+
+**Suggested order.** The image tool and its previews first, since they are cheap and
+settle the cube count; then drawing other faces and the camera; then saving and
+resuming; then the large board.
 
 ## Progress log
 
@@ -770,7 +884,7 @@ left open for the owner.
 - Commits: the owner committed the work as 2db8f7e ("New Problems"); the approval
   was then recorded as "Stage 2 – Step 5: Batch 2: Patterns".
 
-### 2026-10-09 – Step 6: Cubie layer and verification tools (awaiting approval)
+### 2026-10-09 – Step 6: Cubie layer and verification tools (approved)
 
 - Cross-check first, as required: our engine and cubejs give identical facelet
   strings on the solved cube, all 18 single moves and 300 seeded random sequences.
@@ -801,4 +915,393 @@ left open for the owner.
   first-layer mask on a random state. `npm run validate` 0.3 s.
 - Checks: `npm test` 301 passed (229 before); `npm run validate` exit 0, 25 of 25;
   `npm run build` succeeds.
-- Next: Step 7 – Batch 3: Decompose. Not started.
+- Added on approval (tests only, no behaviour change): `convention.test.ts`
+  compares our piece description with cubejs's own piece arrays for the 18 single
+  moves, 300 random sequences and 300 random states, in both directions; it matches
+  with no conversion. `random.test.ts` now checks uniformity over 10,000 states for
+  the free generator and four held-piece set-ups (each piece in each slot, each
+  twist and flip, and parity, within six standard deviations of fair).
+- Worst-case `findShortestSolution` with nothing within 6 moves and every sticker
+  counting: 24 ms (two corners twisted in place); 8 ms worst over 294 seeded 7-move
+  scrambles; 4 ms worst over 300 random states.
+- Checks after the additions: `npm test` 313 passed.
+- Commits: the owner committed the work as 983c9e2 ("New step commit"); the
+  additions, the notes for later steps and the approval were committed as
+  "Stage 2 – Step 6: Cubie layer and verification tools".
+
+### 2026-10-09 – Step 7: Batch 3: Decompose (approved)
+
+- Eight new problems, numbers 26 to 33 (33 in total): Daisy, Cross Plus One Corner,
+  2x2x2 Block, 2x2x3 Block, First Two Layers, Middle-Layer Edge Insertion, Yellow
+  Cross, Yellow Face. All are kind "match", tag Decompose, masked goals, first layer
+  on D and last layer on U. No title's colour is wrong under the colour scheme.
+- Built backwards from recipes in `scripts/decompose-recipes.ts`: Y is a seeded
+  random cube with the goal's pieces held solved, M the intended solution, and the
+  start is Y with M undone, stored as a sticker state. A test rebuilds every start.
+- References: five are M itself (cross plus one corner, first two layers,
+  middle-layer edge insertion, yellow cross, yellow face); three come from the
+  search, which found something shorter than the seeded M (daisy, 2x2x2, 2x2x3).
+  All eight are 4 to 7 moves and proven optimal by validation.
+- New validator check `alreadySolved`: what a description promises about the start
+  is checked against the start, and the description must mention it. Used by six of
+  the eight problems.
+- New in `src/cube3x3/masks.ts`: masks by piece and by face. `randomScramble` can
+  now be limited to some faces (existing scrambles are unchanged; a test pins them).
+- Yellow Cross and Yellow Face are Medium with a difficultyNote (6 and 7 moves would
+  be Easy by the rule), for the same reason as the Sune in problem 6.
+- Correction: a test showed my first Yellow Face explanation was wrong (the Sune does
+  not leave the front-left corner in place: it carries it to the back right, still
+  yellow side up). The hint was rewritten to say what happens.
+- Exploration showed that for a goal that asks about few pieces, the search often
+  beats the textbook sequence, so two goals were made stricter than first planned:
+  Middle-Layer Edge Insertion counts the whole bottom two layers, not just the first
+  layer and one edge.
+- Checks: `npm test` 345 passed (313 before); `npm run validate` exit 0, 33 of 33,
+  0.6 s; `npm run build` succeeds.
+- Commits: the owner committed the work as b4326a5 ("Fixing out problems"); the
+  approval was then recorded as "Stage 2 – Step 7: Batch 3: Decompose".
+
+### 2026-10-09 – Step 8: Batch 4: Build a tool (approved)
+
+- Ten new problems, numbers 34 to 43 (43 in total): The Anti-Sune, The Y-Perm, The
+  J-Perm, U-Perm: Counterclockwise, U-Perm: Clockwise, The H-Perm, The Z-Perm, Flip
+  Two Edges, Twist Two Corners, Corner Commutator. All are kind "match", goal solved,
+  tag Build a tool.
+- Every start in the batch is built by the effect builder from a written effect and
+  stored as a sticker state; no start comes from its own algorithm. Decision 4 is
+  done: the starts of problems 6, 7 and 8 were rebuilt the same way. The rebuild
+  changed no start (a test compares each with the old scramble) and showed no
+  algorithm to be wrong.
+- New: `commutator(a, b, setup)` in the engine; `EFFECT_SHAPES` in `src/cube3x3`
+  (five named kinds of effect, each a check in plain words); the problem fields
+  `effect` (words, builder form, kind) and `commutator` (parts); validator checks
+  that a start is exactly what its written effect builds, that it is of the kind it
+  names, and that a commutator reference is exactly what its parts give. Review mode
+  shows the written effect, the kind and the parts.
+- `scripts/tool-candidates.ts` records every remembered sequence that was tried and
+  what happened; `npm run tool-problems` re-runs it all and prints the starts.
+- Corrections. J-perm: as first remembered (13 moves) it left the top a quarter turn
+  off; with a final U' (14 moves, as published lists give it) it solves the start.
+  Z-perm: neither remembered version solved the start; one works with a final U2
+  (16 moves, used), the other with U before and after (17 moves, not used). The two
+  U-perms were assigned to their directions by validation, not by memory. No
+  algorithm failed on orientation alone, and no effect was rewritten to fit one.
+- Flip Two Edges and Twist Two Corners have no remembered sequence. Each is built
+  from a part found by `findShortestSolution` (one edge flipped, or one corner
+  twisted, with the rest of the top layer kept) used twice as a commutator. For the
+  twist the cubejs solver's solution is one move shorter (13 against 14), so that is
+  the reference and the commutator is what the hints teach.
+- Corner Commutator stores its parts (A = R U R', B = D); the reference is generated
+  from them. A test shows no solution of 7 moves or fewer exists; it does not claim
+  provenOptimal because validation proves references of up to 7 moves only.
+- Face turns only (A4): the H-perm and Z-perm are usually written with middle-layer
+  turns; the versions used were remembered as face-turn sequences and proven by
+  validation, not translated. The usual edge flipper also needs middle-layer turns
+  and was not used. The A-perm of problem 7, typed by hand from its rotated form in
+  the first build, is now proven against an effect-built start.
+- Open points for the owner: four effects were worked out by hand from the algorithm
+  (Sune and Anti-Sune piece moves, the A-perm's corners, the corner commutator), so
+  they are less independent than the others; references are the standard algorithms,
+  so "best known" is their length even where shorter published sequences exist; the
+  search for the flip part takes too long for the test suite (25 s there, 6 s in the
+  script) and is re-run by `npm run tool-problems` only.
+- Checks: `npm test` 393 passed (345 before), 10 to 17 s (8 s before); `npm run validate` exit 0,
+  43 of 43, 0.3 s; `npm run build` succeeds, with no solver or review code in the
+  bundle.
+- Commits: the owner committed the work as 4ff4dad ("13 new cards"); the approval
+  was then recorded as "Stage 2 – Step 8: Batch 4: Build a tool". Step 9 has not
+  been started.
+
+### 2026-10-09 – Step 9: Answer formats: predict, possible, cycle (infrastructure) (approved)
+
+- The three kinds that are answered instead of played now validate and play:
+  predict (pick the picture a sequence makes, out of four), possible (can turning
+  reach this position?), cycle (how many repeats bring the cube back?). No problems
+  of these kinds were added; that is Step 10. `multi` and `chain` are still rejected.
+- Engine: `mirror` (moved from the Step 8 script into the engine, with the plan's
+  test: the mirror of R U R' U' is L' U' L U); `predictCandidates` and
+  `predictOptions` (the sequence plus three wrong answers whose pictures all differ,
+  in an order fixed by a seed); `matchingOptions` (finds the right option by
+  comparing pictures); `orderByRepeating`.
+- 3x3 toolkit: `src/cube3x3/cycles.ts` reads the loops the pieces move in, with
+  whether they come back twisted or flipped, takes the least common multiple, and
+  describes it in plain sentences. It shares no code with `orderByRepeating`; tests
+  require the two to agree on 500 seeded sequences and 40 random cubes.
+- Wrong options, in the order tried: the sequence backwards, mirrored, without its
+  last move, one quarter turn the other way. That list (the plan's) cannot give
+  three different pictures for R2 L2 or for a single half turn, so two more kinds of
+  mistake follow it: an earlier move left out, and a turn made the wrong size.
+- Validator: the checks for each kind, each with a broken fixture. Predict: exactly
+  four options, four different pictures, exactly one the result, difficulty by
+  sequence length, no stored answer. Possible: the stored answer must be the
+  checker's; a reachable position needs a reference that solves it and an
+  unreachable one may not have one; the position must be made of real pieces. Cycle:
+  no stored answer; the sequence must change the cube. Duplicates are caught per
+  kind. The solver is never run on a position the checker calls unreachable.
+- `npm run validate` has a new "answer" column (computed, never read from the
+  problem) and lists the dev-only samples under their own heading.
+- UI: `AnswerProblemView` with the three pages; no cube can be turned on any of
+  them. Predict shows four unfolded pictures and, after answering, the right one and
+  Replay on cube. Possible shows a 3D cube that can be looked at but not turned, then
+  the explanation. Cycle takes a number, can be corrected, and after the right one
+  shows the engine's explanation. Gallery cards for every kind (a card never shows
+  an answer) and review details for the three kinds.
+- Storage: `AnswerStore` (each answer given; per problem, solved and how many wrong
+  answers came first), behind the same store as everything else. The problem list
+  counts answered problems as solved and shows the wrong-answer count.
+- Dev-only samples in `src/dev/samples.ts`, shown at `/samples` with `npm run dev`:
+  one predict, two possible (one for each answer) and one cycle. They are not in
+  `PROBLEMS`, are not counted, and a production build contains neither them nor the
+  page (checked in the built files and in a preview of the build).
+- Seen while testing, for Step 10: the engine gives 105 for R U, 6 for R U R' U' and
+  1260 for R U2 D' B D', both ways. These match the values usually quoted.
+- Checks: `npm test` 471 passed (393 before), about 11 s; `npm run validate` exit 0,
+  43 of 43 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
+  review code in the bundle.
+- Commits: the owner committed the work as c84ccb0 ("Samples added"); the approval
+  was then recorded as "Stage 2 – Step 9: Answer formats: predict, possible, cycle".
+  (That commit's own log line said the step went in as one commit; this line
+  corrects it.)
+
+### 2026-10-09 – Step 10: Batch 5: New formats (approved)
+
+- Ten new problems, numbers 44 to 53 (53 in total), the first of the kinds that are
+  answered instead of played.
+- Predict, tag Visualize: After Two Half Turns (R2 L2, Easy), After the Trigger
+  (R U R' U', Medium), After Five Turns (F R U R' U', Medium), After the Sune
+  (R U R' U R U2 R', Hard). Difficulty follows the rule for sequence length in all
+  four. The right picture is at D, A, C and B.
+- Possible, tag "Impossible or not?": One Twisted Corner, Two Flipped Edges, Two
+  Swapped Edges. The checker agrees with the owner on all three: impossible (the
+  corner twists do not add up), possible, impossible (edges and corners swapped an
+  unequal number of times). The possible one carries the cubejs solver's 17-move
+  solution; the solver was not run on the other two.
+- Cycle, tag Cycles: Repeat the Trigger (R U R' U'), Repeat Two Turns (R U), Repeat
+  Five Turns (R U2 D' B D'). Quoted against computed: 6 and 6, 105 and 105, 1260 and
+  1260, by repeating and from the cycle structure alike. None was held back. No
+  problem carries its answer, in a field or in its words (a test checks).
+- Choices that were mine: the five-move sequence is F followed by the four turns of
+  problem 45, so that it can be taken in two steps; the fourth predict problem is the
+  Sune, so that seven turns can be reasoned about (only the top layer changes, one
+  corner stays yellow) instead of followed one by one. For R2 L2 the usual wrong
+  options (backwards, mirrored) give the right picture, so two others stand in.
+- `scripts/answer-recipes.ts` lists the sequences, seeds, positions, the owner's
+  expectations and the quoted numbers; `npm run answer-problems` prints and checks
+  them. The problem files hold the options and positions written out, and a test
+  compares each with its recipe.
+- Every statement in the descriptions, hints and difficulty notes about what moves
+  where is checked by a test against the engine.
+- Hints for these kinds stop short of the answer: the third gives what is needed to
+  work it out.
+- The tags Visualize, "Impossible or not?" and Cycles are now in use, so the list
+  and the gallery offer them.
+- Checks: `npm test` 487 passed (471 before), about 11 s; `npm run validate` exit 0,
+  53 of 53 and 4 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
+  review code in the bundle.
+- Commits: the owner committed the work as 18c9176 ("Step 10"); the approval was
+  then recorded as "Stage 2 – Step 10: Batch 5: New formats".
+
+### 2026-10-09 – Step 11: Multi-cube (shared moves) and chain (infrastructure) (approved)
+
+- The last two kinds now validate, and two of their three forms can be played: multi
+  with shared moves (several cubes, every turn made on all of them) and chain (one
+  cube taken through several goals in order). Multi with independent moves is
+  validated only; its page is Step 14's. No problems of these kinds were added.
+- The session engine was generalised instead of copied: an attempt is one or more
+  cubes turned by the same moves, taken through one or more stages. A match problem
+  is one cube and one stage, so the existing pages run on the same code. A stage is
+  done the first time every cube meets it and then stays done; one turn can finish
+  several stages; the move limit applies to the whole attempt. All 48 earlier
+  session tests pass unchanged.
+- The problem page was reworked around that: cubes side by side with one counter and
+  one timer for multi; a stage list, the current stage's goal, a notice when a stage
+  is done and a Stage figure for chain. Undo, Reset, the keyboard, the result panel,
+  View solution, the Algorithm panel, saved algorithms and progress work for both.
+  The Algorithm panel lists the turns stage by stage for a chain.
+- Validator. Multi: at least two cubes, no two the same; the reference (one list, or
+  one per cube) takes every cube to its goal; something is left to solve; a viewFace
+  is a real face with a counted sticker on it. Chain: at least two titled stages; the
+  references, played in order, each end with their stage met; no stage is met before
+  it begins; goals nest (a later stage keeps every sticker an earlier one counted,
+  with the same colours); no face is turned twice in a row, even across two stages.
+  Both: constraints (the move limit is on all the moves together), difficulty by the
+  total, duplicates across the set. Every check has a broken fixture.
+- Attempts record the stage of each move. The summary table shows the total moves for
+  both kinds.
+- Gallery cards for both, and review details with a replay that shows every cube, or
+  every stage with a tick as it is reached.
+- Dev-only samples at `/samples`: Twin Cubes (two cubes, one three-move sequence that
+  solves the first and makes the second's pattern) and Three Stages (white cross,
+  bottom layer, whole cube; 11 moves).
+- Not done here, on purpose: showing a cube with its viewFace towards the viewer. The
+  field is typed, validated and carried through, but every cube is still drawn from
+  the usual angle; changing the cameras is part of what Step 14 has to report on
+  before any code is written. A replay for independent moves is left to Step 14 too.
+- Checks: `npm test` 530 passed (487 before), about 11 s; `npm run validate` exit 0,
+  53 of 53 and 6 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
+  review code in the bundle.
+- Commits: the owner committed the work as a718608 ("Step 11 approved"); the approval
+  was then recorded as "Stage 2 – Step 11: Multi-cube (shared moves) and chain".
+
+### 2026-10-09 – Step 12: Batch 6: Hard (approved)
+
+- Six new problems, numbers 54 to 59 (59 in total). Nothing in this batch was typed
+  from memory: every start comes from a seed and every reference from the solver, the
+  search, or an earlier problem. Recipes are in `scripts/hard-recipes.ts`;
+  `npm run hard-problems` rebuilds and checks them.
+- 54 Full Solve with a Head Start (Medium, Decompose): a random cube (seed 54) with
+  the white cross and the front-right corner-and-edge pair held solved; cubejs
+  reference, 22 moves. Medium by a written note, since the rule would say Hard.
+- 55 Full Solve: A Random Cube (Hard, Decompose): a uniformly random cube (seed 55);
+  cubejs reference, 21 moves.
+- 56 Right and Top Only (Hard, Build a tool): 16 seeded turns of R and U (seed 56);
+  only R and U may be turned; the reference is the scramble played backwards. A
+  search of every R and U sequence up to 15 moves finds no solution, so 16 is the
+  fewest with these faces. That search takes 5 s and is in the script; the test goes
+  to 13.
+- 57 Six Moves, No More (Hard, Shortest path): the first seeded six-move scramble
+  (seed 1) that cannot be undone in fewer; the move limit is 6, the proven optimum.
+  A test shows there is exactly one six-move solution.
+- 58 Twin Cubes (Medium, Work backwards; multi, shared): S is the reference of problem
+  19, Cross on Every Face (11 moves). The first cube starts as the pattern and must
+  be solved; the second starts solved and must make the pattern. S undoes itself, so
+  the first cube starts as the very picture the second must reach.
+- 59 The Whole Method in Five Stages (Hard, Decompose; chain): a uniformly random cube
+  (seed 59) taken through the white cross, the bottom layer, the bottom two layers,
+  the yellow face and the whole cube. Method for the references: stage 1 is from
+  `findShortestSolution` (7 moves, the shortest); stages 2 to 5 are from cubejs
+  `solveBetween`, each from where the stage before ends to a seeded random cube that
+  has the next stage done (for the yellow face: the two-layer target with every top
+  piece turned yellow side up). 7 + 21 + 22 + 21 + 18 = 89 moves. Validation plays
+  them in order and checks every stage.
+- One hint of mine was false and was caught before it shipped: for problem 57 I had
+  written that the first move leaves the right-hand layer solved below its top row.
+  It does not. The hint now says what a test confirms: six green stickers on the
+  front face after the first turn, eight after the second.
+- The Step 8 batch test picked problems by the tag "Build a tool"; problem 56 has
+  that tag too, so the test now also limits itself to numbers up to 43.
+- Checks: `npm test` 543 passed (530 before), about 17 s (11 s before; the two new
+  searches account for it); `npm run validate` exit 0, 59 of 59 and 6 samples, 0.3 s;
+  `npm run build` succeeds.
+- Commits: the owner committed the work as 3af061a ("Card 54 , 55 , 59"); the approval
+  was then recorded as "Stage 2 – Step 12: Batch 6: Hard".
+
+### 2026-10-09 – Step 13: MIX (unranked practice) (approved)
+
+- `/mix`, with a Mix link in the header: a difficulty picker (Easy, Medium, Hard) and
+  a Mix button that makes a puzzle on the spot. This is the only place where anything
+  is random at run time.
+- Easy aims for an optimum of 2 or 3 moves, Medium for 4 or 5. A random sequence of
+  that many turns is made, and `findShortestSolution` confirms that nothing shorter
+  solves it; otherwise it is thrown away and another is made. The page says "Solvable
+  in N moves, and not in fewer". The scramble is not shown, since it would be the
+  answer.
+- Hard is a uniformly random reachable cube (the Step 6 generator with a random seed),
+  solved by cubejs; the solution played backwards is the scramble, which is shown as
+  text.
+- cubejs loads lazily: a dynamic import of the browser bridge on the first Hard
+  puzzle, running in a Web Worker, with a loading message meanwhile. The app's start
+  and the Mix page itself fetch no solver file (checked by watching the network in
+  the dev server and in a preview of the build).
+- Unranked: Mix never changes problem progress. `MixStore` keeps, per difficulty,
+  solves, fewest moves, best time and the last ten puzzles, under its own storage key.
+  A puzzle counts once; a solve made after "Give up and show a solution" is listed as
+  not solved; a puzzle left unfinished after at least one turn is listed as not
+  solved.
+- The Algorithm panel and both replays work on a Mix puzzle (without Save, as there
+  is no problem to save to). The keyboard handling was moved into a small shared hook.
+- Acceptance tests: over 100 Hard puzzles the scramble applied to a solved cube gives
+  the generated cube; over 50 Easy and 50 Medium puzzles the optimum is the number
+  aimed for, checked again apart from the generator; a Mix solve leaves problem
+  progress, attempts and answers unchanged, byte for byte.
+- Timings in the browser (this machine, headless Chrome): making an Easy or Medium
+  puzzle takes under 2 ms at worst; a depth-6 search with every sticker counting takes
+  1.3 ms typically and 4 ms at worst, so Medium could include 6 on the main thread if
+  wanted (it was left at 4 to 5, as the plan says); the first Hard puzzle appears after
+  about 1.4 s (fetching and starting the solver, then one solve), later ones after 0.3
+  to 0.4 s.
+- Build: the first-load file has no solver code; cubejs is two separate files (22 kB
+  and 29 kB) and the bridge 1.6 kB, fetched only for a Hard puzzle; the Mix page is its
+  own 8.7 kB file and shares the 3D code with the problem page.
+- Checks: `npm test` 556 passed (543 before), about 16 s (17 s before; the 100 solver
+  runs take 5 s of it, in a file of their own); `npm run validate` exit 0, 59 of 59
+  and 6 samples, 0.3 s; `npm run build` succeeds.
+- Commits: the owner committed the work as 5f9d4a6 ("Mixer added"); the approval was
+  then recorded as "Stage 2 – Step 13: MIX (unranked practice)".
+
+### 2026-10-09 – Step 14: Mosaic, go/no-go report (answered: go, in the reduced form)
+
+No code was written. The report given to the owner, in short:
+
+- Board: the four front faces drawn flat as one 6x6 picture (plain SVG, updated
+  live), with the goal picture beside it. Clicking a quarter of the picture selects
+  that cube; one live 3D cube shows the selected cube and is the only one that
+  turns. One move counter (the moves on all four cubes added up) and one timer.
+  Inactive cubes are therefore static pictures, and there is a single WebGL view.
+- The 3D cube component does not have to change. A smiley can be designed around the
+  four fixed centres with every cube showing its F face (green centres as the two
+  eyes and the two ends of the mouth), so no viewFace and no camera work are needed.
+  Showing other faces towards the viewer would mean a camera direction option (small
+  for the four side faces, more for top and bottom); it can be left out.
+- What does have to change: the session engine needs a mode where a move goes to one
+  cube (moves recorded with their cube, counted per cube, undo and replay per cube);
+  a new board view; a small 3x3 tool that builds a reachable cube showing nine given
+  stickers on one face; review and gallery for independent moves; the problem itself.
+  About two thirds of the size of Step 11.
+- Risks: medium for the session engine (central, but well tested, and Step 11 showed
+  how to extend it without disturbing existing tests); medium for the page on a phone
+  (picture, cube and eighteen buttons); low for the 3D component and for rendering
+  load; the cubejs references (about 20 moves a cube) will be far from the fewest for
+  a goal that counts only nine stickers, so "best known" will be easy to beat unless
+  the search is used instead.
+- Recommendation: go, in the reduced form above (all four cubes show F; no camera
+  changes). It is a contained change to the cube component (none) and an additive one
+  to the session engine. If the owner would rather not touch the session engine again
+  before the wrap-up, defer: the set then stays at 59 problems and independent moves
+  stay validated but unplayable.
+
+### 2026-10-09 – Step 14: Mosaic (boss)
+
+- The owner said go, in the reduced form: all four cubes show their front face, no
+  viewFace, no camera changes, one live 3D cube. One new problem, number 60 (60 in
+  total): Mosaic: A Smiley, kind multi with independent moves, tags Work backwards and
+  Patterns, Hard.
+- The picture is a green smiley on yellow, six stickers by six, drawn around the four
+  front centres (the eyes and the ends of the mouth), which cannot move. All four
+  cubes start solved; only the front face of each counts.
+- References, as the owner asked: our own search first, counting only the front face,
+  up to the proof limit of 7 moves; the solver over 20 seeded whole cubes only if the
+  search finds nothing. Per cube:
+
+  | cube | face it must show | method | moves | proven shortest | whole cubes solved |
+  | ---- | ----------------- | ------ | ----- | --------------- | ------------------ |
+  | 1    | UUU / UFU / UUU   | search | 6     | yes             | 0                  |
+  | 2    | UUU / UFU / UUU   | search | 6     | yes             | 0                  |
+  | 3    | FUU / UFF / UUU   | search | 6     | yes             | 0                  |
+  | 4    | UUF / FFU / UUU   | search | 6     | yes             | 0                  |
+
+  24 moves in all. The fallback was not needed; it is built and tested, and would
+  have given 20 or 21 moves a cube.
+- Session engine, additive: with independent moves a turn goes to the selected cube;
+  moves are recorded with their cube and counted cube by cube; Undo takes a turn back
+  on the cube it was made on; a replay plays each move on its own cube. All 66 earlier
+  session tests pass unchanged.
+- The page: the four front faces as one flat picture, in which a cube is selected by
+  clicking it; one live 3D cube for the selected one; one counter and one timer. The
+  goal, gallery card and review replay use the same flat picture. The Algorithm panel
+  lists the turns cube by cube.
+- New in `src/cube3x3`: `cubeShowingFace`, which builds a reachable whole cube that
+  shows nine given stickers on one face. The goals are written with it, and the
+  fallback uses it.
+- Validator: a cube may claim its reference is the shortest (independent moves, up to
+  7 moves), and the claim is checked by search. Two cubes that are the same are now
+  refused only when they are turned together: in a mosaic the same face is needed
+  more than once, and each cube has to be done. This relaxes a check added in Step 11.
+- `viewFace` stays in the types, unused by this problem, for the larger mosaic. A
+  "Phase 5: large mosaic (Mona Lisa)" section was added to this file.
+- A bug caught by the tests on the way: the code that decides whether a goal is about
+  a single face counted the six centres, which the mask helper always includes, and
+  so never found one. Centres are now left out of that question.
+- Checks: `npm test` 585 passed (556 before), about 22 s (16 s before); `npm run
+  validate` exit 0, 60 of 60 and 6 samples, 0.4 s; `npm run build` succeeds.
+- Not committed; waiting for approval. Step 15 has not been started.

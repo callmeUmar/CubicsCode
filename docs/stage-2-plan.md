@@ -1025,7 +1025,7 @@ left open for the owner.
 - Commits: the owner committed the work as 18c9176 ("Step 10"); the approval was
   then recorded as "Stage 2 – Step 10: Batch 5: New formats".
 
-### 2026-10-09 – Step 11: Multi-cube (shared moves) and chain (infrastructure)
+### 2026-10-09 – Step 11: Multi-cube (shared moves) and chain (infrastructure) (approved)
 
 - The last two kinds now validate, and two of their three forms can be played: multi
   with shared moves (several cubes, every turn made on all of them) and chain (one
@@ -1064,4 +1064,5 @@ left open for the owner.
 - Checks: `npm test` 530 passed (487 before), about 11 s; `npm run validate` exit 0,
   53 of 53 and 6 samples, 0.3 s; `npm run build` succeeds, with no sample, solver or
   review code in the bundle.
-- Not committed; waiting for approval. Step 12 has not been started.
+- Commits: the owner committed the work as a718608 ("Step 11 approved"); the approval
+  was then recorded as "Stage 2 – Step 11: Multi-cube (shared moves) and chain".

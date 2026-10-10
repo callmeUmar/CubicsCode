@@ -1260,7 +1260,7 @@ No code was written. The report given to the owner, in short:
   before the wrap-up, defer: the set then stays at 59 problems and independent moves
   stay validated but unplayable.
 
-### 2026-10-09 – Step 14: Mosaic (boss)
+### 2026-10-09 – Step 14: Mosaic (boss) (approved)
 
 - The owner said go, in the reduced form: all four cubes show their front face, no
   viewFace, no camera changes, one live 3D cube. One new problem, number 60 (60 in
@@ -1304,4 +1304,5 @@ No code was written. The report given to the owner, in short:
   so never found one. Centres are now left out of that question.
 - Checks: `npm test` 585 passed (556 before), about 22 s (16 s before); `npm run
   validate` exit 0, 60 of 60 and 6 samples, 0.4 s; `npm run build` succeeds.
-- Not committed; waiting for approval. Step 15 has not been started.
+- Commits: the owner committed the work as 71cc499 ("Step 14 done"); the approval was
+  then recorded as "Stage 2 – Step 14: Mosaic (boss)".

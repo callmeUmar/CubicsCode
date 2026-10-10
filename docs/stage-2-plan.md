@@ -1109,3 +1109,45 @@ left open for the owner.
   `npm run build` succeeds.
 - Commits: the owner committed the work as 3af061a ("Card 54 , 55 , 59"); the approval
   was then recorded as "Stage 2 – Step 12: Batch 6: Hard".
+
+### 2026-10-09 – Step 13: MIX (unranked practice)
+
+- `/mix`, with a Mix link in the header: a difficulty picker (Easy, Medium, Hard) and
+  a Mix button that makes a puzzle on the spot. This is the only place where anything
+  is random at run time.
+- Easy aims for an optimum of 2 or 3 moves, Medium for 4 or 5. A random sequence of
+  that many turns is made, and `findShortestSolution` confirms that nothing shorter
+  solves it; otherwise it is thrown away and another is made. The page says "Solvable
+  in N moves, and not in fewer". The scramble is not shown, since it would be the
+  answer.
+- Hard is a uniformly random reachable cube (the Step 6 generator with a random seed),
+  solved by cubejs; the solution played backwards is the scramble, which is shown as
+  text.
+- cubejs loads lazily: a dynamic import of the browser bridge on the first Hard
+  puzzle, running in a Web Worker, with a loading message meanwhile. The app's start
+  and the Mix page itself fetch no solver file (checked by watching the network in
+  the dev server and in a preview of the build).
+- Unranked: Mix never changes problem progress. `MixStore` keeps, per difficulty,
+  solves, fewest moves, best time and the last ten puzzles, under its own storage key.
+  A puzzle counts once; a solve made after "Give up and show a solution" is listed as
+  not solved; a puzzle left unfinished after at least one turn is listed as not
+  solved.
+- The Algorithm panel and both replays work on a Mix puzzle (without Save, as there
+  is no problem to save to). The keyboard handling was moved into a small shared hook.
+- Acceptance tests: over 100 Hard puzzles the scramble applied to a solved cube gives
+  the generated cube; over 50 Easy and 50 Medium puzzles the optimum is the number
+  aimed for, checked again apart from the generator; a Mix solve leaves problem
+  progress, attempts and answers unchanged, byte for byte.
+- Timings in the browser (this machine, headless Chrome): making an Easy or Medium
+  puzzle takes under 2 ms at worst; a depth-6 search with every sticker counting takes
+  1.3 ms typically and 4 ms at worst, so Medium could include 6 on the main thread if
+  wanted (it was left at 4 to 5, as the plan says); the first Hard puzzle appears after
+  about 1.4 s (fetching and starting the solver, then one solve), later ones after 0.3
+  to 0.4 s.
+- Build: the first-load file has no solver code; cubejs is two separate files (22 kB
+  and 29 kB) and the bridge 1.6 kB, fetched only for a Hard puzzle; the Mix page is its
+  own 8.7 kB file and shares the 3D code with the problem page.
+- Checks: `npm test` 556 passed (543 before), about 16 s (17 s before; the 100 solver
+  runs take 5 s of it, in a file of their own); `npm run validate` exit 0, 59 of 59
+  and 6 samples, 0.3 s; `npm run build` succeeds.
+- Not committed; waiting for approval. Step 14 has not been started.

@@ -25,8 +25,9 @@ Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 `npm run hard-problems` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
-Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
-shows every problem's picture at once. With `npm run dev` only, `/samples` has
+Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
+shows every problem's picture at once, and `/mix` makes practice puzzles on the
+spot. With `npm run dev` only, `/samples` has
 a sample of each newer kind of problem: the three that are answered instead of
 played, one with two cubes turned together, and one solved in stages.
 
@@ -107,6 +108,26 @@ problem 58 has two cubes, and problem 59 has five stages.
   break it again. The score is the number of moves over all the stages, and
   after the last stage the Algorithm panel also lists your turns stage by stage.
 
+### Mix
+
+`/mix` makes a practice puzzle each time you press **Mix**, at one of three
+difficulties:
+
+- **Easy**: a cube 2 or 3 moves from solved. **Medium**: 4 or 5 moves. The page
+  tells you the number ("Solvable in 4 moves, and not in fewer"), and it is
+  true: the puzzle is kept only if a search finds that no shorter way exists.
+- **Hard**: a cube in a completely random position, every reachable position
+  being equally likely. Its scramble is shown as text, so the same cube can be
+  set up on a real one. The first Hard puzzle takes a second or so, because the
+  solver is fetched and started only then.
+
+Mix is not ranked. It never changes your progress on the problems, and its
+puzzles are not saved. The page keeps a few personal figures per difficulty:
+how many you have solved, your fewest moves, your best time, and your last ten
+puzzles. **Give up and show a solution** plays a solution on the cube; a solve
+made after that is listed as not solved. The Algorithm panel works as on a
+problem, without Save.
+
 ## Project layout
 
 ```
@@ -115,11 +136,12 @@ src/
   cube3x3/     Code that only makes sense for the 3x3 cube: the cube as pieces, the rules
                a real cube obeys, random states, the pattern checks, the solver bridge.
   problems/    The problem format, the problems, and the checks that validate them.
+  mix/         Practice puzzles made at run time: the one place where anything is random.
   storage/     Progress, attempts and saved algorithms, behind interfaces.
   session/     One attempt at a problem: recorded moves, undo, timer, solved check.
   render/      The three.js 3D cube, and the still 3D pictures used in the gallery.
   components/  React components.
-  pages/       The problem list, the problem page and the gallery.
+  pages/       The problem list, the problem page, the gallery and Mix.
   review/      Review mode for the gallery. Development builds only.
   dev/         Samples of problem kinds that have no real problems yet. Development builds only.
 scripts/       Dev-only helpers. Nothing here ships to the browser.
@@ -191,7 +213,9 @@ and scripts load it with `getSolver()` from `solverNode.ts`. The app must load
 `solverBrowser.ts` with a dynamic import at the moment it is first needed; there
 cubejs runs in a Web Worker, because preparing it takes about a second and would
 otherwise freeze the page. cubejs is therefore never part of what the page loads
-at start. Nothing in the app uses the solver yet.
+at start. The one place in the app that uses the solver is Mix, for its Hard
+puzzles; a build shows cubejs as two separate files (22 kB and 29 kB) that only
+the worker fetches.
 
 ## Add a new problem
 
@@ -684,7 +708,7 @@ between steps. The steps, the rules they follow and a progress log are in
 
 ## What is stored, and replacing localStorage with a backend
 
-Everything the app keeps goes through four interfaces in `src/storage/`, all
+Everything the app keeps goes through five interfaces in `src/storage/`, all
 async. `localStorageStore.ts` implements them and is the only file that touches
 localStorage (a test enforces this).
 
@@ -694,6 +718,7 @@ localStorage (a test enforces this).
 | `AttemptStore`   | One record per attempt (below), and which reference solutions were shown |
 | `AlgorithmStore` | The algorithms saved from the Algorithm panel                          |
 | `AnswerStore`    | For problems that are answered: each answer given, and per problem whether it is solved and how many wrong answers came first |
+| `MixStore`       | For Mix, per difficulty: solves, fewest moves, best time and the last ten puzzles. Kept apart from problem progress, which Mix never touches (a test checks) |
 
 An **attempt** begins with its first move and ends when the goal is reached
 (`solved: true`) or when it is reset or the page is left (`solved: false`). It is
@@ -711,7 +736,7 @@ An **answer** is stored as given: problem id, puzzle, kind, what was answered
 right, and when. A problem's progress stops changing once it has been answered
 correctly. The most recent 500 answers are kept; progress is kept separately.
 
-To move to a backend, write a class that implements the four interfaces against
+To move to a backend, write a class that implements the five interfaces against
 your API and change the one line in `src/storage/index.ts` that picks the store.
 
 ## Adding other puzzles

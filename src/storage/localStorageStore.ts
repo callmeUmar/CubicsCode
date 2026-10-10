@@ -13,6 +13,7 @@ import {
   type NewAnswer,
 } from './AnswerStore';
 import { MAX_STORED_ATTEMPTS, type Attempt, type AttemptStore, type NewAttempt } from './AttemptStore';
+import { mergeMix, type MixStats, type MixStatsMap, type MixStore, type NewMixAttempt } from './MixStore';
 import { mergeSolve, type ProblemProgress, type ProgressMap, type ProgressStore, type SolveResult } from './ProgressStore';
 
 const KEYS = {
@@ -22,6 +23,7 @@ const KEYS = {
   solutionViewed: 'cubecode.solutionViewed.v1',
   answers: 'cubecode.answers.v1',
   answerProgress: 'cubecode.answerProgress.v1',
+  mix: 'cubecode.mix.v1',
 } as const;
 
 /** The part of the browser's Storage this store needs. Tests pass in a fake. */
@@ -30,7 +32,7 @@ export interface KeyValueStorage {
   setItem(key: string, value: string): void;
 }
 
-export type AppStore = ProgressStore & AttemptStore & AlgorithmStore & AnswerStore;
+export type AppStore = ProgressStore & AttemptStore & AlgorithmStore & AnswerStore & MixStore;
 
 type Dictionary<T> = Record<string, T>;
 
@@ -42,7 +44,7 @@ function newId(): string {
 }
 
 /**
- * Keeps progress, attempts, answers and saved algorithms in localStorage. If storage is
+ * Keeps progress, attempts, answers, saved algorithms and MIX stats in localStorage. If storage is
  * missing, blocked, full or holds something unreadable, it carries on in memory
  * for the rest of the visit instead of failing.
  */
@@ -151,6 +153,19 @@ export class LocalStorageStore implements AppStore {
   async getAnswers(problemId?: string): Promise<readonly AnswerRecord[]> {
     const all = this.read<AnswerRecord[]>(KEYS.answers, Array.isArray, []);
     return problemId === undefined ? all : all.filter((a) => a.problemId === problemId);
+  }
+
+  // --- MIX practice ---
+
+  async recordMix(attempt: NewMixAttempt): Promise<MixStats> {
+    const all = await this.getMixStats();
+    const updated = mergeMix(all[attempt.level], attempt, this.now());
+    this.write(KEYS.mix, { ...all, [attempt.level]: updated });
+    return updated;
+  }
+
+  async getMixStats(): Promise<MixStatsMap> {
+    return this.read<Dictionary<MixStats>>(KEYS.mix, isDictionary, {});
   }
 
   // --- Saved algorithms ---

@@ -7,10 +7,11 @@ import { KeyMap } from '../components/KeyMap';
 import { MoveButtons } from '../components/MoveButtons';
 import { ResultPanel } from '../components/ResultPanel';
 import { SavedAlgorithms } from '../components/SavedAlgorithms';
-import { FACES, type Face, type Move } from '../engine';
+import type { Move } from '../engine';
 import { getProblem, isAnswerProblem, toPlayable, type Playable, type Problem } from '../problems';
 import { canMove, moveCount } from '../session/session';
 import { formatTime, useAttemptRecorder, useCubeSession, useElapsed } from '../session/useCubeSession';
+import { useMoveKeys } from '../session/useMoveKeys';
 import { store } from '../storage';
 import { useProgress } from '../storage/useProgress';
 import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
@@ -52,10 +53,6 @@ export function PlayablePage({ problem, nav }: { problem: Problem; nav: ProblemN
     );
   }
   return <PlayView play={play} nav={nav} />;
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
 /**
@@ -137,24 +134,7 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
     });
   };
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || isTypingTarget(event.target)) return;
-      const key = event.key.toUpperCase();
-      if ((FACES as readonly string[]).includes(key)) {
-        move({ face: key as Face, turns: event.shiftKey ? 3 : 1 });
-      } else if (event.key === '2') {
-        double();
-      } else if (event.key === 'Backspace') {
-        undo();
-      } else {
-        return;
-      }
-      event.preventDefault();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [move, double, undo]);
+  useMoveKeys(move, double, undo);
 
   const cubes = state.cubes.map((cube, i) => (
     <div className="stage" key={i}>

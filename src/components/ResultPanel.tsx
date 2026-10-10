@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMove, type Move } from '../engine';
 import type { ProblemNav } from '../pages/problemNav';
@@ -17,8 +17,12 @@ interface Props {
   scoring: Scoring;
   reference: readonly Move[];
   session: SessionState;
-  best: ProblemProgress | undefined;
-  nav: ProblemNav;
+  /** The user's best so far, where one is kept. */
+  best: Pick<ProblemProgress, 'bestMoves'> | undefined;
+  /** Where "Next problem" leads. Leave it out where there is no next problem. */
+  nav?: ProblemNav;
+  /** Buttons to add after "Try again". */
+  actions?: ReactNode;
   /** For a problem with several stages: their titles, for the Algorithm panel. */
   stageTitles?: readonly string[];
   /** Whether the algorithm of this solve has been saved. */
@@ -27,7 +31,8 @@ interface Props {
   onViewSolution(): void;
   /** Play the user's own moves (as shown in the Algorithm panel) on the cube. */
   onReplayOwn(moves: readonly Move[]): void;
-  onSaveAlgorithm(rawMoves: string, simplifiedMoves: string): void;
+  /** Leave it out where there is nowhere to save an algorithm to. */
+  onSaveAlgorithm?(rawMoves: string, simplifiedMoves: string): void;
   onRetry(): void;
 }
 
@@ -51,6 +56,7 @@ export function ResultPanel({
   session,
   best,
   nav,
+  actions,
   stageTitles,
   algorithmSaved,
   onViewSolution,
@@ -112,15 +118,17 @@ export function ResultPanel({
         <button type="button" className="button" onClick={onRetry}>
           Try again
         </button>
-        {nav.next ? (
-          <Link className="button" to={nav.next}>
-            Next problem
-          </Link>
-        ) : (
-          <Link className="button" to={nav.back.to}>
-            {nav.back.label.replace(/^←\s*/, '')}
-          </Link>
-        )}
+        {actions}
+        {nav &&
+          (nav.next ? (
+            <Link className="button" to={nav.next}>
+              Next problem
+            </Link>
+          ) : (
+            <Link className="button" to={nav.back.to}>
+              {nav.back.label.replace(/^←\s*/, '')}
+            </Link>
+          ))}
       </div>
 
       {algorithmOpen && (

@@ -7,7 +7,8 @@ interface Props {
   /** Whether this solve's algorithm has already been saved. */
   saved: boolean;
   onReplay(moves: readonly Move[]): void;
-  onSave(rawMoves: string, simplifiedMoves: string): void;
+  /** Keep the algorithm in the problem's saved list. Leave it out where there is nowhere to save to. */
+  onSave?(rawMoves: string, simplifiedMoves: string): void;
   /** For a problem with several stages: their titles. The turns are then also listed stage by stage. */
   stageTitles?: readonly string[];
 }
@@ -134,14 +135,16 @@ export function AlgorithmPanel({ session, saved, onReplay, onSave, stageTitles =
         <button type="button" className="button small" disabled={busy} onClick={() => onReplay(shown)}>
           {busy && replayingOwn ? 'Replaying…' : 'Replay on cube'}
         </button>
-        <button
-          type="button"
-          className="button small"
-          disabled={saved}
-          onClick={() => onSave(formatMoves(raw), formatMoves(simple))}
-        >
-          {saved ? 'Saved' : 'Save'}
-        </button>
+        {onSave && (
+          <button
+            type="button"
+            className="button small"
+            disabled={saved}
+            onClick={() => onSave(formatMoves(raw), formatMoves(simple))}
+          >
+            {saved ? 'Saved' : 'Save'}
+          </button>
+        )}
       </div>
     </div>
   );

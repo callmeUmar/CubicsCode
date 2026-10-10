@@ -3,8 +3,7 @@
  * adding a file in ./data and listing it in ./index.ts.
  *
  * Every problem has the common fields below plus the fields of its `kind`.
- * All six kinds are declared here and can be validated. Every kind can be
- * played except "multi" with independent moves, whose page comes later.
+ * All six kinds are declared here, and all of them can be validated and played.
  */
 import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
@@ -250,9 +249,16 @@ export interface MultiCube {
    * Which face of this cube points at the viewer. Defaults to F. It says how
    * the cube is shown, not how its moves are written: moves always name the
    * cube's own faces, the letters on its centres. At least one sticker that
-   * counts must be on this face.
+   * counts must be on this face. (No problem uses another face than F yet, and
+   * the pages draw every cube from the front; the field is here for larger mosaics.)
    */
   readonly viewFace?: Face;
+  /**
+   * With independent moves: set to true only when an exhaustive search has
+   * shown that no shorter sequence takes this cube to its goal. Validation
+   * re-checks every cube that claims it.
+   */
+  readonly provenOptimal?: boolean;
 }
 
 /**
@@ -260,8 +266,8 @@ export interface MultiCube {
  *
  *  - "shared": one move list turns every cube. Solved when every cube matches
  *    its own goal at the same moment.
- *  - "independent": each cube has its own move list. (Validated, but there is
- *    no page to play it on yet.)
+ *  - "independent": each cube has its own move list. The user picks a cube and
+ *    turns it; the others stay as they are. Solved when every cube matches its goal.
  */
 export interface MultiProblem extends ProblemBase {
   readonly kind: 'multi';

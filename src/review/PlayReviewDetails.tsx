@@ -7,6 +7,7 @@
 import { useEffect } from 'react';
 import { Cube3D } from '../components/Cube3D';
 import { CubePictures } from '../components/CubePictures';
+import { FaceMosaic } from '../components/FaceMosaic';
 import { formatMove } from '../engine';
 import {
   describeConstraints,
@@ -60,8 +61,20 @@ export default function PlayReviewDetails({ problem, replaying, onReplay, onClos
       <p className="muted review-line">
         {total} {total === 1 ? 'move' : 'moves'} in all. Constraints: {describeConstraints(problem.constraints)}.
       </p>
+      {problem.kind === 'multi' && problem.moveMode === 'independent' && (
+        <ul className="review-checks">
+          {problem.cubes.map((cube, i) => (
+            <li key={i}>
+              Cube {i + 1}: {problem.referenceSolutions[i].split(/\s+/).filter(Boolean).length} moves,{' '}
+              {cube.provenOptimal
+                ? 'proven shortest (the validator searches every shorter sequence).'
+                : 'best known, not proven shortest.'}
+            </li>
+          ))}
+        </ul>
+      )}
       {!play ? (
-        <p className="muted review-line">Each cube has its own moves, and there is no page or replay for that yet.</p>
+        <p className="muted review-line">This kind of problem has no replay.</p>
       ) : replaying ? (
         <Replay play={play} onClose={onCloseReplay} />
       ) : (
@@ -72,13 +85,17 @@ export default function PlayReviewDetails({ problem, replaying, onReplay, onClos
 
       <h3 className="card-section">Verification</h3>
       <ul className="review-checks">
-        <li>Best known, not proven: nothing checks that a shorter way does not exist.</li>
+        <li>
+          {play?.provenOptimal
+            ? 'Proven optimal: every cube has its own moves and each reference is proven shortest, so the total is the fewest possible.'
+            : 'Best known, not proven: nothing checks that a shorter way does not exist.'}
+        </li>
         <ValidatorResult failures={failures} />
         {problem.kind === 'multi' && (
           <li>
             {problem.moveMode === 'shared'
               ? 'One move list turns every cube; the validator plays it on each cube and checks each goal.'
-              : 'Each cube has its own move list; the validator plays each on its own cube.'}
+              : 'Each cube has its own move list; the validator plays each on its own cube and checks that cube\'s goal.'}
           </li>
         )}
         {problem.kind === 'chain' && (
@@ -99,12 +116,65 @@ export default function PlayReviewDetails({ problem, replaying, onReplay, onClos
 /** The reference played on every cube at once, with the stage it has reached. */
 function Replay({ play, onClose }: { play: Playable; onClose(): void }) {
   const { state, replay } = useCubeSession(play.setup, { replayAnytime: true });
-  const { reference, referenceByStage, stageTitles, cubeLabels } = play;
+  const { reference, referenceTargets, referenceByStage, stageTitles, cubeLabels, faceGoals } = play;
   const played = state.replay?.index ?? 0;
+  const independent = play.setup.mode === 'independent';
 
   useEffect(() => {
-    replay('reference', reference);
-  }, [replay, reference]);
+    replay('reference', reference, referenceTargets);
+  }, [replay, reference, referenceTargets]);
+
+  // With independent moves the reference is one list per cube, played one cube after another:
+  // show them cube by cube, a picture of all the cubes, and one live cube for the one being turned.
+  if (independent) {
+    const lists = cubeLabels.map((label, cube) => ({ label, moves: reference.filter((_, i) => referenceTargets?.[i] === cube) }));
+    return (
+      <div className="review-replay">
+        {faceGoals && (
+          <FaceMosaic
+            tiles={state.cubes.map((cube, i) => ({ state: cube, face: faceGoals[i], label: cubeLabels[i] }))}
+            columns={Math.ceil(Math.sqrt(state.cubes.length))}
+            label="The picture while the reference is replayed"
+            selected={state.active}
+            onSelect={() => undefined}
+          />
+        )}
+        <div className="stage">
+          <Cube3D state={state.cube} transition={state.transition} />
+          <p className="stage-label">{cubeLabels[state.active]}</p>
+        </div>
+        {lists.map((list, cube) => {
+          const offset = lists.slice(0, cube).reduce((sum, earlier) => sum + earlier.moves.length, 0);
+          return (
+            <p key={cube} className="moves replay" aria-label={`Reference for ${list.label}`}>
+              <span className="reference-label">
+                {list.label}
+                {played >= offset + list.moves.length ? ' ✓' : ''}
+              </span>
+              {list.moves.map((move, i) => (
+                <span key={i} className={offset + i < played ? 'played' : undefined} aria-current={offset + i === played - 1 ? 'step' : undefined}>
+                  {formatMove(move)}
+                </span>
+              ))}
+            </p>
+          );
+        })}
+        <div className="button-row">
+          <button
+            type="button"
+            className="button small"
+            disabled={state.status === 'replaying'}
+            onClick={() => replay('reference', reference, referenceTargets)}
+          >
+            {state.status === 'replaying' ? 'Replaying…' : 'Replay again'}
+          </button>
+          <button type="button" className="button small" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   /** Where each stage's moves begin in the whole reference. */
   const offsets = referenceByStage.map((_, i) => referenceByStage.slice(0, i).reduce((sum, moves) => sum + moves.length, 0));

@@ -21,8 +21,8 @@ npm run build      # type-check and build into dist/
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 (serve the built site), and `npm run find-references`,
 `npm run pattern-references`, `npm run decompose-problems`,
-`npm run tool-problems`, `npm run answer-problems` and
-`npm run hard-problems` (see
+`npm run tool-problems`, `npm run answer-problems`,
+`npm run hard-problems` and `npm run mosaic-problem` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
@@ -94,13 +94,19 @@ answers given before that are counted and shown in the problem list.
 ### Several cubes, and stages
 
 Two more kinds are played by turning, on the same page as the usual problems:
-problem 58 has two cubes, and problem 59 has five stages.
+problems 58 and 60 have several cubes, and problem 59 has five stages.
 
 - **Several cubes turned together.** The cubes are shown side by side, each
   with its own goal. Every turn you make, with the buttons or the keyboard, is
   made on all of them, and Undo and Reset act on all of them too. There is one
   move counter and one timer. The problem is solved when every cube matches
   its goal at the same moment; one cube at its goal is not enough.
+- **Several cubes turned one by one.** Each cube has its own moves. In problem
+  60, the Mosaic, four cubes sit in a square and their front faces make one
+  picture, drawn flat; only those faces count. Click a cube in the picture to
+  select it: it is the one shown in 3D, and the one your turns go to. Moves are
+  counted cube by cube and added up, Undo takes back the last turn on the cube
+  it was made on, and the Algorithm panel lists your turns cube by cube.
 - **Stages.** One cube has several goals in a row, listed under the
   description. The goal picture shown is the one for the stage you are on. A
   stage is done the first time its goal is met; the next stage then starts
@@ -192,6 +198,7 @@ pure TypeScript with no React. Its main functions:
 | `buildEffect(effect)`                  | A state from a description: which pieces cycle, twist or flip       |
 | `describeEffect(state)`                | The reverse: the description of a state                             |
 | `EFFECT_SHAPES`                        | Plain-language checks for kinds of effect ("exactly two edges are flipped where they sit") |
+| `cubeShowingFace(face, rows, seed)`    | A reachable whole cube that shows nine given stickers on one face   |
 | `cycleStructure(state)`                | Which pieces trade places in loops, and whether they come back turned |
 | `orderFromCycles(cycles)`              | How many repeats bring the cube back, from the loops alone          |
 | `describeCycles(cycles)`               | The same in plain sentences, ending with the answer                 |
@@ -433,11 +440,19 @@ referenceSolutions: ["L'", "R U R'", "L' U' L U' L' U2 L"],   // one per stage, 
 There is no `bestKnownMoves`: the "best known" number shown is the length of
 the reference solutions, all together. Difficulty follows that total.
 
-A multi problem with `moveMode: 'independent'` (each cube has its own moves) is
-validated, but there is no page to play it on yet. A cube may also name a
-`viewFace`, the face meant to point at the viewer; validation checks that some
-sticker that counts is on that face, but for now every cube is drawn from the
-usual angle. Moves always name the cube's own faces, the letters on its centres.
+With `moveMode: 'independent'` each cube has its own moves and its own
+reference, and a cube may set `provenOptimal: true` when a search has shown its
+reference is the shortest (validation checks it, up to 7 moves). When every
+cube's goal counts one face only, as in the Mosaic, the page shows the cubes as
+one flat picture of those faces. `cubeShowingFace` in `src/cube3x3/faces.ts`
+builds the whole cube such a goal needs from the nine stickers one face must show.
+
+A cube may also name a `viewFace`, the face meant to point at the viewer.
+Validation checks that some sticker that counts is on that face, but no problem
+uses another face than the front yet, and the 3D cube is always drawn from the
+usual angle. The field is kept for larger mosaics (see "Phase 5" in
+`docs/stage-2-plan.md`). Moves always name the cube's own faces, the letters on
+its centres.
 
 **Constraints** are optional rules on the moves:
 
@@ -553,11 +568,12 @@ fails, naming the problem id and the reason, unless:
 - no two predict problems ask for the same picture from the same start, no two
   possible problems show the same position, and no two cycle problems have
   sequences that do the same to the cube;
-- multi: there are at least two cubes, and no two of them are the same; with
-  shared moves there is one reference and it takes every cube to its own goal,
-  and not every cube is at its goal already; with independent moves there is
-  one reference per cube, each takes its cube to its goal, and no cube starts
-  at its goal; a `viewFace` is a real face with a counted sticker on it;
+- multi: there are at least two cubes; with shared moves there is one reference
+  and it takes every cube to its own goal, not every cube is at its goal
+  already, and no two cubes are the same; with independent moves there is one
+  reference per cube, each takes its cube to its goal, no cube starts at its
+  goal, and a cube that claims its reference is the shortest is checked by
+  search; a `viewFace` is a real face with a counted sticker on it;
 - chain: there are at least two stages, each with a title and a reference;
   played in order, each reference ends with its stage's goal met; no stage is
   already met when it begins; every stage counts all the stickers the stage
@@ -669,6 +685,16 @@ next stage done (`solveBetween`); validation then plays the five in order and
 checks each goal. The script also runs the one search here that is too slow for
 the tests: every sequence of R and U turns up to 15 moves, which finds no
 solution of problem 56 shorter than its 16-move reference.
+
+`npm run mosaic-problem` covers problem 60. The picture is drawn in
+`scripts/mosaic-recipe.ts` as six rows of six, around the four front centres,
+which cannot move. For each cube the script prints the face it must show and
+how its reference was found: first our own search, counting only the front
+face, up to the proof limit of 7 moves; and only if that finds nothing, the
+solver over 20 seeded whole cubes that show the face, keeping the shortest. For
+this picture the search finds a 6-move way for every cube, so every reference
+is proven shortest and the solver is not used. The script also prints what the
+solver would have given (20 or 21 moves a cube), for comparison.
 
 ## Review mode
 

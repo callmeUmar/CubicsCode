@@ -53,6 +53,7 @@ import {
   cycleStructure,
   describeEffect,
   edgeIndex,
+  faceRows,
   orderFromCycles,
   permutationParity,
   randomState,
@@ -63,6 +64,7 @@ import {
 import { getSolver } from '../../cube3x3/solverNode';
 import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
 import { CYCLE_RECIPES, POSSIBLE_RECIPES, PREDICT_RECIPES } from '../../../scripts/answer-recipes';
+import { FRONT_ONLY, MOSAIC, cubeFaces, goalState, referenceFor, searchReference, solverReference } from '../../../scripts/mosaic-recipe';
 import {
   FIVE_STAGES,
   HEAD_START,
@@ -110,6 +112,7 @@ import {
   referenceLines,
   resolveChain,
   resolveMulti,
+  singleFaces,
   toPlayable,
   resolveCycle,
   resolvePossible,
@@ -160,12 +163,12 @@ const notHome = (state: CubeState, pieces: readonly string[]) => pieces.filter((
 const swaps = (cycles: readonly (readonly string[])[] | undefined) => (cycles ?? []).map((c) => [...c].sort().join('-')).sort();
 
 describe('every problem', () => {
-  it('there are 59, numbered 1 to 59: 49 that are played and 10 that are answered', () => {
-    expect(PROBLEMS).toHaveLength(59);
-    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 59 }, (_, i) => i + 1));
+  it('there are 60, numbered 1 to 60: 50 that are played and 10 that are answered', () => {
+    expect(PROBLEMS).toHaveLength(60);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
     expect(MATCH_PROBLEMS).toHaveLength(47);
     const kinds = (kind: string) => PROBLEMS.filter((p) => p.kind === kind).length;
-    expect([kinds('match'), kinds('predict'), kinds('possible'), kinds('cycle'), kinds('multi'), kinds('chain')]).toEqual([47, 4, 3, 3, 1, 1]);
+    expect([kinds('match'), kinds('predict'), kinds('possible'), kinds('cycle'), kinds('multi'), kinds('chain')]).toEqual([47, 4, 3, 3, 2, 1]);
   });
 
   // The same checks as `npm run validate`.
@@ -2804,8 +2807,15 @@ describe('validation: multi and chain', () => {
     expect(stages.referenceByStage.map((moves) => formatMoves(moves))).toEqual(["L'", "R U R'", "L' U' L U' L' U2 L"]);
     expect([stages.bestKnownMoves, formatMoves(stages.reference)]).toEqual([11, "L' R U R' L' U' L U' L' U2 L"]);
 
-    // Not played by turning cubes together: the answered kinds, and independent moves, which have no page yet.
-    expect(toPlayable(independent)).toBeNull();
+    // Cubes with their own moves: one list after another, with the cube each move is for.
+    const apart = toPlayable(independent)!;
+    expect([apart.setup.mode, apart.setup.starts.length, apart.cubeLabels]).toEqual(['independent', 2, ['Cube 1', 'Cube 2']]);
+    expect([formatMoves(apart.reference), apart.referenceTargets, apart.bestKnownMoves]).toEqual([`${TWIN} ${TWIN}`, [0, 0, 0, 1, 1, 1], 6]);
+    expect([twins.setup.mode, twins.referenceTargets, match.setup.mode]).toEqual([undefined, undefined, undefined]);
+    // Every sticker counts on these cubes, so they are not a picture of single faces.
+    expect(apart.faceGoals).toBeUndefined();
+    expect(apart.provenOptimal).toBe(false);
+    // Not played by turning cubes: the answered kinds.
     for (const sample of [samplePredict, samplePossibleNo, sampleCycle]) expect(toPlayable(sample)).toBeNull();
     // Every real problem is either played or answered.
     for (const problem of PROBLEMS) expect(toPlayable(problem) !== null, problem.id).toBe(!isAnswerProblem(problem));
@@ -3085,5 +3095,172 @@ describe('Hard batch (problems 54 to 59)', () => {
     expect(toCubies(yellow).edges.map((e) => e.piece)).toEqual(toCubies(targets[2]!).edges.map((e) => e.piece));
     expect(checkReachable(yellow).reachable).toBe(true);
     expect(isSolved(yellow)).toBe(false);
+  });
+});
+
+describe('validation: cubes with their own moves', () => {
+  const TWIN = "R U F'";
+  const independent: MultiProblem = { ...sampleMulti, id: 'own-moves', number: 956, moveMode: 'independent', referenceSolutions: [TWIN, TWIN] };
+  const withProof = (index: number, base: MultiProblem = independent) =>
+    base.cubes.map((cube, i) => (i === index ? { ...cube, provenOptimal: true } : cube));
+
+  it('the same cube twice is fine when each is turned by itself, and still refused when they are turned together', () => {
+    const same = [sampleMulti.cubes[0], sampleMulti.cubes[0]];
+    expect(validateProblem({ ...independent, cubes: same })).toEqual([]);
+    expect(validateProblem({ ...sampleMulti, cubes: same })).toEqual(['cubes 1 and 2 are the same: same start, goal and mask']);
+  });
+
+  it('a cube that claims its reference is the shortest is checked by search', () => {
+    // Three moves from solved, and nothing shorter: the claim holds.
+    expect(validateProblem({ ...independent, cubes: withProof(0) })).toEqual([]);
+    expect(validateProblem({ ...independent, cubes: [...withProof(0).slice(0, 1), ...withProof(1).slice(1)] })).toEqual([]);
+    // A longer way round that claims to be the shortest: the search names a shorter one.
+    const long = "R U F' D D2 D";
+    expect(validateProblem({ ...independent, cubes: withProof(1), referenceSolutions: [TWIN, "R U B B' F'"] })).toEqual([
+      "cube 2: the reference solution is not the shortest: R U F' (3 moves) also reaches its goal",
+      "the reference solution for cube 2 turns the same face twice in a row (B B')",
+    ].reverse());
+    expect(long).toBeTruthy();
+  });
+
+  it('the claim cannot be made beyond the proof limit, or for cubes turned together', () => {
+    const nine = "R U F' L D B' R' U' F";
+    const cubes = [
+      { start: { kind: 'scramble', moves: invert(nine) } as const, goal: { kind: 'solved' } as const, provenOptimal: true },
+      independent.cubes[1],
+    ];
+    expect(validateProblem({ ...independent, cubes, referenceSolutions: [nine, TWIN], difficulty: 'Medium' })).toEqual([
+      'cube 1: provenOptimal can only be claimed up to 7 moves, where the search can check it (this has 9)',
+    ]);
+    expect(PROVABLE_MOVES).toBe(7);
+    expect(validateProblem({ ...sampleMulti, cubes: withProof(1, sampleMulti) })).toEqual([
+      'cube 2: provenOptimal is only checked for independent moves; remove it',
+    ]);
+  });
+
+  it('singleFaces: the one face a goal is about, or nothing if it is about more', () => {
+    const front = STICKERS.map((sticker) => sticker.face === 'F');
+    const top = STICKERS.map((sticker) => sticker.face === 'U');
+    expect(singleFaces([front, top, front])).toEqual(['F', 'U', 'F']);
+    expect(singleFaces([front, layerMask('D')])).toBeNull();
+    expect(singleFaces([front, STICKERS.map(() => false)])).toBeNull();
+    expect(singleFaces([])).toEqual([]);
+    // Centres never move, so a mask that also counts all six of them is still about one face.
+    const withCentres = STICKERS.map((sticker) => sticker.face === 'F' || pieceKind(sticker.cubie) === 'center');
+    expect(singleFaces([withCentres])).toEqual(['F']);
+    expect(singleFaces([STICKERS.map((sticker) => pieceKind(sticker.cubie) === 'center')])).toBeNull();
+  });
+});
+
+describe('Mosaic (problem 60)', () => {
+  const problem = PROBLEMS.find((p): p is MultiProblem => p.id === MOSAIC.id)!;
+  const { cubes, references } = resolveMulti(problem);
+  const faces = cubeFaces();
+  /** The six rows of six that four front faces make, side by side in a 2 by 2 square. */
+  const picture = (states: readonly CubeState[]) =>
+    [0, 1].flatMap((band) => [0, 1, 2].map((row) => faceRows(states[band * 2], 'F')[row] + faceRows(states[band * 2 + 1], 'F')[row]));
+
+  it('is the sixtieth problem: four cubes, each turned by itself, every one starting solved', () => {
+    expect([problem.number, problem.kind, problem.moveMode, problem.difficulty, problem.tags]).toEqual([
+      60, 'multi', 'independent', 'Hard', ['Work backwards', 'Patterns'],
+    ]);
+    expect(cubes).toHaveLength(4);
+    for (const cube of cubes) expect(cube.start).toEqual(solved);
+    // No cube names a face to be shown from: all four are seen from the front, as every cube is.
+    expect(problem.cubes.every((cube) => cube.viewFace === undefined)).toBe(true);
+    expect(cubes.map((cube) => cube.viewFace)).toEqual(['F', 'F', 'F', 'F']);
+    expect(validateProblem(problem)).toEqual([]);
+  });
+
+  it('only the front face of each cube counts', () => {
+    for (const cube of cubes) {
+      const counted = STICKERS.filter((sticker) => cube.mask[sticker.index] && pieceKind(sticker.cubie) !== 'center');
+      expect(counted).toHaveLength(8);
+      expect(counted.every((sticker) => sticker.face === 'F')).toBe(true);
+      // The recipe's mask says the same about every sticker that can move.
+      expect(STICKERS.every((s) => pieceKind(s.cubie) === 'center' || cube.mask[s.index] === FRONT_ONLY[s.index])).toBe(true);
+    }
+    expect(singleFaces(cubes.map((cube) => cube.mask))).toEqual(['F', 'F', 'F', 'F']);
+  });
+
+  it('the four goals are what the recipe builds, and their front faces are the picture', () => {
+    cubes.forEach((cube, i) => {
+      expect(cube.goal, `cube ${i + 1}`).toEqual(goalState(i));
+      expect(faceRows(cube.goal, 'F'), `cube ${i + 1}`).toEqual(faces[i]);
+      expect(checkReachable(cube.goal).reachable, `cube ${i + 1}`).toBe(true);
+    });
+    const letters = MOSAIC.picture.map((row) => row.replace(/#/g, MOSAIC.figure).replace(/\./g, MOSAIC.background));
+    expect(picture(cubes.map((cube) => cube.goal))).toEqual(letters);
+    expect(letters).toEqual(['UUUUUU', 'UFUUFU', 'UUUUUU', 'FUUUUF', 'UFFFFU', 'UUUUUU']);
+    // A green smiley on yellow.
+    expect([COLOR_NAMES[MOSAIC.figure], COLOR_NAMES[MOSAIC.background]]).toEqual(['green', 'yellow']);
+    // It starts all green.
+    expect(picture(cubes.map((cube) => cube.start))).toEqual(Array.from({ length: 6 }, () => 'FFFFFF'));
+  });
+
+  it('the picture is drawn around the four centres, which cannot move', () => {
+    // The centres of the four front faces sit at these places in the picture: the eyes and the ends of the mouth.
+    for (const [row, column] of [[1, 1], [1, 4], [4, 1], [4, 4]]) expect(MOSAIC.picture[row][column]).toBe('#');
+    expect(MOSAIC.figure).toBe('F');
+    // Eight stickers of the figure in all: the four centres, two more for the mouth, two for its corners.
+    expect(MOSAIC.picture.join('').split('#')).toHaveLength(9);
+    // The two top cubes need the same face: eight yellow stickers round the centre.
+    expect(faces[0]).toEqual(['UUU', 'UFU', 'UUU']);
+    expect(faces[1]).toEqual(faces[0]);
+    // On each bottom cube two of the eight stickers round the centre are green, as at the start.
+    for (const face of [faces[2], faces[3]]) expect(face.join('').split('F')).toHaveLength(4);
+    // Yellow is the top face's colour: exactly four corners and four edges carry it.
+    expect([...CORNER_NAMES, ...EDGE_NAMES].filter((piece) => piece.includes('U'))).toHaveLength(8);
+  });
+
+  it('every reference is what our own search returns: six moves, and nothing shorter exists', { timeout: 60_000 }, async () => {
+    const refuse = () => Promise.reject(new Error('the solver was not needed'));
+    for (let cube = 0; cube < 4; cube++) {
+      expect(problem.referenceSolutions[cube], `cube ${cube + 1}`).toBe(searchReference(cube));
+      expect(references[cube], `cube ${cube + 1}`).toHaveLength(6);
+      expect(faceRows(applyMoves(solved, references[cube]), 'F'), `cube ${cube + 1}`).toEqual(faces[cube]);
+      // Search first; the solver is not asked when the search finds a way.
+      expect(await referenceFor(cube, refuse), `cube ${cube + 1}`).toEqual({
+        method: 'search',
+        reference: problem.referenceSolutions[cube],
+        proven: true,
+        completionsTried: 0,
+      });
+      expect(problem.cubes[cube].provenOptimal, `cube ${cube + 1}`).toBe(true);
+      // Proven apart from the recipe: no sequence of five moves or fewer makes the face.
+      expect(findShortestSolution(solved, cubes[cube].goal, cubes[cube].mask, 5), `cube ${cube + 1}`).toBeNull();
+    }
+    expect(MOSAIC.proofLimit).toBe(PROVABLE_MOVES);
+    expect(summaryRow(problem).bestKnownMoves).toBe('24');
+    expect(expectedDifficulty(problem)).toBe('Hard');
+  });
+
+  it('the fallback works, though this problem does not need it: the shortest of several whole cubes solved by the solver', { timeout: 60_000 }, async () => {
+    const solver = await getSolver();
+    const { reference, seed, tried } = await solverReference(2, solver, [1, 2, 3, 4]);
+    expect(tried).toBe(4);
+    expect([1, 2, 3, 4]).toContain(seed);
+    // It makes the same face, in many more moves than the search needs.
+    expect(faceRows(applyMoves(solved, reference), 'F')).toEqual(faces[2]);
+    expect(countMoves(reference)).toBeGreaterThan(6);
+    // It is the shortest of the four, and the first of them if several are as short.
+    const lengths = await Promise.all([1, 2, 3, 4].map(async (s) => countMoves(await solver.solveBetween(solved, goalState(2, s)))));
+    expect(countMoves(reference)).toBe(Math.min(...lengths));
+    expect(seed).toBe(lengths.indexOf(Math.min(...lengths)) + 1);
+    // A search that is given too little room finds nothing, which is when the fallback would be used.
+    expect(searchReference(2, 5)).toBeNull();
+  });
+
+  it('can be played: a picture of four front faces, one move list per cube, and a proven total', () => {
+    const play = toPlayable(problem)!;
+    expect([play.setup.mode, play.setup.starts.length, play.setup.stages.length]).toEqual(['independent', 4, 1]);
+    expect(play.faceGoals).toEqual(['F', 'F', 'F', 'F']);
+    expect(play.cubeLabels).toEqual(['Cube 1', 'Cube 2', 'Cube 3', 'Cube 4']);
+    expect(play.reference).toHaveLength(24);
+    expect(play.referenceTargets).toEqual([0, 1, 2, 3].flatMap((cube) => Array.from({ length: 6 }, () => cube)));
+    expect([play.bestKnownMoves, play.provenOptimal]).toEqual([24, true]);
+    expect(referenceLines(problem)!.map((line) => line.label)).toEqual(['Cube 1', 'Cube 2', 'Cube 3', 'Cube 4']);
+    // "Work backwards" and "Patterns" are both tags in use.
+    expect(ALL_TAGS).toEqual(expect.arrayContaining(['Work backwards', 'Patterns']));
   });
 });

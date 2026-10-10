@@ -8,6 +8,7 @@ import {
   resolvePossible,
   resolvePredict,
   resolveProblem,
+  singleFaces,
   type ChainProblem,
   type CycleProblem,
   type MatchProblem,
@@ -17,6 +18,7 @@ import {
   type Problem,
 } from '../problems';
 import { CubePictures } from './CubePictures';
+import { FaceMosaic } from './FaceMosaic';
 
 /**
  * Review mode adds, to every card, what a reviewer needs to check a problem.
@@ -172,16 +174,31 @@ function MultiCard(props: Props & { problem: MultiProblem }) {
   const { cubes, references } = useMemo(() => resolveMulti(problem), [problem]);
   const masked = cubes.some((cube) => cube.mask.some((counts) => !counts));
   const how = problem.moveMode === 'shared' ? 'turned together' : 'turned one by one';
+  // When each goal is about one face only, the goals are best seen as one flat picture of those faces.
+  const faces = useMemo(() => singleFaces(cubes.map((cube) => cube.mask)), [cubes]);
   return (
     <>
       <Meta problem={problem} summary={`${cubes.length} cubes ${how}, ${movesIn(references)}`} />
-      {cubes.map((cube, i) => (
-        <Fragment key={i}>
-          <p className="card-part">Goal of cube {i + 1}</p>
-          <CubePictures state={cube.goal} mask={cube.mask} label={`Goal for cube ${i + 1} of ${problem.title}`} />
-        </Fragment>
-      ))}
-      {masked && <p className="muted caption">Grey stickers can be any colour.</p>}
+      {faces ? (
+        <>
+          <FaceMosaic
+            tiles={cubes.map((cube, i) => ({ state: cube.goal, face: faces[i], label: `Cube ${i + 1}` }))}
+            columns={Math.ceil(Math.sqrt(cubes.length))}
+            label={`Goal for ${problem.title}: one face of each cube, side by side as one picture`}
+          />
+          <p className="muted caption">The goal: one face of each cube, side by side. Only these faces count.</p>
+        </>
+      ) : (
+        <>
+          {cubes.map((cube, i) => (
+            <Fragment key={i}>
+              <p className="card-part">Goal of cube {i + 1}</p>
+              <CubePictures state={cube.goal} mask={cube.mask} label={`Goal for cube ${i + 1} of ${problem.title}`} />
+            </Fragment>
+          ))}
+          {masked && <p className="muted caption">Grey stickers can be any colour.</p>}
+        </>
+      )}
       <PlayReview {...props} />
     </>
   );

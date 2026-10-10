@@ -566,8 +566,8 @@ function checkMulti(problem: MultiProblem, reasons: string[]): void {
     } else if (!STICKERS.some((sticker) => sticker.face === cube.viewFace && cube.mask[sticker.index])) {
       reasons.push(`${name}: its viewFace is ${cube.viewFace}, but none of the stickers that count are on that face`);
     }
-    // --- The same cube twice asks nothing new ---
-    for (let other = 0; other < i; other++) {
+    // --- Turned together, the same cube twice asks nothing new. (Turned one by one it does: each has to be done.) ---
+    for (let other = 0; shared && other < i; other++) {
       if (samePuzzle(cubes[other], cube)) reasons.push(`cubes ${other + 1} and ${i + 1} are the same: same start, goal and mask`);
     }
   });
@@ -593,6 +593,26 @@ function checkMulti(problem: MultiProblem, reasons: string[]): void {
     const repeat = sameFaceTwice(reference, reference.map(formatMove));
     if (repeat) {
       reasons.push(`the reference solution${shared ? '' : ` for cube ${i + 1}`} turns the same face twice in a row (${repeat})`);
+    }
+  });
+
+  // --- A cube that claims its reference is the shortest: provable only for short ones, and then checked ---
+  problem.cubes.forEach((spec, i) => {
+    if (spec.provenOptimal !== true) return;
+    const cube = cubes[i];
+    if (shared) {
+      reasons.push(`cube ${i + 1}: provenOptimal is only checked for independent moves; remove it`);
+    } else if (references[i].length > PROVABLE_MOVES) {
+      reasons.push(
+        `cube ${i + 1}: provenOptimal can only be claimed up to ${PROVABLE_MOVES} moves, where the search can check it (this has ${references[i].length})`,
+      );
+    } else if (matchesGoal(applyMoves(cube.start, references[i]), cube.goal, cube.mask)) {
+      const shorter = findShortestSolution(cube.start, cube.goal, cube.mask, references[i].length - 1, constraints?.allowedMoves);
+      if (shorter) {
+        reasons.push(
+          `cube ${i + 1}: the reference solution is not the shortest: ${formatMoves(shorter)} (${plural(shorter.length)}) also reaches its goal`,
+        );
+      }
     }
   });
 

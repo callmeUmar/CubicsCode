@@ -678,6 +678,82 @@ If the owner says go: build the independent-mode UI and the Mosaic problem.
   - anything deferred
   - a play-test list for the owner, one line per problem saying what to try.
 
+## Phase 5: large mosaic (Mona Lisa)
+
+Recorded 2026-10-09, when the owner approved the four-cube Mosaic of Step 14. The
+owner's long-term goal is a mosaic of the Mona Lisa. It cannot work with four cubes,
+and nothing has been built for it. This section lists what it will need, so that
+Stage 2 leaves the way open.
+
+**How many cubes.** These are estimates, not measurements, and the first job of the
+image tool below is to replace them with pictures the owner can judge.
+
+- One cube shows 3 by 3 stickers, and there are only six colours, none of them a skin
+  tone. Shades have to be made by mixing neighbouring stickers (dithering), which only
+  works when there are enough stickers.
+- The painting is a portrait, roughly two wide to three tall.
+- Recognisable: about 45 by 63 stickers, which is 15 by 21 cubes, about 300 cubes.
+- Comfortable: about 75 by 105 stickers, which is 25 by 35 cubes, about 900 cubes.
+- Below about 30 stickers across (10 cubes wide, about 150 cubes) a face is unlikely
+  to read as that painting.
+
+**viewFace on all six faces.** With every cube showing its front face, one sticker in
+nine is a green centre that cannot change. Each cube must be able to show any of its
+six faces, top and bottom included, so that its centre can be any of the six colours.
+
+- Already there: `viewFace` on each cube in the data model; the validator checks it
+  (a real face, with a counted sticker on it); the play page and the gallery read
+  the shown face from the goal's mask and do not assume the front; `FaceMosaic` draws
+  any face flat; `cubeShowingFace` builds a cube for any face.
+- Missing: a fixed rule for which way up a face is drawn when seen head on, above all
+  for the top and bottom faces, shared by the picture, the image tool and the camera.
+
+**The camera option.** The 3D cube has one fixed starting angle. It needs a starting
+direction per shown face, and Reset view must return to it. For the four side faces
+that is a turn of the present angle about the upright axis: a small change. For the
+top and bottom faces the camera and the dragging also need a different "up": more
+work, and the part most likely to feel wrong when dragging.
+
+**A tool that turns an image into a cube-colour target.** A dev script, like the
+others, whose settings are recorded with its output.
+
+- Scale the image to the sticker grid; map it to the six colours with dithering.
+- For each cube choose the face to show: the one whose centre colour fits the image
+  best there. The other eight stickers are free, and any eight can be built.
+- Write out, per cube, the face and its three rows, and a preview picture at several
+  sizes for the owner to choose from before anything else is made.
+- Find each cube's reference as in problem 60: our own search up to the proof limit,
+  then the solver over several seeded whole cubes. Many cubes will need the same face,
+  so results should be kept per distinct face (and a face can be turned into another
+  by relabelling the moves, which `relabelMoves` already does for one case).
+
+**Does the independent-move session engine scale?** The core does; what surrounds it
+does not yet.
+
+- Fine as it is: the state is one small array per cube; a move copies one cube; the
+  check after a move looks at every cube, which is a few tens of thousands of
+  comparisons for 900 cubes; Undo is one stack; one live 3D cube serves any number.
+- Must change in the engine: the move count is worked out from the whole move record
+  each time it is shown, and should be kept as a running count per cube.
+- Must change around it:
+  - An attempt lives in memory until it is solved or left. Hundreds of cubes are hours
+    of work, so an attempt in progress has to be saved and resumed.
+  - Stored attempts hold every move with its cube, and 200 attempts are kept. That
+    outgrows the browser's storage and needs a limit or a compact form.
+  - The timer assumes one sitting.
+  - The picture is drawn as one small drawing and one button per cube. For hundreds
+    of cubes it should be one drawing with zoom, and a way to find unfinished cubes.
+  - The result and Algorithm panels list every cube's moves, and the replay plays
+    them all: both need a per-cube view.
+  - Validation proves each cube's reference shortest by search. Four cubes add 0.1 s;
+    hundreds would break the two-minute rule unless proofs are kept per distinct face.
+  - The problem's data (a whole cube per goal) should be stored as face and rows and
+    built when loaded.
+
+**Suggested order.** The image tool and its previews first, since they are cheap and
+settle the cube count; then drawing other faces and the camera; then saving and
+resuming; then the large board.
+
 ## Progress log
 
 One dated entry per finished step: what was done, the check results, and anything
@@ -1152,3 +1228,80 @@ left open for the owner.
   and 6 samples, 0.3 s; `npm run build` succeeds.
 - Commits: the owner committed the work as 5f9d4a6 ("Mixer added"); the approval was
   then recorded as "Stage 2 – Step 13: MIX (unranked practice)".
+
+### 2026-10-09 – Step 14: Mosaic, go/no-go report (answered: go, in the reduced form)
+
+No code was written. The report given to the owner, in short:
+
+- Board: the four front faces drawn flat as one 6x6 picture (plain SVG, updated
+  live), with the goal picture beside it. Clicking a quarter of the picture selects
+  that cube; one live 3D cube shows the selected cube and is the only one that
+  turns. One move counter (the moves on all four cubes added up) and one timer.
+  Inactive cubes are therefore static pictures, and there is a single WebGL view.
+- The 3D cube component does not have to change. A smiley can be designed around the
+  four fixed centres with every cube showing its F face (green centres as the two
+  eyes and the two ends of the mouth), so no viewFace and no camera work are needed.
+  Showing other faces towards the viewer would mean a camera direction option (small
+  for the four side faces, more for top and bottom); it can be left out.
+- What does have to change: the session engine needs a mode where a move goes to one
+  cube (moves recorded with their cube, counted per cube, undo and replay per cube);
+  a new board view; a small 3x3 tool that builds a reachable cube showing nine given
+  stickers on one face; review and gallery for independent moves; the problem itself.
+  About two thirds of the size of Step 11.
+- Risks: medium for the session engine (central, but well tested, and Step 11 showed
+  how to extend it without disturbing existing tests); medium for the page on a phone
+  (picture, cube and eighteen buttons); low for the 3D component and for rendering
+  load; the cubejs references (about 20 moves a cube) will be far from the fewest for
+  a goal that counts only nine stickers, so "best known" will be easy to beat unless
+  the search is used instead.
+- Recommendation: go, in the reduced form above (all four cubes show F; no camera
+  changes). It is a contained change to the cube component (none) and an additive one
+  to the session engine. If the owner would rather not touch the session engine again
+  before the wrap-up, defer: the set then stays at 59 problems and independent moves
+  stay validated but unplayable.
+
+### 2026-10-09 – Step 14: Mosaic (boss)
+
+- The owner said go, in the reduced form: all four cubes show their front face, no
+  viewFace, no camera changes, one live 3D cube. One new problem, number 60 (60 in
+  total): Mosaic: A Smiley, kind multi with independent moves, tags Work backwards and
+  Patterns, Hard.
+- The picture is a green smiley on yellow, six stickers by six, drawn around the four
+  front centres (the eyes and the ends of the mouth), which cannot move. All four
+  cubes start solved; only the front face of each counts.
+- References, as the owner asked: our own search first, counting only the front face,
+  up to the proof limit of 7 moves; the solver over 20 seeded whole cubes only if the
+  search finds nothing. Per cube:
+
+  | cube | face it must show | method | moves | proven shortest | whole cubes solved |
+  | ---- | ----------------- | ------ | ----- | --------------- | ------------------ |
+  | 1    | UUU / UFU / UUU   | search | 6     | yes             | 0                  |
+  | 2    | UUU / UFU / UUU   | search | 6     | yes             | 0                  |
+  | 3    | FUU / UFF / UUU   | search | 6     | yes             | 0                  |
+  | 4    | UUF / FFU / UUU   | search | 6     | yes             | 0                  |
+
+  24 moves in all. The fallback was not needed; it is built and tested, and would
+  have given 20 or 21 moves a cube.
+- Session engine, additive: with independent moves a turn goes to the selected cube;
+  moves are recorded with their cube and counted cube by cube; Undo takes a turn back
+  on the cube it was made on; a replay plays each move on its own cube. All 66 earlier
+  session tests pass unchanged.
+- The page: the four front faces as one flat picture, in which a cube is selected by
+  clicking it; one live 3D cube for the selected one; one counter and one timer. The
+  goal, gallery card and review replay use the same flat picture. The Algorithm panel
+  lists the turns cube by cube.
+- New in `src/cube3x3`: `cubeShowingFace`, which builds a reachable whole cube that
+  shows nine given stickers on one face. The goals are written with it, and the
+  fallback uses it.
+- Validator: a cube may claim its reference is the shortest (independent moves, up to
+  7 moves), and the claim is checked by search. Two cubes that are the same are now
+  refused only when they are turned together: in a mosaic the same face is needed
+  more than once, and each cube has to be done. This relaxes a check added in Step 11.
+- `viewFace` stays in the types, unused by this problem, for the larger mosaic. A
+  "Phase 5: large mosaic (Mona Lisa)" section was added to this file.
+- A bug caught by the tests on the way: the code that decides whether a goal is about
+  a single face counted the six centres, which the mask helper always includes, and
+  so never found one. Centres are now left out of that question.
+- Checks: `npm test` 585 passed (556 before), about 22 s (16 s before); `npm run
+  validate` exit 0, 60 of 60 and 6 samples, 0.4 s; `npm run build` succeeds.
+- Not committed; waiting for approval. Step 15 has not been started.

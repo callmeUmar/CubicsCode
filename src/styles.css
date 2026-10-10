@@ -1305,3 +1305,55 @@ kbd {
   font-size: 0.92rem;
 }
 
+/* --- A picture made of one face of each cube ---------------------------- */
+
+.mosaic {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 300px;
+}
+
+.mosaic-tile {
+  display: block;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--stage);
+}
+
+.mosaic-tile svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+button.mosaic-tile {
+  cursor: pointer;
+}
+
+button.mosaic-tile:hover {
+  border-color: var(--border);
+}
+
+button.mosaic-tile[aria-checked='true'] {
+  border-color: var(--accent);
+}
+
+.cube-picker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.cube-picker h2 {
+  align-self: flex-start;
+  margin: 0;
+}
+
+.card .mosaic {
+  max-width: 200px;
+  margin: 0 auto;
+}
+

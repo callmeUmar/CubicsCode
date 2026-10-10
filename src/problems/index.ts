@@ -61,6 +61,7 @@ import rightAndTopOnly from './data/56-right-and-top-only';
 import sixMovesNoMore from './data/57-six-moves-no-more';
 import twinCubes from './data/58-twin-cubes';
 import fiveStages from './data/59-five-stages';
+import mosaicSmiley from './data/60-mosaic-smiley';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -123,6 +124,7 @@ export const PROBLEMS: readonly Problem[] = [
   sixMovesNoMore,
   twinCubes,
   fiveStages,
+  mosaicSmiley,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {

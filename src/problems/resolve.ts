@@ -23,7 +23,7 @@ import type {
   Problem,
   StartSpec,
 } from './types';
-import type { Face } from '../engine';
+import { FACES, STICKERS, pieceKind, type Face } from '../engine';
 
 /** A match problem with its start, goal and reference worked out. */
 export interface ResolvedProblem {
@@ -204,6 +204,12 @@ export interface PlaySetup {
   readonly starts: readonly CubeState[];
   readonly stages: readonly StageGoals[];
   readonly constraints: Constraints | undefined;
+  /**
+   * Set when each cube has its own moves: a turn is made on one cube, the one
+   * that is selected, and the others stay as they are. Left out, every turn is
+   * made on all the cubes.
+   */
+  readonly mode?: 'independent';
 }
 
 /** A problem that is played by turning, with everything its page needs. */
@@ -214,8 +220,15 @@ export interface Playable {
   readonly cubeLabels: readonly string[];
   /** The title of each stage when there are several; empty for a single stage. */
   readonly stageTitles: readonly string[];
-  /** The reference solution from start to finish. */
+  /** The reference solution from start to finish. With independent moves: each cube's reference, one cube after another. */
   readonly reference: readonly Move[];
+  /** With independent moves: for each move of the reference, the cube it is made on. */
+  readonly referenceTargets?: readonly number[];
+  /**
+   * Set when every cube's goal counts stickers of one face only: that face, for
+   * each cube. The cubes can then be shown as one flat picture of those faces.
+   */
+  readonly faceGoals?: readonly Face[];
   /** The same, one list per stage. */
   readonly referenceByStage: readonly (readonly Move[])[];
   /** The length of the reference: the shortest way we know from start to finish. */
@@ -224,9 +237,24 @@ export interface Playable {
 }
 
 /**
+ * For each mask, the one face all its counted stickers are on; or null if any
+ * mask counts stickers of several faces, or of none. Centres are left out of
+ * this: they never move, so counting one says nothing about what a goal asks.
+ */
+export function singleFaces(masks: readonly Mask[]): Face[] | null {
+  const faces: Face[] = [];
+  const movable = STICKERS.filter((sticker) => pieceKind(sticker.cubie) !== 'center');
+  for (const mask of masks) {
+    const counted = FACES.filter((face) => movable.some((sticker) => sticker.face === face && mask[sticker.index]));
+    if (counted.length !== 1) return null;
+    faces.push(counted[0]);
+  }
+  return faces;
+}
+
+/**
  * A problem as the play page takes it, or null for a problem that is not
- * played by turning cubes together: the kinds that are answered, and a multi
- * problem with independent moves, which has no page yet.
+ * played by turning cubes: the kinds that are answered.
  */
 export function toPlayable(problem: Problem): Playable | null {
   switch (problem.kind) {
@@ -244,8 +272,29 @@ export function toPlayable(problem: Problem): Playable | null {
       };
     }
     case 'multi': {
-      if (problem.moveMode !== 'shared') return null;
       const { cubes, references, constraints } = resolveMulti(problem);
+      if (problem.moveMode === 'independent') {
+        const reference = references.flat();
+        return {
+          problem,
+          setup: {
+            starts: cubes.map((cube) => cube.start),
+            stages: [{ goals: cubes.map(({ goal, mask }) => ({ goal, mask })) }],
+            constraints,
+            mode: 'independent',
+          },
+          cubeLabels: cubes.map((_, i) => `Cube ${i + 1}`),
+          stageTitles: [],
+          reference,
+          referenceTargets: references.flatMap((moves, cube) => moves.map(() => cube)),
+          faceGoals: singleFaces(cubes.map((cube) => cube.mask)) ?? undefined,
+          referenceByStage: [reference],
+          bestKnownMoves: reference.length,
+          // Cubes with their own moves do not affect each other, so the total is the fewest
+          // possible exactly when every cube's own reference is.
+          provenOptimal: problem.cubes.every((cube) => cube.provenOptimal === true),
+        };
+      }
       const reference = references[0] ?? [];
       return {
         problem,

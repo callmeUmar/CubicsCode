@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
+import { FaceMosaic } from '../components/FaceMosaic';
 import { GoalNet } from '../components/GoalNet';
 import { Hints } from '../components/Hints';
 import { KeyMap } from '../components/KeyMap';
@@ -56,13 +57,15 @@ export function PlayablePage({ problem, nav }: { problem: Problem; nav: ProblemN
 }
 
 /**
- * One or more cubes, all turned by the same moves, taken through one or more
- * stages. The usual problem is one cube and one stage; a multi problem shows
- * its cubes side by side, and a chain shows which stage is being worked on.
+ * One or more cubes taken through one or more stages. The usual problem is one
+ * cube and one stage. A multi problem with shared moves shows its cubes side by
+ * side and turns them together; one with independent moves shows a picture of
+ * all the cubes, in which one is selected, and a single 3D cube for that one.
+ * A chain shows which stage is being worked on.
  */
 function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
   const { problem, setup } = play;
-  const { state, move, double, undo, reset, replay, noteSolutionViewed } = useCubeSession(setup);
+  const { state, move, double, undo, reset, replay, select, noteSolutionViewed } = useCubeSession(setup);
   const elapsed = useElapsed(state);
   const { progress, recordSolve } = useProgress();
   const { algorithms, save: saveAlgorithm, remove: deleteAlgorithm } = useSavedAlgorithms(problem.id);
@@ -76,6 +79,10 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
   const stageCount = setup.stages.length;
   const staged = stageCount > 1;
   const several = setup.starts.length > 1;
+  /** Each cube has its own moves: one is selected, and only that one is shown in 3D and turned. */
+  const independent = setup.mode === 'independent';
+  /** How many cubes sit side by side when they are drawn as one flat picture. */
+  const columns = Math.ceil(Math.sqrt(setup.starts.length));
   /** The stage whose goal is on show: the one being worked on, or the last once all are done. */
   const shownStage = Math.min(state.stage, stageCount - 1);
   const goals = setup.stages[shownStage].goals;
@@ -112,9 +119,9 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
 
   const viewSolution = () => {
     solutionShown();
-    replay('reference', play.reference);
+    replay('reference', play.reference, play.referenceTargets);
   };
-  const replayOwn = (moves: readonly Move[]) => replay('own', moves);
+  const replayOwn = (moves: readonly Move[], targets?: readonly number[]) => replay('own', moves, targets);
 
   /** Reset ends the current attempt (stored as abandoned if unfinished) and starts a new one. */
   const startOver = () => {
@@ -136,17 +143,19 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
 
   useMoveKeys(move, double, undo);
 
-  const cubes = state.cubes.map((cube, i) => (
-    <div className="stage" key={i}>
+  // With independent moves there is one 3D cube, for the selected cube; otherwise one for each cube.
+  const live = independent ? [state.active] : state.cubes.map((_, i) => i);
+  const cubes = live.map((i, slot) => (
+    <div className="stage" key={slot}>
       <Cube3D
         ref={(handle) => {
-          cubeRefs.current[i] = handle;
+          cubeRefs.current[slot] = handle;
         }}
-        state={cube}
+        state={state.cubes[i]}
         transition={state.transition}
       />
       {several && <p className="stage-label">{play.cubeLabels[i]}</p>}
-      <button type="button" className="button small reset-view" onClick={() => cubeRefs.current[i]?.resetView()}>
+      <button type="button" className="button small reset-view" onClick={() => cubeRefs.current[slot]?.resetView()}>
         Reset view
       </button>
       <p className="stage-tip muted">Drag to look around</p>
@@ -182,7 +191,8 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
           <p className="description">{problem.description}</p>
           {(problem.constraints || several) && (
             <ul className="rules" aria-label="Rules for this problem">
-              {several && <li>Every turn is made on all {setup.starts.length} cubes at once.</li>}
+              {several && !independent && <li>Every turn is made on all {setup.starts.length} cubes at once.</li>}
+              {independent && <li>Each cube is turned by itself. Pick the cube to turn, then turn it.</li>}
               {allowedFaces && <li>Only these faces may be turned: {allowedFaces.join(', ')}.</li>}
               {maxMoves !== undefined && (
                 <li>
@@ -213,8 +223,26 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
             </>
           )}
 
-          <h2>{staged ? `Goal of stage ${shownStage + 1}: ${play.stageTitles[shownStage]}` : several ? 'Goals' : 'Goal'}</h2>
-          {goals.map(({ goal, mask }, i) => {
+          <h2>
+            {staged
+              ? `Goal of stage ${shownStage + 1}: ${play.stageTitles[shownStage]}`
+              : several && !play.faceGoals
+                ? 'Goals'
+                : 'Goal'}
+          </h2>
+          {play.faceGoals && (
+            <>
+              <FaceMosaic
+                tiles={goals.map(({ goal }, i) => ({ state: goal, face: play.faceGoals![i], label: play.cubeLabels[i] }))}
+                columns={columns}
+                label={`Goal for ${problem.title}: the faces that count, side by side as one picture`}
+              />
+              <p className="muted caption">
+                One face of each cube, side by side. Only these faces count; the rest of each cube can be anything.
+              </p>
+            </>
+          )}
+          {!play.faceGoals && goals.map(({ goal, mask }, i) => {
             const whose = several ? `${play.cubeLabels[i]} of ${problem.title}` : problem.title;
             const net = (
               <GoalNet
@@ -232,10 +260,12 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
               <div key={i}>{net}</div>
             );
           })}
-          <p className="muted caption">
-            The cube unfolded: U is the top face, F the front.
-            {masked && ' Grey stickers can be any colour.'}
-          </p>
+          {!play.faceGoals && (
+            <p className="muted caption">
+              The cube unfolded: U is the top face, F the front.
+              {masked && ' Grey stickers can be any colour.'}
+            </p>
+          )}
         </section>
 
         <div className="side-panels">
@@ -254,10 +284,12 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
               best={progress[problem.id]}
               nav={nav}
               stageTitles={play.stageTitles}
+              cubeLabels={independent ? play.cubeLabels : undefined}
               algorithmSaved={savedResult === state.result}
               onViewSolution={viewSolution}
               onReplayOwn={replayOwn}
-              onSaveAlgorithm={saveCurrentAlgorithm}
+              // Several move lists do not fit the saved list, which holds one sequence per entry.
+              onSaveAlgorithm={independent ? undefined : saveCurrentAlgorithm}
               onRetry={startOver}
             />
           )}
@@ -284,7 +316,34 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
             </p>
           )}
 
-          {several ? <div className="cube-row">{cubes}</div> : cubes[0]}
+          {independent && (
+            <div className="cube-picker">
+              <h2 id="picker-title">{play.faceGoals ? 'Your picture' : 'Your cubes'}</h2>
+              {play.faceGoals ? (
+                <FaceMosaic
+                  tiles={state.cubes.map((cube, i) => ({ state: cube, face: play.faceGoals![i], label: play.cubeLabels[i] }))}
+                  columns={columns}
+                  label="Your picture so far. Choose the cube to turn."
+                  selected={state.active}
+                  onSelect={select}
+                />
+              ) : (
+                <div className="button-row" role="radiogroup" aria-labelledby="picker-title">
+                  {play.cubeLabels.map((label, i) => (
+                    <button key={i} type="button" role="radio" aria-checked={state.active === i} className="button" onClick={() => select(i)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="muted caption">
+                Click a cube to select it. {play.cubeLabels[state.active]} is selected: it is the one shown below, and the one
+                your turns go to.
+              </p>
+            </div>
+          )}
+
+          {several && !independent ? <div className="cube-row">{cubes}</div> : cubes[0]}
 
           <dl className="stats">
             <div>
@@ -298,6 +357,15 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
               <dt>Time</dt>
               <dd>{formatTime(elapsed)}</dd>
             </div>
+            {independent && (
+              <div>
+                <dt>Cube</dt>
+                <dd>
+                  {state.active + 1}
+                  <span className="stat-limit"> / {setup.starts.length}</span>
+                </dd>
+              </div>
+            )}
             {staged && (
               <div>
                 <dt>Stage</dt>

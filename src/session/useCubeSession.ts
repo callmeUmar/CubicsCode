@@ -28,8 +28,11 @@ export function useCubeSession(problem: SessionProblem, options?: SessionOptions
       double: () => dispatch({ type: 'double', now: Date.now() }),
       undo: () => dispatch({ type: 'undo', now: Date.now() }),
       reset: () => dispatch({ type: 'reset' }),
-      /** Play a sequence on the cube from the problem's start. */
-      replay: (source: ReplaySource, moves: readonly Move[]) => dispatch({ type: 'replayStart', source, moves }),
+      /** Play a sequence on the cube from the problem's start. With independent moves, `targets` says which cube each move is for. */
+      replay: (source: ReplaySource, moves: readonly Move[], targets?: readonly number[]) =>
+        dispatch({ type: 'replayStart', source, moves, targets }),
+      /** With independent moves: select the cube that takes the next turn. */
+      select: (cube: number) => dispatch({ type: 'select', cube }),
       noteSolutionViewed: () => dispatch({ type: 'solutionViewed' }),
     }),
     [],
@@ -42,7 +45,8 @@ export function useCubeSession(problem: SessionProblem, options?: SessionOptions
     const delay = replayIndex === 0 ? REPLAY_LEAD_MS : REPLAY_STEP_MS;
     const timer = setTimeout(() => dispatch({ type: 'replayStep' }), delay);
     return () => clearTimeout(timer);
-  }, [state.status, replayIndex, state.replay?.source]);
+    // A replay step that only switches to another cube leaves the index as it was, so watch the cube too.
+  }, [state.status, replayIndex, state.replay?.source, state.active]);
 
   return { state, ...actions };
 }

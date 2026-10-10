@@ -30,7 +30,9 @@ interface Props {
   /** Play the reference solution on the cube. */
   onViewSolution(): void;
   /** Play the user's own moves (as shown in the Algorithm panel) on the cube. */
-  onReplayOwn(moves: readonly Move[]): void;
+  onReplayOwn(moves: readonly Move[], targets?: readonly number[]): void;
+  /** For cubes with their own moves: their names, for the Algorithm panel. */
+  cubeLabels?: readonly string[];
   /** Leave it out where there is nowhere to save an algorithm to. */
   onSaveAlgorithm?(rawMoves: string, simplifiedMoves: string): void;
   onRetry(): void;
@@ -58,6 +60,7 @@ export function ResultPanel({
   nav,
   actions,
   stageTitles,
+  cubeLabels,
   algorithmSaved,
   onViewSolution,
   onReplayOwn,
@@ -138,6 +141,7 @@ export function ResultPanel({
           onReplay={onReplayOwn}
           onSave={onSaveAlgorithm}
           stageTitles={stageTitles}
+          cubeLabels={cubeLabels}
         />
       )}
 

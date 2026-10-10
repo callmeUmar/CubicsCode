@@ -1066,3 +1066,45 @@ left open for the owner.
   review code in the bundle.
 - Commits: the owner committed the work as a718608 ("Step 11 approved"); the approval
   was then recorded as "Stage 2 – Step 11: Multi-cube (shared moves) and chain".
+
+### 2026-10-09 – Step 12: Batch 6: Hard
+
+- Six new problems, numbers 54 to 59 (59 in total). Nothing in this batch was typed
+  from memory: every start comes from a seed and every reference from the solver, the
+  search, or an earlier problem. Recipes are in `scripts/hard-recipes.ts`;
+  `npm run hard-problems` rebuilds and checks them.
+- 54 Full Solve with a Head Start (Medium, Decompose): a random cube (seed 54) with
+  the white cross and the front-right corner-and-edge pair held solved; cubejs
+  reference, 22 moves. Medium by a written note, since the rule would say Hard.
+- 55 Full Solve: A Random Cube (Hard, Decompose): a uniformly random cube (seed 55);
+  cubejs reference, 21 moves.
+- 56 Right and Top Only (Hard, Build a tool): 16 seeded turns of R and U (seed 56);
+  only R and U may be turned; the reference is the scramble played backwards. A
+  search of every R and U sequence up to 15 moves finds no solution, so 16 is the
+  fewest with these faces. That search takes 5 s and is in the script; the test goes
+  to 13.
+- 57 Six Moves, No More (Hard, Shortest path): the first seeded six-move scramble
+  (seed 1) that cannot be undone in fewer; the move limit is 6, the proven optimum.
+  A test shows there is exactly one six-move solution.
+- 58 Twin Cubes (Medium, Work backwards; multi, shared): S is the reference of problem
+  19, Cross on Every Face (11 moves). The first cube starts as the pattern and must
+  be solved; the second starts solved and must make the pattern. S undoes itself, so
+  the first cube starts as the very picture the second must reach.
+- 59 The Whole Method in Five Stages (Hard, Decompose; chain): a uniformly random cube
+  (seed 59) taken through the white cross, the bottom layer, the bottom two layers,
+  the yellow face and the whole cube. Method for the references: stage 1 is from
+  `findShortestSolution` (7 moves, the shortest); stages 2 to 5 are from cubejs
+  `solveBetween`, each from where the stage before ends to a seeded random cube that
+  has the next stage done (for the yellow face: the two-layer target with every top
+  piece turned yellow side up). 7 + 21 + 22 + 21 + 18 = 89 moves. Validation plays
+  them in order and checks every stage.
+- One hint of mine was false and was caught before it shipped: for problem 57 I had
+  written that the first move leaves the right-hand layer solved below its top row.
+  It does not. The hint now says what a test confirms: six green stickers on the
+  front face after the first turn, eight after the second.
+- The Step 8 batch test picked problems by the tag "Build a tool"; problem 56 has
+  that tag too, so the test now also limits itself to numbers up to 43.
+- Checks: `npm test` 543 passed (530 before), about 17 s (11 s before; the two new
+  searches account for it); `npm run validate` exit 0, 59 of 59 and 6 samples, 0.3 s;
+  `npm run build` succeeds.
+- Not committed; waiting for approval. Step 13 has not been started.

@@ -55,6 +55,12 @@ import twoSwappedEdges from './data/50-two-swapped-edges';
 import repeatTheTrigger from './data/51-repeat-the-trigger';
 import repeatTwoTurns from './data/52-repeat-two-turns';
 import repeatFiveTurns from './data/53-repeat-five-turns';
+import fullSolveHeadStart from './data/54-full-solve-head-start';
+import fullSolveRandom from './data/55-full-solve-random';
+import rightAndTopOnly from './data/56-right-and-top-only';
+import sixMovesNoMore from './data/57-six-moves-no-more';
+import twinCubes from './data/58-twin-cubes';
+import fiveStages from './data/59-five-stages';
 import { SKILL_TAGS, isMatchProblem, type MatchProblem, type Problem, type SkillTag } from './types';
 
 export const PROBLEMS: readonly Problem[] = [
@@ -111,6 +117,12 @@ export const PROBLEMS: readonly Problem[] = [
   repeatTheTrigger,
   repeatTwoTurns,
   repeatFiveTurns,
+  fullSolveHeadStart,
+  fullSolveRandom,
+  rightAndTopOnly,
+  sixMovesNoMore,
+  twinCubes,
+  fiveStages,
 ].sort((a, b) => a.number - b.number);
 
 export function getProblem(id: string): Problem | undefined {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import Cube from 'cubejs';
 import {
+  ALL_MOVES,
   FACES,
   FACE_NORMAL,
   OPPOSITE_FACE,
@@ -14,6 +15,7 @@ import {
   flipAllEdges,
   formatMoves,
   invert,
+  invertMoves,
   isSolved,
   layerMask,
   matchesGoal,
@@ -32,9 +34,11 @@ import {
   stickerIndex,
   type CubeState,
   type Face,
+  type Move,
 } from '../../engine';
 import {
   CORNER_NAMES,
+  CROSS,
   EDGE_NAMES,
   EFFECT_SHAPES,
   FIRST_LAYER,
@@ -51,6 +55,7 @@ import {
   edgeIndex,
   orderFromCycles,
   permutationParity,
+  randomState,
   piecesMask,
   stickersOfPiece,
   toCubies,
@@ -58,6 +63,25 @@ import {
 import { getSolver } from '../../cube3x3/solverNode';
 import { RECIPES, buildStart, buildY, goalOf, movesOf } from '../../../scripts/decompose-recipes';
 import { CYCLE_RECIPES, POSSIBLE_RECIPES, PREDICT_RECIPES } from '../../../scripts/answer-recipes';
+import {
+  FIVE_STAGES,
+  HEAD_START,
+  NO_SLACK,
+  STAGES,
+  TWINS,
+  TWO_FACES,
+  fiveStagesStart,
+  headStartState,
+  noSlackSeed,
+  optimumOfScramble,
+  randomCubeState,
+  stageReferences,
+  stageTargets,
+  twoFaceReference,
+  twoFaceScramble,
+  twoFaceSearch,
+  yellowFaceState,
+} from '../../../scripts/hard-recipes';
 import { TOOL_CASES, TOP_LAYER, repairsThatWork } from '../../../scripts/tool-candidates';
 import {
   SAMPLE_PROBLEMS,
@@ -136,12 +160,12 @@ const notHome = (state: CubeState, pieces: readonly string[]) => pieces.filter((
 const swaps = (cycles: readonly (readonly string[])[] | undefined) => (cycles ?? []).map((c) => [...c].sort().join('-')).sort();
 
 describe('every problem', () => {
-  it('there are 53, numbered 1 to 53: 43 that are played and 10 that are answered', () => {
-    expect(PROBLEMS).toHaveLength(53);
-    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 53 }, (_, i) => i + 1));
-    expect(MATCH_PROBLEMS).toHaveLength(43);
+  it('there are 59, numbered 1 to 59: 49 that are played and 10 that are answered', () => {
+    expect(PROBLEMS).toHaveLength(59);
+    expect(PROBLEMS.map((p) => p.number)).toEqual(Array.from({ length: 59 }, (_, i) => i + 1));
+    expect(MATCH_PROBLEMS).toHaveLength(47);
     const kinds = (kind: string) => PROBLEMS.filter((p) => p.kind === kind).length;
-    expect([kinds('match'), kinds('predict'), kinds('possible'), kinds('cycle'), kinds('multi'), kinds('chain')]).toEqual([43, 4, 3, 3, 0, 0]);
+    expect([kinds('match'), kinds('predict'), kinds('possible'), kinds('cycle'), kinds('multi'), kinds('chain')]).toEqual([47, 4, 3, 3, 1, 1]);
   });
 
   // The same checks as `npm run validate`.
@@ -1748,7 +1772,8 @@ describe('Decompose batch (problems 26 to 33)', () => {
 });
 
 describe('Build a tool batch (problems 6 to 8 and 34 to 43)', () => {
-  const batch = MATCH_PROBLEMS.filter((p) => p.tags.includes('Build a tool'));
+  // Problem 56 has the tag too, but belongs to the Hard batch and starts from a scramble.
+  const batch = MATCH_PROBLEMS.filter((p) => p.tags.includes('Build a tool') && p.number <= 43);
   const caseOf = (id: string) => TOOL_CASES.find((c) => c.id === id)!;
   const startOf = (id: string) => byId(id).start;
   const referenceOf = (id: string) => getMatchProblem(id)!.referenceSolution;
@@ -2840,3 +2865,225 @@ function scrambleOfChain(): string {
   if (sampleChain.start.kind !== 'scramble') throw new Error('the chain sample does not start from a scramble');
   return sampleChain.start.moves;
 }
+
+describe('Hard batch (problems 54 to 59)', () => {
+  const batch = PROBLEMS.filter((p) => p.number >= 54 && p.number <= 59);
+  const match = (id: string) => byId(id);
+  const twins = () => resolveMulti(PROBLEMS.find((p): p is MultiProblem => p.id === TWINS.id)!);
+  const fiveStages = () => resolveChain(PROBLEMS.find((p): p is ChainProblem => p.id === FIVE_STAGES.id)!);
+  const green = (state: CubeState) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => state[stickerIndex('F', r, c)])).filter((color) => color === 'F').length;
+
+  it('has six problems: four played alone, one with two cubes, one in five stages', () => {
+    expect(batch.map((p) => `${p.number} ${p.id}: ${p.kind}, ${p.difficulty}, ${p.tags.join('+')}, ${summaryRow(p).bestKnownMoves} moves`)).toEqual([
+      '54 full-solve-head-start: match, Medium, Decompose, 22 moves',
+      '55 full-solve-random: match, Hard, Decompose, 21 moves',
+      '56 right-and-top-only: match, Hard, Build a tool, 16 moves',
+      '57 six-moves-no-more: match, Hard, Shortest path, 6 moves',
+      '58 twin-cubes: multi, Medium, Work backwards, 11 moves',
+      '59 five-stages: chain, Hard, Decompose, 89 moves',
+    ]);
+    // Two depart from the rule for their move count, and say why.
+    expect(batch.filter((p) => p.difficultyNote).map((p) => p.id)).toEqual(['full-solve-head-start', 'six-moves-no-more']);
+    expect(batch.filter((p) => p.kind === 'match' && p.provenOptimal).map((p) => p.id)).toEqual(['six-moves-no-more']);
+    // "Work backwards" is in use for the first time.
+    expect(ALL_TAGS).toContain('Work backwards');
+    expect(PROBLEMS.filter((p) => p.number < 54 && p.tags.includes('Work backwards'))).toEqual([]);
+    // Every one of them can be played.
+    for (const problem of batch) expect(toPlayable(problem), problem.id).not.toBeNull();
+  });
+
+  it('54. Full Solve with a Head Start: the cross and one pair are solved, and nothing else was arranged', () => {
+    const { problem, start } = match(HEAD_START.id);
+    expect(start).toEqual(headStartState());
+    expect(HEAD_START.held).toEqual([...CROSS, 'DFR', 'FR']);
+    expect(notHome(start, HEAD_START.held)).toEqual([]);
+    expect(problem.alreadySolved!.map((promise) => promise.what)).toEqual([
+      'the white cross',
+      'the front-right corner of the bottom layer together with the edge above it',
+    ]);
+    // The other 14 pieces were placed at random; most of them are not home.
+    const others = [...CORNER_NAMES, ...EDGE_NAMES].filter((piece) => !(HEAD_START.held as readonly string[]).includes(piece));
+    expect(others).toHaveLength(14);
+    expect(notHome(start, others).length).toBeGreaterThan(10);
+    expect(checkReachable(start).reachable).toBe(true);
+    // Hard by the rule, Medium by hand, with the reason written down.
+    expect([difficultyForMoves(problem.bestKnownMoves), problem.difficulty]).toEqual(['Hard', 'Medium']);
+    expect(problem.difficultyNote).toContain('22 moves');
+    expect(problem.hints.explanation).toContain('22 moves');
+  });
+
+  it('55. Full Solve, A Random Cube: the start is the seeded random cube', () => {
+    const { problem, start } = match('full-solve-random');
+    expect(start).toEqual(randomCubeState());
+    expect(start).toEqual(randomState(55));
+    expect(checkReachable(start).reachable).toBe(true);
+    expect(notHome(start, [...CORNER_NAMES, ...EDGE_NAMES]).length).toBeGreaterThan(15);
+    expect([problem.bestKnownMoves, problem.difficulty]).toEqual([21, 'Hard']);
+    expect(problem.hints.explanation).toContain('21 moves');
+    // It is not the older full solve, which starts from a 20-move scramble.
+    expect(stateToString(start)).not.toBe(stateToString(byId('the-full-solve').start));
+  });
+
+  it("54 and 55: the references are the solver's", { timeout: 60_000 }, async () => {
+    const solver = await getSolver();
+    for (const id of [HEAD_START.id, 'full-solve-random']) {
+      const { problem, start } = match(id);
+      expect(await solver.solve(start), id).toBe(problem.referenceSolution);
+      expect(problem.provenance.reference.source, id).toBe('solver');
+    }
+  });
+
+  it('56. Right and Top Only: sixteen turns of R and U, undone by playing them backwards', { timeout: 60_000 }, () => {
+    const { problem, start } = match(TWO_FACES.id);
+    const scramble = twoFaceScramble();
+    expect(scrambleOf(problem)).toBe(scramble);
+    expect(scramble).toBe(randomScramble(16, 56, ['R', 'U']));
+    // With two faces and no face twice in a row, the turns alternate.
+    const faces = parseMoves(scramble).map((move) => move.face).join('');
+    expect(faces).toBe('RURURURURURURURU');
+    expect(problem.referenceSolution).toBe(twoFaceReference());
+    expect(problem.referenceSolution).toBe(invert(scramble));
+    expect(problem.constraints).toEqual({ allowedMoves: ['R', 'U'] });
+    expect([problem.bestKnownMoves, problem.difficulty]).toEqual([16, 'Hard']);
+    // The hints: two corners and five edges are in neither layer and stay home...
+    const still = [...CORNER_NAMES, ...EDGE_NAMES].filter((piece) => !piece.includes('R') && !piece.includes('U'));
+    expect(still).toEqual(['DLF', 'DBL', 'DF', 'DL', 'DB', 'FL', 'BL']);
+    expect(notHome(start, still)).toEqual([]);
+    // ...and below the top, the right-hand layer has one bottom edge, two middle edges and two corners.
+    expect([...CORNER_NAMES, ...EDGE_NAMES].filter((piece) => piece.includes('R') && !piece.includes('U'))).toEqual(['DFR', 'DRB', 'DR', 'FR', 'BR']);
+    // The Sune and the two U-perms turn only R and U.
+    for (const id of ['the-sune', 'u-perm-counterclockwise', 'u-perm-clockwise']) {
+      expect(parseMoves(getMatchProblem(id)!.referenceSolution).every((move) => 'RU'.includes(move.face)), id).toBe(true);
+    }
+    // Nothing shorter with these two faces, as far as this file looks: no solution within 13 moves.
+    // (`npm run hard-problems` looks two moves further, to 15, which settles it; that takes about 5 seconds.)
+    expect(twoFaceSearch(13)).toBeNull();
+    expect(problem.provenOptimal).toBeUndefined();
+  });
+
+  it('57. Six Moves, No More: the first seed that needs all six, a limit with no slack, and one way home', () => {
+    const { problem, start } = match(NO_SLACK.id);
+    expect(noSlackSeed()).toBe(1);
+    const { scramble, solution } = optimumOfScramble(1)!;
+    expect(scramble).toBe(randomScramble(6, 1));
+    expect(scrambleOf(problem)).toBe(scramble);
+    expect(problem.referenceSolution).toBe(solution);
+    expect(solution).toBe(invert(scramble));
+    expect([problem.bestKnownMoves, problem.constraints?.maxMoves, problem.provenOptimal]).toEqual([6, 6, true]);
+    expect([difficultyForMoves(6), problem.difficulty]).toEqual(['Easy', 'Hard']);
+    expect(problem.difficultyNote).toBeTruthy();
+    // The description shows no scramble: the way has to be found.
+    expect(problem.scrambleShown).toBeUndefined();
+    expect(problem.description).not.toContain(scramble);
+
+    // Every six-move solution, found by meeting in the middle: three moves on from the start, three back from solved.
+    const threes: Move[][] = [];
+    const grow = (prefix: Move[]) => {
+      if (prefix.length === 3) return void threes.push(prefix);
+      for (const move of ALL_MOVES) if (prefix.length === 0 || prefix[prefix.length - 1].face !== move.face) grow([...prefix, move]);
+    };
+    grow([]);
+    const reached = new Map<string, Move[][]>();
+    for (const first of threes) {
+      const key = stateToString(applyMoves(start, first));
+      reached.set(key, [...(reached.get(key) ?? []), first]);
+    }
+    const solutions = new Set<string>();
+    for (const last of threes) {
+      for (const first of reached.get(stateToString(applyMoves(solved, invertMoves(last)))) ?? []) {
+        if (first[2].face !== last[0].face) solutions.add(formatMoves([...first, ...last]));
+      }
+    }
+    expect([...solutions]).toEqual([solution]);
+
+    // The hints: the left face is never turned, no face twice in a row, the first turn is of the right face.
+    const moves = parseMoves(solution);
+    expect(moves.some((move) => move.face === 'L')).toBe(false);
+    expect([...new Set(moves.map((move) => move.face))].sort().join('')).toBe('BDFRU');
+    expect(moves.every((move, i) => i === 0 || move.face !== moves[i - 1].face)).toBe(true);
+    expect(moves[0].face).toBe('R');
+    // Green stickers on the front face: four at the start, six after the first turn, eight after the second.
+    expect([green(start), green(applyMoves(start, moves.slice(0, 1))), green(applyMoves(start, moves.slice(0, 2)))]).toEqual([4, 6, 8]);
+    expect(COLOR_NAMES.F).toBe('green');
+  });
+
+  it('58. Twin Cubes: the sequence of problem 19 undoes itself, so it solves one cube as it patterns the other', () => {
+    const { problem, cubes, references } = twins();
+    const pattern = getMatchProblem(TWINS.patternProblem)!;
+    expect(pattern.number).toBe(19);
+    expect(problem.referenceSolutions).toEqual([pattern.referenceSolution]);
+    expect(formatMoves(references[0])).toBe("U F B' L2 U2 L2 F' B U2 L2 U");
+    // Done twice, it brings a cube back to where it was.
+    expect(orderByRepeating(pattern.referenceSolution)).toBe(2);
+    // The first cube starts as the pattern and must be solved; the second starts solved and must make the pattern.
+    const patterned = byId(TWINS.patternProblem).goal;
+    expect(cubes[0].start).toEqual(patterned);
+    expect(cubes[0].goal).toEqual(solved);
+    expect(cubes[1].start).toEqual(solved);
+    expect(cubes[1].goal).toEqual(patterned);
+    expect(PATTERN_CHECKS['cross-on-every-face'].test(cubes[1].goal)).toBe(true);
+    expect(problem.moveMode).toBe('shared');
+    expect([references[0].length, problem.difficulty, expectedDifficulty(problem)]).toEqual([11, 'Medium', 'Medium']);
+  });
+
+  it('59. The Whole Method in Five Stages: the stages are the recipe, and each one keeps what came before', () => {
+    const { problem, start, stages } = fiveStages();
+    expect(start).toEqual(fiveStagesStart());
+    expect(start).toEqual(randomState(59));
+    expect(stages.map((stage) => stage.title)).toEqual([
+      'The white cross',
+      'The bottom layer',
+      'The bottom two layers',
+      'The yellow face',
+      'The whole cube',
+    ]);
+    expect(problem.stages.map((stage) => stage.mask)).toEqual(STAGES.map((stage) => stage.mask));
+    expect(problem.stages.every((stage) => stage.goal.kind === 'solved')).toBe(true);
+    // Each mask counts more than the one before: 4 edges; 4 corners more; 4 edges more; the rest of the top face; everything.
+    const counted = stages.map((stage) => stage.mask.filter(Boolean).length);
+    expect(counted.every((count, i) => i === 0 || count > counted[i - 1])).toBe(true);
+    expect(counted[4]).toBe(54);
+    for (let i = 1; i < stages.length; i++) expect(stages[i - 1].mask.every((counts, k) => !counts || stages[i].mask[k]), `stage ${i + 1}`).toBe(true);
+    // The yellow-face stage is the two layers plus every sticker of the top face.
+    const topFace = STICKERS.filter((sticker) => sticker.face === 'U');
+    expect(topFace.every((sticker) => stages[3].mask[sticker.index])).toBe(true);
+    expect(topFace.every((sticker) => stages[2].mask[sticker.index])).toBe(false);
+    expect(COLOR_NAMES.U).toBe('yellow');
+    // The reference lengths the hint speaks of.
+    expect(stages.map((stage) => stage.reference.length)).toEqual([7, 21, 22, 21, 18]);
+    expect(summaryRow(problem).bestKnownMoves).toBe('89');
+    expect(problem.hints.explanation).toContain('89 in all');
+    // The problems the second hint points to are the ones it says they are.
+    const titled = (numbers: number[]) => numbers.map((number) => PROBLEMS.find((p) => p.number === number)!.id);
+    expect(titled([4, 5, 27, 30, 31, 32, 33, 7, 8])).toEqual([
+      'white-cross', 'first-layer', 'cross-plus-one-corner', 'first-two-layers', 'middle-layer-edge-insertion', 'yellow-cross', 'yellow-face', 'corner-cycle', 'the-t-perm',
+    ]);
+    expect(titled([35, 36, 37, 38, 39, 40]).every((id) => id.includes('perm'))).toBe(true);
+  });
+
+  it('59: the cross is the shortest possible, and every later stage ends on the cube its recipe names', { timeout: 60_000 }, async () => {
+    const { problem, stages } = fiveStages();
+    // Stage 1 is what the search returns, so no shorter way to the cross exists. Stages 2 to 5 are the
+    // solver's way from where one stage ends to the next target. (One call builds all five; the search
+    // inside it is the slow part.)
+    const solver = await getSolver();
+    expect(problem.referenceSolutions).toEqual(await stageReferences(solver));
+    expect(FIVE_STAGES.crossCap).toBe(7);
+    expect(stages[0].reference).toHaveLength(7);
+    const targets = stageTargets();
+    for (let i = 1; i < stages.length; i++) expect(stages[i].after, `stage ${i + 1}`).toEqual(targets[i]);
+    expect(isSolved(stages[4].after)).toBe(true);
+    // The targets have what their stage asks and are otherwise random: the first two are not solved further.
+    expect(notHome(targets[1]!, FIRST_LAYER)).toEqual([]);
+    expect(notHome(targets[1]!, FIRST_TWO_LAYERS).length).toBeGreaterThan(0);
+    expect(notHome(targets[2]!, FIRST_TWO_LAYERS)).toEqual([]);
+    // The yellow-face target is the two-layer target with every top piece turned yellow side up, and nothing moved.
+    const yellow = yellowFaceState(FIVE_STAGES.targetSeeds.yellowFace);
+    expect(targets[3]).toEqual(yellow);
+    expect(STICKERS.filter((sticker) => sticker.face === 'U').every((sticker) => yellow[sticker.index] === 'U')).toBe(true);
+    expect(toCubies(yellow).corners.map((c) => c.piece)).toEqual(toCubies(targets[2]!).corners.map((c) => c.piece));
+    expect(toCubies(yellow).edges.map((e) => e.piece)).toEqual(toCubies(targets[2]!).edges.map((e) => e.piece));
+    expect(checkReachable(yellow).reachable).toBe(true);
+    expect(isSolved(yellow)).toBe(false);
+  });
+});

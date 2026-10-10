@@ -15,7 +15,8 @@
     "pattern-references": "tsx scripts/pattern-references.ts",
     "decompose-problems": "tsx scripts/decompose-problems.ts",
     "tool-problems": "tsx scripts/tool-problems.ts",
-    "answer-problems": "tsx scripts/answer-problems.ts"
+    "answer-problems": "tsx scripts/answer-problems.ts",
+    "hard-problems": "tsx scripts/hard-problems.ts"
   },
   "dependencies": {
     "cubejs": "^1.3.2",

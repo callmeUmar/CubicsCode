@@ -21,7 +21,8 @@ npm run build      # type-check and build into dist/
 Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 (serve the built site), and `npm run find-references`,
 `npm run pattern-references`, `npm run decompose-problems`,
-`npm run tool-problems` and `npm run answer-problems` (see
+`npm run tool-problems`, `npm run answer-problems` and
+`npm run hard-problems` (see
 [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, and `/gallery`
@@ -91,8 +92,8 @@ answers given before that are counted and shown in the problem list.
 
 ### Several cubes, and stages
 
-Two more kinds are played by turning, on the same page as the usual problems.
-There are no problems of these kinds yet, only samples at `/samples`.
+Two more kinds are played by turning, on the same page as the usual problems:
+problem 58 has two cubes, and problem 59 has five stages.
 
 - **Several cubes turned together.** The cubes are shown side by side, each
   with its own goal. Every turn you make, with the buttons or the keyboard, is
@@ -631,6 +632,19 @@ solver's solution if the position can be reached (the solver is not run on one
 that cannot). For each cycle problem it prints the number of repeats computed
 both ways next to the number usually quoted for that sequence. It exits with an
 error if any of these disagree or if a problem file differs from its recipe.
+
+`npm run hard-problems` covers the Hard batch (54 to 59), built from the
+recipes in `scripts/hard-recipes.ts`: a seeded random cube with the cross and
+one corner-and-edge pair held solved; a seeded uniformly random cube; a seeded
+scramble of R and U turns only; the first seeded six-move scramble that cannot
+be undone in fewer; the two cubes made from the sequence of problem 19; and the
+five stage references of problem 59. For that last one the cross comes from
+`findShortestSolution` and each later stage from the solver, which is asked for
+the way from where the stage before ends to a seeded random cube that has the
+next stage done (`solveBetween`); validation then plays the five in order and
+checks each goal. The script also runs the one search here that is too slow for
+the tests: every sequence of R and U turns up to 15 moves, which finds no
+solution of problem 56 shorter than its 16-move reference.
 
 ## Review mode
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, type Problem } from '../problems';
+import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, toPlayable, type Problem } from '../problems';
 import { wrongAnswersText } from '../session/answers';
 import type { AnswerProgress } from '../storage';
 import { useProgress } from '../storage/useProgress';
@@ -34,6 +34,17 @@ function matches(problem: Problem, key: FilterKey, value: string, isSolved: (pro
       return isSolved(problem.id) === (value === 'Solved');
   }
 }
+
+/**
+ * For every problem that is played: the length of its reference, which is the
+ * number a solve is compared with. Worked out once, when the page is first loaded.
+ */
+const BEST_KNOWN: ReadonlyMap<string, number> = new Map(
+  PROBLEMS.flatMap((problem) => {
+    const play = toPlayable(problem);
+    return play ? [[problem.id, play.bestKnownMoves] as const] : [];
+  }),
+);
 
 const SEARCH_KEY = 'q';
 
@@ -177,7 +188,8 @@ export function ProblemListPage() {
                   <td className="col-best">
                     {done ? (
                       <>
-                        {done.bestMoves} {problem.kind === 'match' && <span className="muted">/ {problem.bestKnownMoves}</span>}
+                        {done.bestMoves}{' '}
+                        {BEST_KNOWN.has(problem.id) && <span className="muted">/ {BEST_KNOWN.get(problem.id)}</span>}
                       </>
                     ) : answered ? (
                       <span className="muted">{answerSummary(answered)}</span>

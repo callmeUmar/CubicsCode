@@ -34,9 +34,9 @@ function SampleList() {
         <p className="muted">{SAMPLE_PROBLEMS.length} samples · development only</p>
       </div>
       <p className="samples-note">
-        These are not problems. They are here so that the newer kinds of problem can be tried before real ones are
-        written: three that are answered instead of played, one with two cubes turned together, and one solved in stages.
-        They are not in the problem list, are not counted, and are left out of a production build. Open one to try it.
+        These are not problems. They are small examples of each kind of problem other than the usual one: three that are
+        answered instead of played, one with two cubes turned together, and one solved in stages. The tests use them, and
+        each can be tried here. They are not in the problem list, are not counted, and are left out of a production build.
       </p>
       <div className="chips" role="group" aria-label="How the cards are shown">
         <button type="button" className="chip" aria-pressed={reviewing} onClick={() => setReviewing(true)}>

@@ -1,10 +1,11 @@
 # CubeCode
 
 A LeetCode-style practice site for the Rubik's cube. Pick a problem, look at the
-goal picture, and turn a virtual 3x3 cube until it matches.
+goal picture, and turn a virtual 3x3 cube until it matches. Some problems ask
+for an answer instead of a solve, and Mix makes fresh practice puzzles.
 
-There is no login and no backend; progress is saved in the browser. The problem
-set is being grown in batches (see "Adding problems in batches").
+There are 60 problems (see "The problems: data model and kinds"). There is no
+login and no backend; progress is saved in the browser.
 
 ## Run it
 
@@ -27,9 +28,9 @@ Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
 shows every problem's picture at once, and `/mix` makes practice puzzles on the
-spot. With `npm run dev` only, `/samples` has
-a sample of each newer kind of problem: the three that are answered instead of
-played, one with two cubes turned together, and one solved in stages.
+spot. With `npm run dev` only, `/gallery?review=1` adds everything needed to
+check a problem (see "Review mode"), and `/samples` has a small example of each
+kind of problem other than the usual one.
 
 ## How to play
 
@@ -47,10 +48,8 @@ played, one with two cubes turned together, and one solved in stages.
 
 - The timer starts on your first move. While you solve, only the move counter
   and the timer are shown; your moves are recorded silently.
-- **How moves are counted.** R, R' and R2 each count 1. Turning the same face
-  several times in a row counts 1 in total, however many turns it is and even if
-  they cancel out, because it is one visit to that face (R then R is one move,
-  like R2). R U R counts 3.
+- **How moves are counted** is defined under "How moves are counted" below. In
+  short: R, R' and R2 each count 1, and so does a run of turns of one face.
 - **Undo** takes back your last turn by making the opposite turn. That turn is
   recorded like any other, so the counter never goes back down. Undoing straight
   after a turn is free, because both turns are on the same face.
@@ -71,6 +70,29 @@ played, one with two cubes turned together, and one solved in stages.
 - Some problems add **rules**, listed under the description: only certain faces
   may be turned (the other buttons are dimmed and nothing turns), or there is a
   move limit (going one move over ends the attempt, and Reset starts again).
+
+### How moves are counted
+
+This is the one definition used everywhere: by the counter on the page, by the
+move limit, by "best known" and by the difficulty rule.
+
+- R, R' and R2 each count 1 (the half-turn metric).
+- Turning the same face several times in a row counts 1 in total, however many
+  turns it is and even if they cancel out, because it is one visit to that
+  face. R then R is one move, like R2; R then R' is one move, though nothing has
+  changed. R U R counts 3.
+- A turn made by Undo is a turn like any other. Straight after the turn it
+  takes back it is on the same face, so it adds nothing; the count never goes
+  down.
+- Reference solutions never turn the same face twice in a row, so their move
+  count is simply their number of turns.
+- With several cubes turned together, one turn of all the cubes is one move.
+- With cubes turned one by one, moves are counted on each cube by itself and
+  added up. A run of turns of one face is one move only while it stays on one
+  cube: R on one cube and R on another are two moves.
+- In a problem with stages, the count runs on across the stages.
+
+`countMoves` in the engine is the definition in code.
 
 ### Problems that are answered
 
@@ -149,12 +171,15 @@ src/
   components/  React components.
   pages/       The problem list, the problem page, the gallery and Mix.
   review/      Review mode for the gallery. Development builds only.
-  dev/         Samples of problem kinds that have no real problems yet. Development builds only.
+  dev/         A small example of each kind of problem other than the usual one, used by the
+               tests and shown at /samples. Development builds only.
 scripts/       Dev-only helpers. Nothing here ships to the browser.
 ```
 
-The three layers are kept apart: `engine` knows nothing about problems or the
-UI, `problems` uses only `engine`, and the UI uses both.
+The layers are kept apart. `engine` knows nothing about anything else. `cube3x3`
+uses only `engine`. `problems` and `mix` use those two. The UI (`session`,
+`storage`, `render`, `components`, `pages`) uses all of them, and nothing below
+it imports React.
 
 ### The engine
 
@@ -224,10 +249,54 @@ at start. The one place in the app that uses the solver is Mix, for its Hard
 puzzles; a build shows cubejs as two separate files (22 kB and 29 kB) that only
 the worker fetches.
 
+## The problems: data model and kinds
+
+A problem is plain data: one file in `src/problems/data/`, listed in
+`src/problems/index.ts`. The types are in `src/problems/types.ts`.
+
+**Every problem has** an `id` (lowercase, used in the URL, never changed), a
+`number` (its place in the list, never reused), a `title`, a `puzzle` (only
+`'3x3'` exists), a `kind`, a `difficulty` (Easy, Medium or Hard) with an
+optional `difficultyNote`, one or more `tags` from a closed set, a
+`description`, three `hints`, and `provenance`.
+
+**The six kinds:**
+
+| Kind       | What you do                                          | Its own fields                                                       |
+| ---------- | ---------------------------------------------------- | -------------------------------------------------------------------- |
+| `match`    | Turn the cube until it matches the goal picture      | `start`, `goal`, `mask?`, `referenceSolution`, `bestKnownMoves`, `provenOptimal?`, `constraints?`, and the optional checks `scrambleShown`, `pattern`, `alreadySolved`, `effect`, `commutator` |
+| `predict`  | Pick the picture a sequence makes, out of four       | `start`, `sequence`, `options` (four sequences). No answer is stored |
+| `possible` | Say whether turning could reach a position           | `position`, `answer`, `explanation`, `referenceSolution?`            |
+| `cycle`    | Say how many repeats of a sequence bring the cube back | `sequence`. No answer is stored                                    |
+| `multi`    | Solve several cubes, turned together or one by one   | `cubes` (each: `start`, `goal`, `mask?`, `viewFace?`, `provenOptimal?`), `moveMode`, `referenceSolutions`, `constraints?` |
+| `chain`    | Take one cube through several goals in order         | `start`, `stages` (each: `title`, `goal`, `mask?`), `referenceSolutions`, `constraints?` |
+
+A **start** is face turns applied to a solved cube, or 54 stickers written out.
+A **goal** is the solved cube, what some moves make, or 54 stickers written
+out. A **mask** says which goal stickers count. **Constraints** limit the faces
+that may be turned and the number of moves. All of these are described under
+"Add a new problem".
+
+**The set as it stands**, 60 problems:
+
+| By kind    |    | By tag             |    | By difficulty |    |
+| ---------- | -- | ------------------ | -- | ------------- | -- |
+| match      | 47 | Warm-up            |  8 | Easy          | 21 |
+| predict    |  4 | Visualize          |  4 | Medium        | 23 |
+| possible   |  3 | Patterns           | 12 | Hard          | 16 |
+| cycle      |  3 | Decompose          | 14 |               |    |
+| multi      |  2 | Build a tool       | 14 |               |    |
+| chain      |  1 | Impossible or not? |  3 |               |    |
+|            |    | Cycles             |  3 |               |    |
+|            |    | Work backwards     |  2 |               |    |
+|            |    | Shortest path      |  2 |               |    |
+
+Two problems carry two tags (16 and 60), so the tags add up to 62. A test pins
+these counts.
+
 ## Add a new problem
 
-Every problem has a `kind`. Six kinds are declared in `src/problems/types.ts`.
-**match** (turn the cube until it matches a goal picture) is described first.
+Every problem has a `kind` (see the table above). **match** is described first.
 **predict**, **possible** and **cycle** are answered instead of played; see
 "Problems of the answered kinds" below. **multi** (several cubes) and
 **chain** (stages) are played like match problems; see "Several cubes, and
@@ -497,8 +566,32 @@ picture. Write the check from what the pattern is, before running the sequence,
 and never loosen it to make a sequence pass. A pattern with `visualOnly` has to
 be judged by eye in review mode.
 
-**Provenance** records, for each item of the problem (`start`, `goal`,
-`reference`), where it came from:
+**Seeded generation.** Nothing in a problem is random when the site runs: every
+user sees the same start. Where chance is wanted, it comes from a seed, and the
+same seed always gives the same result. The generators are `randomScramble`
+(a sequence of turns, optionally of some faces only), `randomState` (a cube
+drawn evenly from every position that turning can reach), `randomStateHolding`
+(the same with named pieces left solved), `predictOptions` (the order of the
+four options) and `cubeShowingFace` (a whole cube around one given face). Their
+output is written into the problem file, and the script and seed are recorded
+in the provenance and in a recipe under `scripts/`, which a test re-runs. Where
+a seed had to be chosen, the rule is written down and tested, usually "the
+first seed, counting from 1, that gives what is wanted". Mix is the one place
+that draws fresh random numbers at run time.
+
+**Three ways of building a problem**, then, besides typing it in:
+
+| Method                | What is fixed first                         | What follows from it                               | Used for                      |
+| --------------------- | ------------------------------------------- | -------------------------------------------------- | ----------------------------- |
+| Backward construction | A cube that satisfies the goal, and the intended solution | The start: that cube with the solution undone | Decompose problems 26 to 33   |
+| Effect builder        | What has happened to the pieces, in words and as cycles, twists and flips | The start, which the remembered algorithm must then solve | Build a tool problems 6 to 8 and 34 to 43; the positions of 48 to 50 |
+| Seeded generation     | A seed and a generator                      | A scramble or a whole cube; the reference comes from the search or the solver | 4, 5, 10, 54 to 57, 59; the option order of 44 to 47; the goals of 60 |
+
+**Provenance** records, for each item of the problem, where it came from. The
+items are `start`, `goal` and `reference` for a match problem; `start`,
+`sequence` and `options` for predict; `position` (and `reference`, if there is
+one) for possible; `sequence` for cycle; `cubes` and `reference` for multi;
+`start`, `stages` and `reference` for chain. Each item has a source:
 
 | source      | meaning                                                              |
 | ----------- | -------------------------------------------------------------------- |
@@ -508,6 +601,9 @@ be judged by eye in review mode.
 | constructed | produced by a script; `note` must name the script and its seed       |
 | computed    | derived by the engine when the problem is loaded or validated        |
 | legacy      | an older problem whose origin is not known                           |
+
+A `verifiedBy` line says which check stands behind the item; it is required for
+`memory`. No problem uses `legacy` any more.
 
 ## Difficulty rule
 
@@ -531,60 +627,116 @@ difficulty breaks the rule with no note.
 
 No move sequence is trusted because someone remembered it. `npm run validate`
 (and `npm test`, which runs the same checks) goes through every problem and
-fails, naming the problem id and the reason, unless:
+fails, naming the problem id and the reason, unless all of the following hold.
+Every rule has a test with a deliberately broken problem that must fail with
+the expected message.
 
-- the puzzle is a known one, the kind is implemented, and every tag is a skill
-  tag;
-- the start is a physical cube that can be reached by turning faces, and so is
-  the goal when every sticker of it counts;
+**Every problem**
+
+- the id is lowercase letters, digits and hyphens; there is a title, a
+  description and all three hints;
+- the puzzle is a known one, the kind exists, the difficulty is Easy, Medium or
+  Hard, and there is at least one tag, each from the closed set of skill tags;
+- every item of the problem has a provenance entry with a known source; an item
+  from memory says how it was verified, and a constructed one names its script
+  and seed;
+- constraints, if any, make sense: `allowedMoves` lists at least one face and
+  only faces, and `maxMoves` is a whole number of at least 1;
+- the difficulty follows the rule for its kind, or a `difficultyNote` says why
+  not (kinds without a rule always need the note).
+
+**match**
+
+- the start, goal and reference can be read, and the mask has 54 entries;
+- the start is a physical cube that turning can reach, and so is the goal when
+  every sticker of it counts;
 - the reference solution takes the start to the goal under its mask;
-- the reference solution never turns the same face twice in a row;
-- `bestKnownMoves` equals the length of the reference solution;
 - the start does not already match the goal;
-- the reference solution obeys the constraints (allowed faces only, no longer
-  than `maxMoves`), and `maxMoves` is not below `bestKnownMoves`;
-- ids and numbers are unique, and no two problems share the same start, goal and
-  mask;
-- if the problem says its description shows the scramble, the description
-  contains it exactly; and if it promises a shortcut, the reference solution is
-  shorter than that scramble;
-- a problem tagged Patterns says how its goal picture is verified, and if that
-  is a pattern check, the goal passes it;
-- whatever the problem promises is already solved at the start really is, and
-  the description mentions it;
-- a start that comes with a written effect is exactly the state that effect
-  builds, and is of the kind of effect it names;
-- a reference that is said to be a commutator is exactly the one its stored
-  parts give;
-- predict: there are exactly four options, their four pictures all differ, and
-  exactly one is the picture the sequence makes; the sequence has at least one
-  move and never turns the same face twice in a row; no answer is stored;
-- possible: the position is a cube put together from real pieces and is not the
-  solved cube; the stored answer is what the checker says; a possible position
-  has a reference solution that solves it and an impossible one has none; there
-  is an explanation;
-- cycle: the sequence has at least one move, never turns the same face twice in
-  a row and does change the cube; no answer is stored;
-- no two predict problems ask for the same picture from the same start, no two
-  possible problems show the same position, and no two cycle problems have
-  sequences that do the same to the cube;
-- multi: there are at least two cubes; with shared moves there is one reference
-  and it takes every cube to its own goal, not every cube is at its goal
-  already, and no two cubes are the same; with independent moves there is one
-  reference per cube, each takes its cube to its goal, no cube starts at its
-  goal, and a cube that claims its reference is the shortest is checked by
-  search; a `viewFace` is a real face with a counted sticker on it;
-- chain: there are at least two stages, each with a title and a reference;
-  played in order, each reference ends with its stage's goal met; no stage is
-  already met when it begins; every stage counts all the stickers the stage
-  before counted, with the same colours; and the references never turn the
-  same face twice in a row, even from the end of one stage to the start of the
-  next, so that the total is what the move counter would show;
-- for both, the references keep to the constraints (the move limit applies to
-  all the moves together), and the difficulty follows the total number of moves;
-- the title, difficulty, at least one tag, the description, all three hint tiers
-  and a provenance entry for the start, goal and reference are present;
-- the difficulty follows the rule above, or a `difficultyNote` explains why not.
+- the reference never turns the same face twice in a row;
+- `bestKnownMoves` equals the length of the reference;
+- the reference obeys the constraints (allowed faces only, no longer than
+  `maxMoves`), and `maxMoves` is not below `bestKnownMoves`;
+- a reference of 7 moves or fewer is the shortest there is, and the problem
+  says so with `provenOptimal: true`; a longer one does not claim it (see "Best
+  known and proven optimal");
+- `scrambleShown` is `'plain'` or `'shortcut'`, and is set only on a start
+  written as a scramble; the description then contains that scramble exactly,
+  and if it promises a shortcut, the reference is shorter than the scramble;
+- a problem tagged Patterns says how its goal picture is verified, by exactly
+  one of a pattern check that exists, which the goal then passes, or a written
+  reason why it can only be judged by eye;
+- whatever `alreadySolved` promises is solved at the start, and the description
+  uses the same words;
+- a written `effect` has its words, can be built, builds exactly the stored
+  start, and names a kind of effect that exists and that the start is;
+- a `commutator` has readable parts, the reference is exactly what they give,
+  and the problem has a written effect with a kind.
+
+**predict**
+
+- there are exactly four options, and the start, sequence and options can be read;
+- the start is a physical cube that turning can reach;
+- the sequence has at least one move and never turns the same face twice in a row;
+- the four options show four different pictures, and one of them is the picture
+  the sequence makes;
+- no answer is stored.
+
+**possible**
+
+- the position can be read, is a cube put together from real pieces, and is not
+  the solved cube;
+- the answer is "possible" or "impossible", and it is what the reachability
+  checker says;
+- there is an explanation;
+- a possible position has a reference solution that can be read, solves it, and
+  never turns the same face twice in a row; an impossible one has none.
+
+**cycle**
+
+- the sequence can be read, has at least one move, never turns the same face
+  twice in a row, and does change the cube;
+- no answer is stored.
+
+**multi**
+
+- the move mode is shared or independent; there are at least two cubes; there
+  is one reference for shared moves and one per cube for independent ones;
+- every cube can be read and its mask has 54 entries; every start can be
+  reached by turning, and so can every goal whose stickers all count;
+- a `viewFace` is a real face, and some sticker that counts is on the face shown;
+- shared: the one reference takes every cube to its own goal, not every cube is
+  at its goal already, and no two cubes are the same;
+- independent: each reference takes its own cube to its goal, and no cube
+  starts at its goal;
+- no reference turns the same face twice in a row;
+- a cube that claims its reference is the shortest has independent moves and at
+  most 7 of them, and a search finds nothing shorter;
+- the references keep to the constraints, the move limit applying to all the
+  moves together.
+
+**chain**
+
+- there are at least two stages, each with a title, and one reference per stage;
+- the start, stages and references can be read, and every mask has 54 entries;
+- the start can be reached by turning, and so can a stage goal whose stickers
+  all count;
+- every stage counts all the stickers the stage before counted, with the same
+  colours;
+- played in order, each reference has at least one move and ends with its
+  stage's goal met, and no stage is already met when it begins;
+- the references never turn the same face twice in a row, even from the end of
+  one stage to the start of the next, so that the total is what the move
+  counter would show;
+- the references keep to the constraints, the move limit applying to the total.
+
+**The set as a whole**
+
+- ids are unique, and so are numbers;
+- no two problems are the same puzzle: two match problems with the same start,
+  goal and mask; two predict problems asking for the same picture from the same
+  start; two possible problems showing the same position; two cycle problems
+  whose sequences do the same to the cube; two multi problems with the same
+  cubes and move mode; two chain problems with the same start and stages.
 
 It ends with a summary table of every problem: number, id, kind, difficulty,
 tags, moves, whether optimality is proven, constraints, and for the answered
@@ -707,6 +859,11 @@ button that plays the reference on a 3D cube from the start. At the top of the
 page a **Solver check** loads the solver in this browser, solves a cube, and
 reports how long that took and whether the page froze meanwhile.
 
+For a problem with several cubes or stages, the card shows each start, each
+reference by cube or by stage, and a replay that shows every cube, or ticks off
+each stage, or (for cubes turned one by one) follows the picture and the cube
+being turned.
+
 For a problem that is answered, the review card shows the answer and where it
 comes from: the four options with what each wrong one is (the sequence played
 backwards, its mirror image, and so on); the checker's verdict with the rule
@@ -717,11 +874,12 @@ explanation. The ordinary gallery never shows an answer.
 lets each be tried. Answers given there are stored like any others, under the
 samples' own ids.
 
-## Adding problems in batches
+## How the set was built, and adding more
 
-The problem set is being grown in Stage 2, one step at a time with a review
-between steps. The steps, the rules they follow and a progress log are in
-`docs/stage-2-plan.md`. For each batch of problems:
+The 60 problems were added in Stage 2, one step at a time with a review between
+steps. The steps, the rules they followed and a progress log, with every
+correction that was made on the way, are in `docs/stage-2-plan.md`; so are the
+notes for a later large mosaic ("Phase 5"). To add a batch of problems:
 
 1. Add the batch's problem files and list them in `src/problems/index.ts`.
 2. Run `npm run validate`. Every problem must pass.
@@ -730,7 +888,10 @@ between steps. The steps, the rules they follow and a progress log are in
    or a seeded script, and flag any that are uncertain.
 4. Review the batch at `/gallery?review=1`, filtered by its tag. If a goal
    picture looks wrong, fix that problem and validate again before going on.
-5. Only then start the next step.
+5. Only then start the next batch.
+
+Update the counts under "The problems: data model and kinds" and the test that
+pins them.
 
 ## What is stored, and replacing localStorage with a backend
 
@@ -751,8 +912,8 @@ An **attempt** begins with its first move and ends when the goal is reached
 stored in the shape a backend could accept as a submission: problem id, puzzle,
 start time, every move in notation with its time in milliseconds since the first
 move, solved, move count and total time. In a problem with stages each move also
-carries the stage it was made in; there is room for a cube index too, for
-problems where each cube has its own moves. `solutionViewed` is true if the
+carries the stage it was made in, and where each cube has its own moves, the
+cube it was made on. `solutionViewed` is true if the
 reference solution had been shown (by the last hint or by View solution, in
 this visit or an earlier one) before the attempt ended, so such attempts can be
 treated as assisted. The most recent 200 attempts are kept.

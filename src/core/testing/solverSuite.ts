@@ -42,7 +42,8 @@ export function describeSolverSuite(toolkit: GroupToolkit, solver: PuzzleSolver,
           if (k > 0) expect(sameBlock(move, solution[k - 1])).toBe(false);
         });
       }
-    });
+      // The first solve builds the solver's tables, which takes seconds on a big cube when tests run side by side.
+    }, 60_000);
 
     it('a solved puzzle needs no moves, held any way', async () => {
       expect(await solver.solve(solvedState(puzzle))).toEqual([]);

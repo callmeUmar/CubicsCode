@@ -9,6 +9,7 @@ export * from './geometry';
 export * from './frame';
 export * from './model';
 export * from './metric';
+export * from './goals';
 export * from './random';
 export * from './group';
 export * from './shapes/cube';

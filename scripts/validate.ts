@@ -8,6 +8,8 @@
  * sample fails the run like a broken problem.
  */
 import { SAMPLE_PROBLEMS } from '../src/dev/samples';
+// The rules for puzzles other than the 3x3 install themselves when imported.
+import '../src/problems/validatePuzzle';
 import {
   PROBLEMS,
   describePatternVerification,
@@ -27,8 +29,11 @@ const failedIds = new Set(failures.map((f) => f.problemId));
 const COLUMNS: readonly { key: keyof SummaryRow; title: string }[] = [
   { key: 'number', title: '#' },
   { key: 'id', title: 'id' },
+  // Rating = track rating: every problem carries its puzzle's. Its own Easy, Medium or Hard is its level in the track.
+  { key: 'puzzle', title: 'puzzle' },
+  { key: 'rating', title: 'rating' },
   { key: 'kind', title: 'kind' },
-  { key: 'difficulty', title: 'difficulty' },
+  { key: 'difficulty', title: 'level' },
   { key: 'tags', title: 'tags' },
   { key: 'bestKnownMoves', title: 'moves' },
   { key: 'provenOptimal', title: 'optimal' },

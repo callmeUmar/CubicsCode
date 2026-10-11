@@ -430,18 +430,22 @@ export function lookAlikes(toolkit: GroupToolkit): LookAlikes {
 }
 
 /**
- * Can this picture be reached by turning layers? `colours` lists the colour at
- * every sticker place, in the puzzle's sticker order. Pieces that look alike
- * may stand in for each other, turns that cannot be seen do not matter, and
- * neither does how the puzzle is held.
+ * The puzzle put together so that it shows a picture, or null if no way of
+ * putting its pieces together shows it (a sticker recoloured, a piece that does
+ * not exist). `colours` lists the colour at every sticker place, in the
+ * puzzle's sticker order.
+ *
+ * Where several pieces look alike, or a piece can be turned unseen, one of the
+ * possible states is returned. They all show the same picture, and questions
+ * about the picture (is it reachable, is it solved, what does it look like
+ * after these moves) have the same answer for every one of them.
  */
-export function isPictureReachable(toolkit: GroupToolkit, colours: readonly string[]): boolean {
+export function stateFromPicture(toolkit: GroupToolkit, colours: readonly string[]): PuzzleState | null {
   const { puzzle } = toolkit;
-  if (colours.length !== puzzle.sites.length) return false;
+  if (colours.length !== puzzle.sites.length) return null;
   const size = puzzle.rotations.size;
-
-  // Put the puzzle together to match the picture: for each place, any unused piece that can show those colours.
-  // Pieces that could both go in a place are look-alikes, so which one is taken does not change the answer.
+  // For each place, any unused piece that can show those colours there. Pieces that could both go in a place
+  // are look-alikes, so which one is taken changes nothing that can be seen.
   const state = new Uint16Array(puzzle.pieces.length);
   const used = new Uint8Array(puzzle.pieces.length);
   for (let position = 0; position < toolkit.positionCount; position++) {
@@ -461,8 +465,20 @@ export function isPictureReachable(toolkit: GroupToolkit, colours: readonly stri
       placed = true;
       break;
     }
-    if (!placed) return false;
+    if (!placed) return null;
   }
+  return state;
+}
+
+/**
+ * Can this picture be reached by turning layers? `colours` lists the colour at
+ * every sticker place, in the puzzle's sticker order. Pieces that look alike
+ * may stand in for each other, turns that cannot be seen do not matter, and
+ * neither does how the puzzle is held.
+ */
+export function isPictureReachable(toolkit: GroupToolkit, colours: readonly string[]): boolean {
+  const state = stateFromPicture(toolkit, colours);
+  if (!state) return false;
 
   // Reachable if some look-alike rearrangement of it is: its list, less one of theirs, is a reachable class.
   const alike = lookAlikes(toolkit);

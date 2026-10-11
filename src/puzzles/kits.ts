@@ -7,7 +7,7 @@
  */
 import type { PuzzleKit } from './cubeKit';
 
-/** The cubes of the shared core, by id. */
+/** The cubes of the shared core, by id. (The registry lists every puzzle, with its rating and the rest.) */
 export const CUBE_IDS = ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7'] as const;
 export type CubeId = (typeof CUBE_IDS)[number];
 

@@ -46,13 +46,25 @@ import {
   type ResolvedPredict,
   type ResolvedProblem,
 } from './resolve';
+import { PUZZLE_IDS, puzzleEntry } from '../puzzles/registry';
+import {
+  MATCH_PROVENANCE_ITEMS,
+  RULES_NOT_LOADED,
+  checkHandSetDifficulty,
+  checkProvenance,
+  isText,
+  plural,
+  puzzleRules,
+  quoted,
+  storedAnswerFields,
+  type ValidationFailure,
+} from './validateShared';
 import {
   DIFFICULTIES,
   IMPLEMENTED_KINDS,
   KINDS,
-  PROVENANCE_SOURCES,
-  PUZZLES,
   SKILL_TAGS,
+  ratingOf,
   difficultyForMoves,
   expectedDifficulty,
   type ChainProblem,
@@ -71,17 +83,7 @@ import {
  */
 export const PROVABLE_MOVES = 7;
 
-export interface ValidationFailure {
-  readonly problemId: string;
-  readonly reason: string;
-}
-
-const isText = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
-const plural = (n: number) => `${n} move${n === 1 ? '' : 's'}`;
-const quoted = (value: unknown) => JSON.stringify(value) ?? String(value);
-
-/** The items of a match problem that need a provenance entry. */
-const MATCH_PROVENANCE_ITEMS = ['start', 'goal', 'reference'] as const;
+export type { ValidationFailure };
 
 /** Checks on the fields every kind of problem has. */
 function checkCommonFields(problem: Problem, reasons: string[]): void {
@@ -89,8 +91,9 @@ function checkCommonFields(problem: Problem, reasons: string[]): void {
     reasons.push('id must be lowercase letters, digits and hyphens');
   }
   if (!isText(problem.title)) reasons.push('title is missing');
-  if (!PUZZLES.includes(problem.puzzle)) {
-    reasons.push(`puzzle must be one of ${PUZZLES.join(', ')} (got ${quoted(problem.puzzle)})`);
+  // Rating = track rating: a problem takes its rating from its puzzle's track, so the puzzle must be one.
+  if (!puzzleEntry(problem.puzzle)) {
+    reasons.push(`puzzle must be one of ${PUZZLE_IDS.join(', ')} (got ${quoted(problem.puzzle)})`);
   }
   if (!DIFFICULTIES.includes(problem.difficulty)) {
     reasons.push(`difficulty must be one of ${DIFFICULTIES.join(', ')} (got ${quoted(problem.difficulty)})`);
@@ -107,23 +110,6 @@ function checkCommonFields(problem: Problem, reasons: string[]): void {
   if (!isText(problem.description)) reasons.push('description is missing');
   for (const tier of ['nudge', 'firstSteps', 'explanation'] as const) {
     if (!isText(problem.hints?.[tier])) reasons.push(`hint tier "${tier}" is missing`);
-  }
-}
-
-function checkProvenance(problem: Problem, items: readonly string[], reasons: string[]): void {
-  for (const item of items) {
-    const entry = problem.provenance?.[item];
-    if (!entry) {
-      reasons.push(`provenance is missing for "${item}"`);
-    } else if (!PROVENANCE_SOURCES.includes(entry.source)) {
-      reasons.push(
-        `provenance for "${item}" has an unknown source ${quoted(entry.source)} (allowed: ${PROVENANCE_SOURCES.join(', ')})`,
-      );
-    } else if (entry.source === 'memory' && !isText(entry.verifiedBy)) {
-      reasons.push(`provenance for "${item}" says it came from memory but not how it was verified`);
-    } else if (entry.source === 'constructed' && !isText(entry.note)) {
-      reasons.push(`provenance for "${item}" says it was constructed but does not name the script and seed`);
-    }
   }
 }
 
@@ -331,25 +317,10 @@ function checkMatch(problem: MatchProblem, reasons: string[]): void {
 
 // --- The kinds that are answered, not played ---------------------------------
 
-/** Field names under which someone might store an answer that must be computed instead. */
-const ANSWER_FIELDS = ['answer', 'answerIndex', 'correct', 'correctOption', 'order', 'repeats'] as const;
-
-/** The answer-like fields a problem carries although its kind must not store one. */
-function storedAnswerFields(problem: Problem): string[] {
-  return ANSWER_FIELDS.filter((field) => (problem as unknown as Record<string, unknown>)[field] !== undefined);
-}
-
 /** The first place a sequence turns the same face twice in a row, as "R R'", or null. */
 function sameFaceTwice(moves: readonly { readonly face: string }[], formatted: readonly string[]): string | null {
   const repeat = moves.findIndex((move, i) => i > 0 && move.face === moves[i - 1].face);
   return repeat > 0 ? `${formatted[repeat - 1]} ${formatted[repeat]}` : null;
-}
-
-/** For the kinds whose difficulty is set by hand: the reason must be written down. */
-function checkHandSetDifficulty(problem: Problem, reasons: string[]): void {
-  if (!isText(problem.difficultyNote)) {
-    reasons.push(`kind "${problem.kind}" has no difficulty rule, so difficultyNote must say why this one is ${problem.difficulty}`);
-  }
 }
 
 function checkPredict(problem: PredictProblem, reasons: string[]): void {
@@ -693,10 +664,22 @@ export function validateProblem(problem: Problem): string[] {
   const reasons: string[] = [];
   checkCommonFields(problem, reasons);
 
+  const track = puzzleEntry(problem.puzzle);
   if (!KINDS.includes(problem.kind)) {
     reasons.push(`kind must be one of ${KINDS.join(', ')} (got ${quoted(problem.kind)})`);
   } else if (!IMPLEMENTED_KINDS.includes(problem.kind)) {
     reasons.push(`kind "${problem.kind}" is not implemented yet`);
+  } else if (!track) {
+    // Not a puzzle the site has (reported above): there are no rules to check the rest against.
+  } else if (!track.kinds.includes(problem.kind)) {
+    reasons.push(
+      `kind "${problem.kind}" is only available on the 3x3 for now; on the ${track.name} a problem can be: ${track.kinds.join(', ')}`,
+    );
+  } else if (track.id !== '3x3') {
+    // Every puzzle but the 3x3 goes through the shared core (validatePuzzle.ts). The 3x3 keeps its own rules, below.
+    const rules = puzzleRules();
+    if (rules) rules.check(problem, reasons);
+    else reasons.push(RULES_NOT_LOADED);
   } else if (problem.kind === 'match') {
     checkMatch(problem, reasons);
   } else if (problem.kind === 'predict') {
@@ -729,6 +712,7 @@ const counted = (goal: CubeState, mask: Mask) => goal.map((color, i) => (mask[i]
 
 function puzzleKey(problem: Problem): { readonly key: string; readonly same: string } | null {
   try {
+    if (problem.puzzle !== '3x3') return puzzleRules()?.key(problem) ?? null;
     switch (problem.kind) {
       case 'match': {
         const { start, goal, mask } = resolveProblem(problem);
@@ -816,7 +800,11 @@ export function validateProblems(problems: readonly Problem[]): ValidationFailur
 export interface SummaryRow {
   readonly number: number;
   readonly id: string;
+  /** The problem's puzzle, and the rating it carries: its track's. */
+  readonly puzzle: string;
+  readonly rating: string;
   readonly kind: string;
+  /** The problem's level inside its track. */
   readonly difficulty: string;
   readonly tags: string;
   readonly bestKnownMoves: string;
@@ -833,6 +821,7 @@ export interface SummaryRow {
  */
 export function computedAnswer(problem: Problem): string {
   try {
+    if (problem.puzzle !== '3x3') return puzzleRules()?.answer(problem) ?? '?';
     switch (problem.kind) {
       case 'predict': {
         const { correct } = resolvePredict(problem);
@@ -871,6 +860,7 @@ export function describeConstraints(constraints: Constraints | undefined): strin
 /** The number in the "moves" column: the length of the reference solutions, all together. "-" for kinds without moves. */
 function referenceMoves(problem: Problem): string {
   try {
+    if (problem.puzzle !== '3x3') return puzzleRules()?.moves(problem) ?? '?';
     switch (problem.kind) {
       case 'match':
         return String(problem.bestKnownMoves);
@@ -891,6 +881,8 @@ export function summaryRow(problem: Problem): SummaryRow {
   return {
     number: problem.number,
     id: problem.id,
+    puzzle: String(problem.puzzle),
+    rating: ratingOf(problem) ?? '?',
     kind: problem.kind,
     difficulty: problem.difficulty,
     tags: (problem.tags ?? []).join(', '),

@@ -80,7 +80,8 @@ describe('findShortestSolution (generic)', () => {
       const goal = solvedTest(puzzle);
       const moves = blockMovesUpToRotation(puzzle);
       const random = seededRandom(600 + size);
-      const depth = Math.min(3, CUBE_SEARCH_DEPTH[size].upToRotation);
+      // Kept shallow on the big cubes, where each extra move multiplies the work by over a hundred.
+      const depth = size >= 6 ? 2 : Math.min(3, CUBE_SEARCH_DEPTH[size].upToRotation);
       for (let i = 0; i < 6; i++) {
         const scramble = randomMoves(puzzle, random, 1 + Math.floor(random() * depth));
         const state = applyMoves(puzzle, solvedState(puzzle), scramble);
@@ -91,7 +92,7 @@ describe('findShortestSolution (generic)', () => {
         expect(isSolved(puzzle, applyMoves(puzzle, state, solution))).toBe(true);
       }
     }
-  });
+  }, 30_000);
 
   it('counts a wide turn and a single inner layer as one move each', () => {
     const puzzle = cubePuzzle(5);

@@ -1095,3 +1095,65 @@ and its label; and the identity of the (?) puzzles.
   Hard as a level inside its track, so no problem data is edited; K8, on puzzles
   other than the 3x3 a cycle problem's sequence "returns" when the puzzle is back in
   the identical state.
+
+### 2026-10-11 – Step 1.6: Puzzle registry, ratings and validator
+
+- Go-ahead: "go for next", with K1 (b) and K8 taken as recommended.
+- `src/puzzles/registry.ts` (new): one entry per puzzle: name, family, the track's
+  rating, WCA flag, metric, notation in a sentence, the kinds of problem the track
+  allows, the solver's label, and a loader. Ratings are those of section 4: 2x2
+  Easy; 3x3 to 7x7 Medium.
+- Rating = track rating (`ratingOf` in `problems/types.ts`): a problem's rating is
+  its puzzle's, taken from the registry, with nothing stored per problem. A
+  problem's own Easy, Medium or Hard stays as its level inside its track, under the
+  rules it always had. No problem data was edited; all 60 are rated Medium and keep
+  their levels (21 Easy, 23 Medium, 16 Hard).
+- The validator:
+  - a problem's puzzle must be a track of the registry (this replaces "must be 3x3");
+  - a kind must be one the track allows: match, possible and cycle everywhere;
+    predict, multi and chain on the 3x3 only, with a message saying so;
+  - problems on the 3x3 go through the rules they always had, unchanged;
+  - problems on every other puzzle go through `src/problems/validatePuzzle.ts`
+    (new), which asks the shared core: start and goal reachable (look-alike pieces
+    allowed for), reference solution works, `bestKnownMoves` counted in the block
+    turn metric, `provenOptimal` proven by the puzzle's exact solver (2x2) or by the
+    generic search up to its measured depth, constraints, masks, what the
+    description promises, and for possible and cycle problems an answer that is
+    computed and never trusted from the data;
+  - the summary table shows puzzle and rating, and calls the old difficulty column
+    "level".
+- New in the core for this: `goals.ts` (a goal picture with a mask, judged with the
+  puzzle held any way or as shown; the order of a sequence) and `stateFromPicture`
+  in the toolkit. `src/problems/resolvePuzzle.ts` (new) turns a problem's data into
+  states and pictures of a core puzzle. The data format is the 3x3's own (scramble
+  or sticker string, goal, mask), with one new optional field, `held`.
+- `validate.ts` does not import the new rules: they need the core's model and
+  solvers, and `validate.ts` can be imported by any page. They install themselves
+  when `problems/validatePuzzle` is imported, which the validate script and the
+  tests do. Without them a problem on another puzzle fails with "not checked"; it
+  never passes by default.
+- The 3x3 problems were also put to the core as a cross-check (in tests): all 47
+  match references reach their goals in the same number of moves, the 3 possible
+  problems get the same answers, and the 3 cycle problems' cubes look solved again
+  exactly when the 3x3 track says.
+- A consequence of K8 worth knowing before cycle problems are written for other
+  puzzles: with "returns" meaning the identical state, the answer can be larger
+  than what can be seen. "R U" on a 5x5 looks as it did after 105 repeats, but two
+  face centres are then a quarter turn round, and every piece is back only after
+  420. The summary shows both numbers when they differ.
+- Tests: 73 new (1,034 in all), among them a deliberately broken fixture with its
+  expected message for every new or changed rule, on 2x2, 4x4 and 5x5 fixtures.
+  Eight deliberate breakages of the new rules were each caught.
+- Existing tests edited, all in `src/problems/__tests__/problems.test.ts`, all for
+  the registry and rating change: the "puzzle that does not exist" fixture is now
+  "megaminx" (a 4x4 problem is no longer an error) and its message lists the six
+  puzzles; two expected summary rows gained `puzzle: '3x3'` and `rating: 'Medium'`.
+- `PUZZLES` in `problems/types.ts`, which feeds the problem list's filter, is left
+  as it was, so no page changes in this step; Step 1.7 moves the filter onto the
+  registry.
+- Checks: `npm test` 1,034 passed in 45 files; `npm run test:slow` 32 passed;
+  `npm run validate` exit 0, all 60, every row identical to before apart from the
+  two new columns; `npm run build` passes. First load 421.39 kB (+1.50 kB this
+  step, the registry; +5.57 kB in the stage). One new lazy chunk, the cube kit,
+  8.31 kB, fetched only when a puzzle is loaded; nothing loads it yet.
+- Not committed; waiting for approval. Step 1.7 has not been started.

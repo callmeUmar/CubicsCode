@@ -1255,3 +1255,49 @@ and its label; and the identity of the (?) puzzles.
 - Approved ("GO for it"). The owner committed the work as 152b462 ("Pre-commit
   before adding new cubes , Step 1.7"). Recorded as
   "Stage 3 – Step 1.7: Puzzles in the UI and Mix".
+
+### 2026-10-11 – Step 1.8, first part: starter sets proposed (awaiting approval)
+
+- Go-ahead: "GO for it". As the step says, the list comes first, without code; no
+  project file but this log was changed.
+- Proposed: 23 problems, numbered 61 to 83, ids starting with the puzzle's id.
+  Every figure below was computed with throwaway scripts; in the build each one is
+  proven again by the validator.
+
+  | # | puzzle | title | kind | level | start | reference and claim |
+  |---|---|---|---|---|---|---|
+  | 61 | 2x2 | Three Turns Away | match | Easy | three turns chosen by hand | taken back; exact solver proves 3 |
+  | 62 | 2x2 | Six Moves, Proven | match | Easy | seeded: first state that needs exactly 6 | exact solver, proven |
+  | 63 | 2x2 | Repeat Two Turns | cycle | Medium | sequence R U | answer computed (15) |
+  | 64 | 2x2 | Two Swapped Corners | possible | Medium | stickers: two neighbouring corners exchanged | computed: possible; exact solver's 10 moves |
+  | 65 | 2x2 | A Random 2x2 | match | Hard (note) | seeded random state | exact solver, proven (9 or 10) |
+  | 66 | 4x4 | Wide and Inner Layers | match | Easy | three moves chosen by hand | taken back; search proves 3 |
+  | 67 | 4x4 | Five Moves, Proven | match | Easy | seeded: first state that needs exactly 5 | scramble backwards; search proves 5 |
+  | 68 | 4x4 | A 2x2 Inside | cycle | Medium | sequence Rw Uw | answer computed (15, as on the 2x2) |
+  | 69 | 4x4 | One Flipped Edge | possible | Hard (note) | stickers: one edge pair the wrong way round | computed: possible; 15-move sequence, verified |
+  | 70 | 4x4 | A Random 4x4 | match | Hard | seeded random state | reference solver, about 160 moves, not proven |
+  | 71 | 5x5 | Three Moves Away | match | Easy | three moves chosen by hand | taken back; search proves 3 |
+  | 72 | 5x5 | Four Moves, Proven | match | Easy | seeded: first state that needs exactly 4 | scramble backwards; search proves 4 |
+  | 73 | 5x5 | The Middle of an Edge, Flipped | possible | Medium | stickers | computed: impossible |
+  | 74 | 5x5 | The Ends of an Edge, Swapped | possible | Medium | stickers | computed: possible; reference solver's solution |
+  | 75 | 5x5 | A Scrambled 5x5 | match | Hard | 60 seeded random moves | the scramble backwards, not proven |
+  | 76 | 6x6 | Three Moves Away | match | Easy | three moves chosen by hand | taken back; search proves 3 |
+  | 77 | 6x6 | Four Moves, Proven | match | Easy | seeded | scramble backwards; search proves 4 |
+  | 78 | 6x6 | Centres Exchanged | possible | Medium | stickers: top and bottom centres exchanged | computed: possible; reference solver's solution |
+  | 79 | 6x6 | A Scrambled 6x6 | match | Hard | 80 seeded random moves | the scramble backwards, not proven |
+  | 80 | 7x7 | Three Moves Away | match | Easy | three moves chosen by hand | taken back; search proves 3 |
+  | 81 | 7x7 | Four Moves, Proven | match | Easy | seeded | scramble backwards; search proves 4 |
+  | 82 | 7x7 | Centres Exchanged | possible | Medium | stickers: the same picture as 78 | computed: impossible |
+  | 83 | 7x7 | A Scrambled 7x7 | match | Hard | 100 seeded random moves | the scramble backwards, not proven |
+
+- Decisions asked with the list, each with a recommendation:
+  - A. Problems of the new tracks are loaded per track, not with the first page
+    (measured: 30 of the 60 problems are 65 kB of the first load, about 2 kB each,
+    and 6.08 kB of the allowance is left).
+  - B. A cycle problem may not look solved before every piece is back (a validator
+    rule); the two proposed have 15 both ways.
+  - C. A full solve on every puzzle, the 6x6 and 7x7 included.
+  - D. The dev samples that the new problems make redundant are removed.
+- One remembered sequence failed in the scratch check: the 4x4 "one flipped edge"
+  sequence written with wide turns (Rw, Lw) does not fix the flipped pair. Written
+  with single inner layers (2R, 2L) it does, and that is the candidate proposed.

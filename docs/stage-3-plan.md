@@ -80,6 +80,10 @@ load only when that puzzle is used. Large tables are built in a worker or at bui
 time, never on page load. Report first-load size and the new chunk sizes whenever a
 step touches them.
 
+*Amended by the owner on 2026-10-11 (see Step 1.8a in section 5): the first load after
+Step 1.8a becomes the baseline, and for the rest of the stage the first load may grow
+by at most 15 kB over it without approval. That figure is 312.54 kB.*
+
 **R10. The puzzle suite.** Every puzzle passes:
 
 - each move, repeated its order, returns to the identical state, and no smaller count
@@ -431,6 +435,51 @@ scramble text produces it; first-load size within R9.
   references, provenance, honest optimality.
 
 Acceptance: validate passes; every new problem appears in the report with provenance.
+
+**Amended by the owner on 2026-10-11, after the list was proposed** (kept as written):
+
+> List approved with changes. Do the loading change below as its own step first (Step
+> 1.8a) and stop for review. Build the 23 problems only after that (Step 1.8b).
+>
+> Step 1.8a – Problem index and lazy problem data
+> - Measure first: break down today's first load (largest modules; how much is problem
+>   data, the 3D renderer, the engine, the solver bridge). A dev-only bundle analyser is
+>   approved for this.
+> - The first load carries only a small index of every problem: whatever the list,
+>   filters and search need (id, number, title, puzzle, kind, rating or level, tags).
+>   Generate the index from the problem files at build time, never by hand; a test fails
+>   if it is stale.
+> - Full problem data (starts, goals, hints, references, provenance) loads only when
+>   needed, for every track including the 3x3. This is an approved exception to R4:
+>   loading changes, behaviour and data don't. Choose per-problem or per-track chunks by
+>   measurement and say why.
+> - The list, filters and search are complete on first render. Problem pages show a
+>   loading state, direct links to any problem work, and the gallery loads what it needs.
+> - Loading must not depend on the id format. Prefixed ids for new tracks are fine as
+>   names, but drop the proposed validator rule tying loading to them.
+> - Report first load before and after. The new figure becomes the baseline: for the
+>   rest of the stage, first load may grow by at most 15 kB over it without my approval.
+> - List the next three biggest first-load savings you see, with estimates. Report only;
+>   don't implement them.
+> Acceptance: all tests pass, validate passes, 3x3 problems behave as before, first-load
+> numbers before and after.
+>
+> For Step 1.8b, the list as written, plus:
+> - B approved: add the validator rule (a cycle answer must be the same whether judged by
+>   appearance or by every piece being home) and remove that dev sample.
+> - C: keep the full solves on the 5x5, 6x6 and 7x7. When the reference is the scramble
+>   reversed, the problem shows no move target and is not called "best known" anywhere a
+>   user sees it; the data keeps the reference as proof the start is solvable.
+> - D approved.
+> - "Proven" means proven against the judge's own solved rule. Confirm that the search
+>   behind every "proven" claim (61, 62, 66, 67, 71, 72, 76, 77, 80, 81) uses the same
+>   goal test as the judge, including look-alike centres and whole-puzzle rotation where
+>   the puzzle's rule allows it. Add a test with a position that looks solved without
+>   every piece being home.
+> - Each "impossible" answer (73, 82) names the computed invariant it breaks, and its
+>   explanation teaches that invariant.
+> - Titles: either make every title unique across the site, or show the puzzle next to
+>   the title everywhere it appears (list, search, page title). Say which you chose.
 
 ### Step 1.9 – Wave 1 gate
 
@@ -1256,7 +1305,7 @@ and its label; and the identity of the (?) puzzles.
   before adding new cubes , Step 1.7"). Recorded as
   "Stage 3 – Step 1.7: Puzzles in the UI and Mix".
 
-### 2026-10-11 – Step 1.8, first part: starter sets proposed (awaiting approval)
+### 2026-10-11 – Step 1.8, first part: starter sets proposed (approved with changes)
 
 - Go-ahead: "GO for it". As the step says, the list comes first, without code; no
   project file but this log was changed.
@@ -1301,3 +1350,72 @@ and its label; and the identity of the (?) puzzles.
 - One remembered sequence failed in the scratch check: the 4x4 "one flipped edge"
   sequence written with wide turns (Rw, Lw) does not fix the flipped pair. Written
   with single inner layers (2R, 2L) it does, and that is the candidate proposed.
+- Approved with changes (the owner's reply is kept as written under Step 1.8 in
+  section 5). The loading change becomes its own step, 1.8a, done first and stopped
+  for review: a small generated index of every problem in the first load, full data
+  loaded only when needed for every track including the 3x3, and loading that does
+  not depend on the id format, so the proposed id rule is dropped. The 23 problems
+  are Step 1.8b, with B and D approved, C kept with no move target where the
+  reference is the scramble reversed, and three more requirements (what "proven"
+  is judged against, impossible answers naming their invariant, titles).
+
+### 2026-10-11 – Step 1.8a: Problem index and lazy problem data
+
+- Go-ahead: the owner's reply to the proposed list, kept as written under Step 1.8.
+- Measured first, with a new dev script, `npm run bundle-report`
+  (`scripts/bundle-report.ts`): it makes a production build with source maps in a
+  temporary folder and gives every byte of every script to the source file it came
+  from. No dependency was added; the approved analyser was not needed. Today's
+  first load, 424.74 kB: React 218.75, problem data 117.94, router 38.30,
+  components and pages 14.86, 3x3 toolkit 7.61, storage, sessions and puzzles 5.91,
+  3x3 engine 5.19, shared core 4.58, problem code 3.95, the rest 7.65. The 3D
+  renderer (three.js, 593 kB) and the solver were already fetched later; of the
+  renderer only the still pictures (1.51 kB) and of the solver bridge nothing was
+  in the first load.
+- The problem index: `src/problems/problemIndex.ts`, generated by
+  `npm run problem-index` from the problem files, one short row per problem (number,
+  id, title, a code for puzzle, kind and level, the tags in the problem's own
+  order, and the reference length the list shows). 60 problems are 3.01 kB of the
+  first load, about 50 bytes each. `npm run build` writes it first, and a test
+  fails if the file is not exactly what the problem files give.
+  `problems/catalog.ts` is what pages read: `PROBLEM_INDEX`, `summaryOf(id)`.
+- Lazy data: a track's problems are one file (`problems/tracks/3x3.ts`), fetched by
+  `problems/load.ts` when a problem of that track is first wanted, then kept.
+  Which track a problem is in comes from the index; nothing reads it off the id.
+  `problems/index.ts` still gives the whole set to the validator, scripts and
+  tests, and no page imports it.
+- Per track, not per problem, by measurement (a scratch build of each): per problem
+  the first load is 5.5 kB larger (317.86 against 312.38 kB: a table of 60 file
+  names, growing with every problem), and the gallery needs 60 requests and 59 kB
+  gzipped instead of 1 request and 26 kB. What per track costs is 26 kB gzipped
+  (118 kB raw) once, on the first problem page of a visit, where the 3D renderer
+  is fetched anyway; after that Next and Previous fetch nothing.
+- Pages: the list, its filters and its search use the index only and are complete
+  on first render. A problem page shows the title (from the index) and "Loading
+  the problem…" until its track is here; an address that is no problem says so at
+  once, with nothing fetched. The gallery shows its headings, counts and filters
+  at once and "Loading the pictures…" until the data is here. If a fetch fails the
+  page says so and offers to reload (a browser does not fetch a failed script a
+  second time for the same page, so "try again" inside the page cannot work).
+- No problem file, validator rule or behaviour of the 3x3 pages changed; app files
+  that imported the whole set now import the specific module they need.
+- Tests: 50 new (1,207 in 54 files): the index is up to date and a stale one is
+  noticed; rows survive writing and reading; every problem can be fetched by id
+  and an unknown id fetches nothing; the first page, and each page fetched later,
+  cannot reach problem data by an ordinary import; the source-map reading behind
+  the bundle report. 21 deliberate breakages were each caught. One existing test
+  file was edited, `src/firstLoad.test.ts` (from Step 1.7): it expected the whole
+  set in the first load, which this step deliberately ends.
+- In a browser: the builds before and after compared (four problems played the
+  same at 30 of 30 checkpoints, text and pixels; 25 pages identical, the gallery's
+  60 pictures included); 29 checks of what is fetched when, loading states, direct
+  links, failure and reload; the 100 checks of Step 1.7 again on the dev server;
+  review mode of the gallery (60 of 60 pass).
+- Checks: `npm test` 1,207 passed; `npm run test:slow` 48 passed; `npm run
+  validate` exit 0, output identical to before; `npm run build` passes.
+- First load: 424.74 kB before, 312.54 kB after (124.45 and 100.70 kB gzipped), in
+  five files. 312.54 kB is the new baseline for R9.
+- Next savings seen, not implemented: React itself (218.74 kB, 70% of what is
+  left; not measured, a replacement needs a new dependency); the router (38.29 kB,
+  about 36 kB with a small one of our own; estimate); loading the gallery route on
+  demand (34.55 kB, measured in a scratch build: 277.99 kB).

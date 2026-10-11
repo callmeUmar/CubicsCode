@@ -1,0 +1,73 @@
+/**
+ * GENERATED from the problem files by `npm run problem-index` (scripts/problem-index.ts).
+ * Do not edit it by hand: `npm run build` writes it again, and a test fails if it is not
+ * exactly what the script writes.
+ *
+ * One row per problem, with what the problem list, its filters and its search need.
+ * The format of a row is described in ./summary.ts.
+ */
+import type { SummaryRow } from './summary';
+
+// prettier-ignore
+export const PROBLEM_ROWS: readonly SummaryRow[] = [
+  [1,"one-twist-away","One Twist Away",100,"0",1],
+  [2,"undo-the-trigger","Undo the Trigger",100,"0",4],
+  [3,"checkerboard","Checkerboard",100,"2",6],
+  [4,"white-cross","White Cross",100,"3",5],
+  [5,"first-layer","First Layer",101,"3",9],
+  [6,"the-sune","The Sune",101,"4",7],
+  [7,"corner-cycle","Corner Cycle",101,"4",9],
+  [8,"the-t-perm","The T-Perm",101,"4",14],
+  [9,"superflip","Superflip",102,"2",20],
+  [10,"the-full-solve","The Full Solve",102,"3",22],
+  [11,"a-half-turn","A Half Turn",100,"0",1],
+  [12,"opposite-faces","Opposite Faces",100,"0",2],
+  [13,"three-faces","Three Faces",100,"0",3],
+  [14,"play-it-backwards","Play It Backwards",100,"0",4],
+  [15,"hidden-cancellation","Hidden Cancellation",100,"0",3],
+  [16,"fewer-than-it-took","Fewer Than It Took",100,"08",3],
+  [17,"six-spots","Six Spots",100,"2",8],
+  [18,"four-spots","Four Spots",100,"2",8],
+  [19,"cross-on-every-face","Cross on Every Face",101,"2",11],
+  [20,"cube-in-a-cube","Cube in a Cube",102,"2",15],
+  [21,"cube-in-a-cube-in-a-cube","Cube in a Cube in a Cube",102,"2",18],
+  [22,"vertical-stripes","Vertical Stripes",102,"2",17],
+  [23,"tetris","Tetris",100,"2",8],
+  [24,"anaconda","Anaconda",101,"2",14],
+  [25,"python","Python",101,"2",14],
+  [26,"daisy","Daisy",100,"3",5],
+  [27,"cross-plus-one-corner","Cross Plus One Corner",100,"3",4],
+  [28,"block-2x2x2","2x2x2 Block",100,"3",6],
+  [29,"block-2x2x3","2x2x3 Block",100,"3",7],
+  [30,"first-two-layers","First Two Layers",100,"3",7],
+  [31,"middle-layer-edge-insertion","Middle-Layer Edge Insertion",100,"3",7],
+  [32,"yellow-cross","Yellow Cross",101,"3",6],
+  [33,"yellow-face","Yellow Face",101,"3",7],
+  [34,"the-anti-sune","The Anti-Sune",101,"4",7],
+  [35,"the-y-perm","The Y-Perm",102,"4",17],
+  [36,"the-j-perm","The J-Perm",101,"4",14],
+  [37,"u-perm-counterclockwise","U-Perm: Counterclockwise",101,"4",11],
+  [38,"u-perm-clockwise","U-Perm: Clockwise",101,"4",11],
+  [39,"the-h-perm","The H-Perm",101,"4",10],
+  [40,"the-z-perm","The Z-Perm",102,"4",16],
+  [41,"flip-two-edges","Flip Two Edges",102,"4",17],
+  [42,"twist-two-corners","Twist Two Corners",101,"4",13],
+  [43,"corner-commutator","Corner Commutator",101,"4",8],
+  [44,"after-two-half-turns","After Two Half Turns",110,"1"],
+  [45,"after-the-trigger","After the Trigger",111,"1"],
+  [46,"after-five-turns","After Five Turns",111,"1"],
+  [47,"after-the-sune","After the Sune",112,"1"],
+  [48,"one-twisted-corner","One Twisted Corner",120,"5"],
+  [49,"two-flipped-edges","Two Flipped Edges",121,"5"],
+  [50,"two-swapped-edges","Two Swapped Edges",121,"5"],
+  [51,"repeat-the-trigger","Repeat the Trigger",131,"6"],
+  [52,"repeat-two-turns","Repeat Two Turns",132,"6"],
+  [53,"repeat-five-turns","Repeat Five Turns",132,"6"],
+  [54,"full-solve-head-start","Full Solve with a Head Start",101,"3",22],
+  [55,"full-solve-random","Full Solve: A Random Cube",102,"3",21],
+  [56,"right-and-top-only","Right and Top Only",102,"4",16],
+  [57,"six-moves-no-more","Six Moves, No More",102,"8",6],
+  [58,"twin-cubes","Twin Cubes",141,"7",11],
+  [59,"five-stages","The Whole Method in Five Stages",152,"3",89],
+  [60,"mosaic-smiley","Mosaic: A Smiley",142,"72",24],
+];

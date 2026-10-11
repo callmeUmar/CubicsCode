@@ -9,7 +9,7 @@ import { ProblemCard } from '../components/ProblemCard';
 import { AnswerProblemView } from '../pages/AnswerProblemView';
 import { PlayablePage } from '../pages/ProblemPage';
 import type { ProblemNav } from '../pages/problemNav';
-import { isAnswerProblem, type Problem } from '../problems';
+import { isAnswerProblem, type Problem } from '../problems/types';
 import { PUZZLE_SAMPLES } from './puzzleSamples';
 import { SAMPLE_PROBLEMS } from './samples';
 

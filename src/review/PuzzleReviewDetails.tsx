@@ -7,7 +7,7 @@
 import { CubeNet } from '../components/CubeNet';
 import { countMoves } from '../core/metric';
 import { picture } from '../core/model';
-import { ratingOf, type CycleProblem, type MatchProblem, type PossibleProblem, type Problem } from '../problems';
+import { ratingOf, type CycleProblem, type MatchProblem, type PossibleProblem, type Problem } from '../problems/types';
 import { resolvePuzzleCycle, resolvePuzzleMatch, resolvePuzzlePossible } from '../problems/resolvePuzzle';
 import { ProvenanceList, ValidatorResult, useValidatorFailures } from './shared';
 import './review.css';

@@ -6,7 +6,7 @@
  * It brings in the core, so ProblemCard fetches it only when such a card is shown.
  */
 import { Suspense, lazy, useMemo } from 'react';
-import type { CycleProblem, MatchProblem, PossibleProblem, Problem } from '../problems';
+import type { CycleProblem, MatchProblem, PossibleProblem, Problem } from '../problems/types';
 import { resolvePuzzleCycle, resolvePuzzleMatch, resolvePuzzlePossible } from '../problems/resolvePuzzle';
 import { applyMoves, picture, solvedState } from '../core/model';
 import { CardMeta } from './CardMeta';

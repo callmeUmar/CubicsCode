@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { referenceLines, type Problem } from '../problems';
+import { referenceLines } from '../problems/resolve';
+import type { Problem } from '../problems/types';
 
 interface Props {
   problem: Problem;

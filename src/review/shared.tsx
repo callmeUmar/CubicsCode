@@ -1,6 +1,6 @@
 /** Pieces that every kind of review card uses. Development builds only, like the rest of this folder. */
 import { useEffect, useState } from 'react';
-import type { Problem } from '../problems';
+import type { Problem } from '../problems/types';
 import { checkProblem } from './validation';
 
 /** The validator's verdict on a problem: null while it runs, then the list of failures (empty when it passes). */

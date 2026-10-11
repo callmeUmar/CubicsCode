@@ -1,6 +1,6 @@
 /** Turns a session into the attempt record that gets stored. */
 import { formatMove } from '../engine';
-import type { Problem } from '../problems';
+import type { Problem } from '../problems/types';
 import type { NewAttempt } from '../storage';
 import { moveCount, type SessionState } from './session';
 

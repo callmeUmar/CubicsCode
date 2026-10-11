@@ -72,6 +72,13 @@ function reachableFrom(entry: string): { files: Set<string>; packages: Set<strin
 
 /** Code that must never be part of the first load. */
 const LAZY_ONLY = [
+  // The problems themselves: the first page has the generated index only (Step 1.8a).
+  'problems/index.ts',
+  'problems/tracks/3x3.ts',
+  'problems/data/01-one-twist-away.ts',
+  'problems/data/60-mosaic-smiley.ts',
+  'problems/indexBuilder.ts',
+  'problems/validate.ts',
   'core/model.ts',
   'core/goals.ts',
   'core/group/toolkit.ts',
@@ -105,8 +112,8 @@ const LAZY_ONLY = [
 describe('what the first page loads', () => {
   const first = reachableFrom('main.tsx');
 
-  it('includes the pages that open first, the problems and the puzzle registry', () => {
-    for (const expected of ['App.tsx', 'pages/ProblemListPage.tsx', 'pages/GalleryPage.tsx', 'components/ProblemCard.tsx', 'problems/index.ts', 'puzzles/registry.ts', 'puzzles/kits.ts']) {
+  it('includes the pages that open first, the problem index and the puzzle registry', () => {
+    for (const expected of ['App.tsx', 'pages/ProblemListPage.tsx', 'pages/GalleryPage.tsx', 'components/ProblemCard.tsx', 'problems/catalog.ts', 'problems/problemIndex.ts', 'problems/load.ts', 'puzzles/registry.ts', 'puzzles/kits.ts']) {
       expect(first.files, expected).toContain(expected);
     }
   });
@@ -114,6 +121,10 @@ describe('what the first page loads', () => {
   it.each(LAZY_ONLY)('does not include %s', (file) => {
     expect(existsSync(join(SRC, file)), `${file} exists`).toBe(true);
     expect(first.files.has(file)).toBe(false);
+  });
+
+  it('does not include any problem\'s full data', () => {
+    expect([...first.files].filter((file) => /^problems\/(data|tracks)\//.test(file))).toEqual([]);
   });
 
   it('does not include three.js or the 3x3 solver', () => {
@@ -134,5 +145,30 @@ describe('what the first page loads', () => {
     }
     // The worker draws nothing.
     expect(worker.packages.has('three') || worker.packages.has('react')).toBe(false);
+  });
+});
+
+describe('problem data is fetched, never carried', () => {
+  // The pages that are themselves fetched later must not bring the problems with them either: a problem page
+  // opens, shows that it is loading, and then fetches the track it needs.
+  it.each(['pages/ProblemPage.tsx', 'pages/GalleryPage.tsx', 'pages/ProblemListPage.tsx', 'pages/MixPage.tsx', 'pages/PuzzleProblemPage.tsx', 'components/PuzzleCardBody.tsx', 'mix/PuzzleMixView.tsx'])(
+    '%s does not import the problems outright',
+    (page) => {
+      const reached = reachableFrom(page).files;
+      expect([...reached].filter((file) => /^problems\/(data|tracks)\//.test(file) || file === 'problems/index.ts')).toEqual([]);
+    },
+  );
+
+  it('the loader reaches a track only by fetching it', () => {
+    const reached = reachableFrom('problems/load.ts').files;
+    expect([...reached].filter((file) => /^problems\/(data|tracks)\//.test(file))).toEqual([]);
+    // It does name the track file, in a dynamic import.
+    expect(readFileSync(join(SRC, 'problems/load.ts'), 'utf8')).toContain("import('./tracks/3x3')");
+  });
+
+  it('the walk does see the problems where they really are imported', () => {
+    const all = reachableFrom('problems/index.ts').files;
+    expect(all).toContain('problems/tracks/3x3.ts');
+    expect([...all].filter((file) => file.startsWith('problems/data/'))).toHaveLength(60);
   });
 });

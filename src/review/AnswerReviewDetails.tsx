@@ -6,15 +6,8 @@
 import { GoalNet } from '../components/GoalNet';
 import { INVARIANT_RULE, describeCycles, orderFromCycles } from '../cube3x3';
 import { countMoves, fullMask, predictCandidates } from '../engine';
-import {
-  resolveCycle,
-  resolvePossible,
-  resolvePredict,
-  type AnswerProblem,
-  type CycleProblem,
-  type PossibleProblem,
-  type PredictProblem,
-} from '../problems';
+import { resolveCycle, resolvePossible, resolvePredict } from '../problems/resolve';
+import type { AnswerProblem, CycleProblem, PossibleProblem, PredictProblem } from '../problems/types';
 import { OPTION_LETTERS } from '../session/answers';
 import { ProvenanceList, ValidatorResult, useValidatorFailures } from './shared';
 import './review.css';

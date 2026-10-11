@@ -12,15 +12,8 @@ import { Hints } from '../components/Hints';
 import { SequenceReplay } from '../components/SequenceReplay';
 import { describeCycles } from '../cube3x3';
 import { formatMoves, fullMask, parseMoves, solvedState } from '../engine';
-import {
-  resolveCycle,
-  resolvePossible,
-  resolvePredict,
-  type AnswerProblem,
-  type CycleProblem,
-  type PossibleProblem,
-  type PredictProblem,
-} from '../problems';
+import { resolveCycle, resolvePossible, resolvePredict } from '../problems/resolve';
+import type { AnswerProblem, CycleProblem, PossibleProblem, PredictProblem } from '../problems/types';
 import { OPTION_LETTERS, judgeCount, parseCount, wrongAnswersText } from '../session/answers';
 import type { Transition } from '../session/session';
 import type { AnswerProgress } from '../storage';

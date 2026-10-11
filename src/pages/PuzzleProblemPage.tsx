@@ -21,7 +21,7 @@ import { KeyMap } from '../components/KeyMap';
 import { PuzzleMoveInput, PuzzleResult, PuzzleStage, ReplayText, usePuzzleKeys } from '../components/PuzzlePlay';
 import { countMoves } from '../core/metric';
 import { applyMoves, picture, solvedState } from '../core/model';
-import type { CycleProblem, MatchProblem, PossibleProblem, Problem } from '../problems';
+import type { CycleProblem, MatchProblem, PossibleProblem, Problem } from '../problems/types';
 import { allowedBlocks, resolvePuzzleCycle, resolvePuzzleMatch, resolvePuzzlePossible, type PuzzleContext } from '../problems/resolvePuzzle';
 import { cubeKit } from '../puzzles/cubeKit';
 import type { PuzzleKit } from '../puzzles/kits';

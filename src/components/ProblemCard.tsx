@@ -1,22 +1,8 @@
 import { Fragment, Suspense, lazy, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMoves } from '../engine';
-import {
-  resolveChain,
-  resolveCycle,
-  resolveMulti,
-  resolvePossible,
-  resolvePredict,
-  resolveProblem,
-  singleFaces,
-  type ChainProblem,
-  type CycleProblem,
-  type MatchProblem,
-  type MultiProblem,
-  type PossibleProblem,
-  type PredictProblem,
-  type Problem,
-} from '../problems';
+import { resolveChain, resolveCycle, resolveMulti, resolvePossible, resolvePredict, resolveProblem, singleFaces } from '../problems/resolve';
+import type { ChainProblem, CycleProblem, MatchProblem, MultiProblem, PossibleProblem, PredictProblem, Problem } from '../problems/types';
 import { CardMeta as Meta } from './CardMeta';
 import { CubePictures } from './CubePictures';
 import { FaceMosaic } from './FaceMosaic';

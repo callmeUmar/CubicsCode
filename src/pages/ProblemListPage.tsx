@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { TrackHeader } from '../components/TrackHeader';
-import { ALL_TAGS, DIFFICULTIES, PROBLEMS, toPlayable, type Problem } from '../problems';
+import { PROBLEM_INDEX as PROBLEMS, TAGS_IN_USE as ALL_TAGS, type ProblemSummary as Problem } from '../problems/catalog';
+import { DIFFICULTIES } from '../problems/types';
 import { PUZZLE_IDS, puzzleEntry } from '../puzzles/registry';
 import { wrongAnswersText } from '../session/answers';
 import type { AnswerProgress } from '../storage';
@@ -10,9 +11,14 @@ import { useProgress } from '../storage/useProgress';
 const ANY = 'all';
 
 /**
+ * Everything on this page comes from the problem index (problems/catalog.ts):
+ * one small summary per problem, which is part of the first load. So the list,
+ * the filters and the search are complete as soon as the page is drawn, and
+ * no problem's full data is fetched here.
+ *
  * The filters, in display order. They combine: a problem is listed only if it
  * passes all of them and the title search. The puzzles come from the puzzle
- * registry and the tags from the problem data, so a new puzzle or tag shows up
+ * registry and the tags from the problems, so a new puzzle or tag shows up
  * here without changes. A puzzle is a track: picking one shows that track.
  */
 const FILTERS = [
@@ -37,20 +43,6 @@ function matches(problem: Problem, key: FilterKey, value: string, isSolved: (pro
       return isSolved(problem.id) === (value === 'Solved');
   }
 }
-
-/**
- * For every problem that is played: the length of its reference, which is the
- * number a solve is compared with. Worked out once, when the page is first loaded.
- */
-const BEST_KNOWN: ReadonlyMap<string, number> = new Map(
-  PROBLEMS.flatMap((problem) => {
-    // A problem on another puzzle is read by that puzzle's own code, which this page does not load. Its
-    // reference's length is in its data, and validation has checked it.
-    if (problem.puzzle !== '3x3') return problem.kind === 'match' ? [[problem.id, problem.bestKnownMoves] as const] : [];
-    const play = toPlayable(problem);
-    return play ? [[problem.id, play.bestKnownMoves] as const] : [];
-  }),
-);
 
 const SEARCH_KEY = 'q';
 
@@ -206,7 +198,7 @@ export function ProblemListPage() {
                     {done ? (
                       <>
                         {done.bestMoves}{' '}
-                        {BEST_KNOWN.has(problem.id) && <span className="muted">/ {BEST_KNOWN.get(problem.id)}</span>}
+                        {problem.bestKnownMoves !== undefined && <span className="muted">/ {problem.bestKnownMoves}</span>}
                       </>
                     ) : answered ? (
                       <span className="muted">{answerSummary(answered)}</span>

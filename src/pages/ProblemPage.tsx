@@ -6,10 +6,13 @@ import { GoalNet } from '../components/GoalNet';
 import { Hints } from '../components/Hints';
 import { KeyMap } from '../components/KeyMap';
 import { MoveButtons } from '../components/MoveButtons';
+import { ReloadNotice } from '../components/ReloadNotice';
 import { ResultPanel } from '../components/ResultPanel';
 import { SavedAlgorithms } from '../components/SavedAlgorithms';
 import type { Move } from '../engine';
-import { getProblem, isAnswerProblem, toPlayable, type Playable, type Problem } from '../problems';
+import { summaryOf, type ProblemSummary } from '../problems/catalog';
+import { toPlayable, type Playable } from '../problems/resolve';
+import { isAnswerProblem, type Problem } from '../problems/types';
 import { canMove, moveCount } from '../session/session';
 import { formatTime, useAttemptRecorder, useCubeSession, useElapsed } from '../session/useCubeSession';
 import { useMoveKeys } from '../session/useMoveKeys';
@@ -18,6 +21,7 @@ import { useProgress } from '../storage/useProgress';
 import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
 import { AnswerProblemView } from './AnswerProblemView';
 import { navFor, type ProblemNav } from './problemNav';
+import { useProblem } from './useProblems';
 
 /**
  * The page of a problem on a puzzle of the shared core (every puzzle but the
@@ -27,27 +31,62 @@ const PuzzleProblemPage = lazy(() => import('./PuzzleProblemPage'));
 
 export function ProblemPage() {
   const { id } = useParams();
-  const problem = id ? getProblem(id) : undefined;
-  if (!problem) {
+  // The index knows every problem, so a wrong address is known to be wrong at once, without fetching anything.
+  const summary = id ? summaryOf(id) : undefined;
+  if (!summary) return <ProblemNotFound />;
+  // Keyed so that moving to another problem starts a fresh attempt or a clean answer.
+  return <FetchedProblemPage key={summary.id} summary={summary} />;
+}
+
+function ProblemNotFound() {
+  return (
+    <div className="page narrow">
+      <h1>Problem not found</h1>
+      <p>
+        <Link to="/">Back to the problem list</Link>
+      </p>
+    </div>
+  );
+}
+
+/**
+ * A problem's page once its full data is here. The data (start, goal, hints,
+ * reference) is not part of the first load: it is fetched when a problem of
+ * its track is first opened, and until then the page says so under the title,
+ * which the index already has.
+ */
+function FetchedProblemPage({ summary }: { summary: ProblemSummary }) {
+  const fetched = useProblem(summary.id);
+  if (fetched.status !== 'ready') {
     return (
       <div className="page narrow">
-        <h1>Problem not found</h1>
+        <h1>
+          {summary.number}. {summary.title}
+        </h1>
+        {fetched.status === 'loading' ? (
+          <p className="muted" role="status">
+            Loading the problem…
+          </p>
+        ) : (
+          <ReloadNotice title="The problem could not be loaded" message={fetched.message} />
+        )}
         <p>
           <Link to="/">Back to the problem list</Link>
         </p>
       </div>
     );
   }
-  // Keyed so that moving to another problem starts a fresh attempt or a clean answer.
+  const problem = fetched.value;
+  if (!problem) return <ProblemNotFound />;
   if (problem.puzzle !== '3x3') {
     return (
       <Suspense fallback={<p className="page muted">Loading the {problem.puzzle}…</p>}>
-        <PuzzleProblemPage key={problem.id} problem={problem} nav={navFor(problem)} />
+        <PuzzleProblemPage problem={problem} nav={navFor(problem)} />
       </Suspense>
     );
   }
-  if (isAnswerProblem(problem)) return <AnswerProblemView key={problem.id} problem={problem} nav={navFor(problem)} />;
-  return <PlayablePage key={problem.id} problem={problem} nav={navFor(problem)} />;
+  if (isAnswerProblem(problem)) return <AnswerProblemView problem={problem} nav={navFor(problem)} />;
+  return <PlayablePage problem={problem} nav={navFor(problem)} />;
 }
 
 /** The page of a problem that is played by turning cubes, or a note that its kind has no page yet. */

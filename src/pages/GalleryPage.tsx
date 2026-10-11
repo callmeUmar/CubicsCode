@@ -1,14 +1,23 @@
 import { Suspense, lazy, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ProblemCard } from '../components/ProblemCard';
+import { ReloadNotice } from '../components/ReloadNotice';
 import { TrackHeader } from '../components/TrackHeader';
-import { ALL_TAGS, PROBLEMS, type SkillTag } from '../problems';
+import { PROBLEM_INDEX as PROBLEMS, TAGS_IN_USE as ALL_TAGS } from '../problems/catalog';
+import type { SkillTag } from '../problems/types';
 import { PUZZLE_REGISTRY, puzzleEntry } from '../puzzles/registry';
+import { useTrackProblems } from './useProblems';
 
 /** Review mode's check that the solver loads and works in this browser. Development builds only. */
 const SolverCheck = import.meta.env.DEV ? lazy(() => import('../review/SolverCheck')) : null;
 
-/** Every problem's picture on one page, for reviewing them side by side. */
+/**
+ * Every problem's picture on one page, for reviewing them side by side.
+ *
+ * The headings, the filters and the counts come from the problem index, which
+ * is part of the first load. The pictures need each problem's full data, which
+ * is fetched here, for the tracks of the problems on show, when the page opens.
+ */
 export function GalleryPage() {
   const [params, setParams] = useSearchParams();
   const activeTag = params.get('tag');
@@ -28,6 +37,10 @@ export function GalleryPage() {
     setParams(next, { replace: true });
   };
   const selectTag = (tag: SkillTag | null) => select('tag', tag);
+
+  // The full data of the problems on show: fetched by track, and only the tracks that are needed.
+  const fetched = useTrackProblems(visible.map((summary) => summary.puzzle));
+  const shown = fetched.status === 'ready' ? visible.flatMap((summary) => fetched.value.find((problem) => problem.id === summary.id) ?? []) : [];
 
   return (
     <div className="page">
@@ -69,8 +82,14 @@ export function GalleryPage() {
         </Suspense>
       )}
 
+      {visible.length > 0 && fetched.status === 'loading' && (
+        <p className="muted" role="status">
+          Loading the pictures…
+        </p>
+      )}
+      {fetched.status === 'failed' && <ReloadNotice title="The pictures could not be loaded" message={fetched.message} />}
       <ul className={reviewing ? 'gallery reviewing' : 'gallery'}>
-        {visible.map((problem) => (
+        {shown.map((problem) => (
           <ProblemCard
             key={problem.id}
             problem={problem}

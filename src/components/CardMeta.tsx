@@ -1,4 +1,4 @@
-import type { Problem } from '../problems';
+import type { Problem } from '../problems/types';
 
 /** The line under a card's title: which puzzle, the problem's level, a few words on it, and its tags. */
 export function CardMeta({ problem, summary }: { problem: Problem; summary: string }) {

@@ -784,7 +784,7 @@ and its label; and the identity of the (?) puzzles.
 - The owner then sent the prompts for Waves 3 to 6 and asked for them to be saved.
   They are recorded under "Later waves" in the same way.
 
-### 2026-10-10 – Step 1.1: Core model and NxN descriptions (engine only)
+### 2026-10-10 – Step 1.1: Core model and NxN descriptions (engine only) (approved)
 
 - Go-ahead: the owner's "Save them and keep going", after the prompts for Waves 3 to 6
   were saved (previous entry and the Step 0.1 entry say what that approval covers).
@@ -824,4 +824,6 @@ and its label; and the identity of the (?) puzzles.
   `npm run validate` exit 0, all 60 problems; `npm run build` passes, every output
   file unchanged (first load 415.82 kB), because the app does not import the core
   yet.
-- Not committed; waiting for approval. Step 1.2 has not been started.
+- Approved ("Okay, go for next step"). The owner committed the work as 9e7bddc
+  ("Step 1.1"); it is recorded as
+  "Stage 3 – Step 1.1: Core model and NxN descriptions (engine only)".

@@ -10,7 +10,7 @@
  * This file brings in the core's model and group tools, so it is for the
  * validator, scripts and pages that have loaded a puzzle, never the first page.
  */
-import type { PuzzleMove } from '../core/frame';
+import { isWholeTurn, type PuzzleMove } from '../core/frame';
 import { pictureGoalTest, sequenceOrder, type Held } from '../core/goals';
 import { isPictureReachable, stateFromPicture, type GroupToolkit } from '../core/group/toolkit';
 import { applyMoves, picture, solvedState, type Puzzle, type PuzzleState } from '../core/model';
@@ -80,6 +80,30 @@ export function resolvePuzzleGoal(context: PuzzleContext, goal: GoalSpec): strin
     default:
       throw new Error(`Unknown kind of goal: ${JSON.stringify((goal as { kind?: unknown })?.kind)}`);
   }
+}
+
+/** How the notation writes a block turned its own plain way: the spelling of the block with no ' and no 2. */
+export function plainBlockName(context: Pick<PuzzleContext, 'puzzle' | 'notation'>, block: PuzzleMove): string {
+  const order = context.puzzle.axes[block.axis].order;
+  const names = [1, order - 1].map((turns) => context.notation.formatMove({ ...block, turns }));
+  return names.find((name) => !name.endsWith("'")) ?? names[0];
+}
+
+/**
+ * The blocks of layers a problem allows to be turned, as moves by one step,
+ * or null if every block is allowed. Throws on a list that cannot be read.
+ * The validator and the play page both read the list through this.
+ */
+export function allowedBlocks(context: Pick<PuzzleContext, 'puzzle' | 'notation'>, constraints: Constraints | undefined): PuzzleMove[] | null {
+  const allowed = constraints?.allowedMoves;
+  if (allowed === undefined) return null;
+  return allowed.map((name) => {
+    const parsed = context.notation.parse(String(name));
+    // A block is named as its plain turn is written: "R", "Rw", "2L". Not "R'" or "R2", and not a whole-puzzle turn.
+    const plain = parsed.length === 1 && !isWholeTurn(context.puzzle, parsed[0]) ? plainBlockName(context, parsed[0]) : null;
+    if (plain !== String(name)) throw new Error(`${JSON.stringify(name)} is not the name of a block of layers of the ${context.puzzle.name}`);
+    return parsed[0];
+  });
 }
 
 export interface ResolvedPuzzleMatch {

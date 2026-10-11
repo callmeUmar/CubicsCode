@@ -8,16 +8,21 @@
  *   - the 3x3 by cubejs, in the worker it has always had (cube3x3/solverBrowser);
  *   - every other puzzle in the solver worker (solver.worker.ts), which asks
  *     this file for a 3x3 solution when a solver needs one.
+ *
+ * The same worker makes the MIX puzzles of those other puzzles.
  */
 import type { PuzzleMove } from '../core/frame';
 import type { PuzzleState } from '../core/model';
 import type { CubeState } from '../engine';
+import type { MixLevel } from '../mix/generate';
+import type { PuzzleMix } from '../mix/puzzleMixPlan';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Solution } from './service';
 
 let worker: Worker | undefined;
 let requests = 0;
-const waiting = new Map<number, { resolve(solution: Solution): void; reject(error: Error): void }>();
+/** What has been asked of the worker and not answered yet, by request number. */
+const waiting = new Map<number, { resolve(answer: Solution | PuzzleMix): void; reject(error: Error): void }>();
 
 /** The 3x3 solver the site has always used, started on first use. */
 async function solve3x3(stickers: readonly string[]): Promise<string> {
@@ -43,6 +48,8 @@ function start(): Worker {
     if (message.type === 'solved') {
       const { puzzleId, moves, label, method, ms } = message;
       pending.resolve({ puzzleId, moves, label, method, ms });
+    } else if (message.type === 'mixed') {
+      pending.resolve(message.mix);
     } else {
       pending.reject(new Error(message.message));
     }
@@ -56,15 +63,24 @@ function start(): Worker {
   return started;
 }
 
-/** Solve a state of a puzzle off the main thread. Rejects for a state that cannot be reached. */
-export function solveInWorker(puzzleId: string, state: PuzzleState): Promise<Solution> {
+/** Send a request to the worker, started on first use, and wait for its answer. */
+function ask<Answer extends Solution | PuzzleMix>(request: (id: number) => ToWorker): Promise<Answer> {
   worker ??= start();
   const id = ++requests;
-  const request: ToWorker = { type: 'solve', id, puzzleId, state: Array.from({ length: state.length }, (_, piece) => state[piece]) };
-  return new Promise<Solution>((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
-    worker!.postMessage(request);
+  return new Promise<Answer>((resolve, reject) => {
+    waiting.set(id, { resolve: resolve as (answer: Solution | PuzzleMix) => void, reject });
+    worker!.postMessage(request(id));
   });
 }
 
-export type { PuzzleMove, Solution };
+/** Solve a state of a puzzle off the main thread. Rejects for a state that cannot be reached. */
+export function solveInWorker(puzzleId: string, state: PuzzleState): Promise<Solution> {
+  return ask<Solution>((id) => ({ type: 'solve', id, puzzleId, state: Array.from({ length: state.length }, (_, piece) => state[piece]) }));
+}
+
+/** Make a MIX puzzle for a puzzle of the core off the main thread. Rejects for a puzzle MIX has no plan for. */
+export function mixInWorker(puzzleId: string, level: MixLevel): Promise<PuzzleMix> {
+  return ask<PuzzleMix>((id) => ({ type: 'mix', id, puzzleId, level }));
+}
+
+export type { PuzzleMix, PuzzleMove, Solution };

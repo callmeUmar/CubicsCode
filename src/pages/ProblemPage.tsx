@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { FaceMosaic } from '../components/FaceMosaic';
@@ -19,6 +19,12 @@ import { useSavedAlgorithms } from '../storage/useSavedAlgorithms';
 import { AnswerProblemView } from './AnswerProblemView';
 import { navFor, type ProblemNav } from './problemNav';
 
+/**
+ * The page of a problem on a puzzle of the shared core (every puzzle but the
+ * 3x3). It brings in the core, so it is fetched only when such a problem is opened.
+ */
+const PuzzleProblemPage = lazy(() => import('./PuzzleProblemPage'));
+
 export function ProblemPage() {
   const { id } = useParams();
   const problem = id ? getProblem(id) : undefined;
@@ -33,6 +39,13 @@ export function ProblemPage() {
     );
   }
   // Keyed so that moving to another problem starts a fresh attempt or a clean answer.
+  if (problem.puzzle !== '3x3') {
+    return (
+      <Suspense fallback={<p className="page muted">Loading the {problem.puzzle}…</p>}>
+        <PuzzleProblemPage key={problem.id} problem={problem} nav={navFor(problem)} />
+      </Suspense>
+    );
+  }
   if (isAnswerProblem(problem)) return <AnswerProblemView key={problem.id} problem={problem} nav={navFor(problem)} />;
   return <PlayablePage key={problem.id} problem={problem} nav={navFor(problem)} />;
 }
@@ -178,6 +191,7 @@ function PlayView({ play, nav }: { play: Playable; nav: ProblemNav }) {
             {problem.number}. {problem.title}
           </h1>
           <p className="meta">
+            <span className="puzzle-tag">{problem.puzzle}</span>
             <span className={`difficulty ${problem.difficulty.toLowerCase()}`}>{problem.difficulty}</span>
             <span className="tags">
               {problem.tags.map((tag) => (

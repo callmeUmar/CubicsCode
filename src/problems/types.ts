@@ -7,21 +7,18 @@
  */
 import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
-import type { CubeId } from '../puzzles/kits';
+import { CUBE_IDS, type CubeId } from '../puzzles/kits';
 import { puzzleEntry, type Rating } from '../puzzles/registry';
 
 // --- Common vocabulary ------------------------------------------------------
 
 /**
- * The puzzles that have problems, as the problem list offers them. (Step 1.7
- * of Stage 3 moves the list's filter onto the puzzle registry.)
- */
-export const PUZZLES = ['3x3'] as const;
-/**
  * Which puzzle a problem is for: the id of a track in the puzzle registry
  * (src/puzzles/registry.ts). Validation rejects any other.
  */
 export type Puzzle = CubeId;
+/** Every puzzle a problem can be for. The problem list and the gallery take their puzzle filter from the registry itself. */
+export const PUZZLES: readonly Puzzle[] = CUBE_IDS;
 
 export const KINDS = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'] as const;
 export type Kind = (typeof KINDS)[number];

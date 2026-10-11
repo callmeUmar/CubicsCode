@@ -1163,3 +1163,92 @@ and its label; and the identity of the (?) puzzles.
   separate tracks page; Mix gets a puzzle picker, with a random state and scramble
   text on the 2x2, a random state without text on the 4x4, and random-move scrambles
   of 60, 80 and 100 moves on the 5x5, 6x6 and 7x7 (K10). K8 was left as it is.
+
+### 2026-10-11 – Step 1.7: Puzzles in the UI and Mix
+
+- Go-ahead: "go for it", with the decisions listed at the end of the Step 1.6 entry.
+- Tracks in the UI, as decided (a filter, no tracks page):
+  - the problem list's puzzle filter reads the registry (2x2 to 7x7), each row says
+    its puzzle, and picking a puzzle shows that track's header: name, the puzzle's
+    rating, how many problems, how moves are counted and written. A track with no
+    problems yet says so and links to its Mix;
+  - the gallery has puzzle chips with counts, the same header, and the puzzle on
+    every card. Both keep the choice in the address (`?puzzle=4x4`);
+  - every problem page says its puzzle beside its level, the 3x3's pages too.
+- Pages and cards for the other puzzles (match, possible and cycle, the kinds they
+  can have): `pages/PuzzleProblemPage.tsx`, `components/PuzzleCardBody.tsx`,
+  `components/CubeNet.tsx` (the unfolded picture of a cube of any size, masks
+  included) and `components/PuzzlePlay.tsx` (the 3D view with drag-to-turn, buttons
+  for the faces and any other block a problem names, a box for typing notation, the
+  3x3's keys, and the result panel). `session/puzzleSession.ts` is the attempt as a
+  pure reducer, with the 3x3 session's rules: every turn recorded, undo recorded,
+  counted in the block turn metric, whole-puzzle turns counted as none, allowed
+  blocks and a move limit enforced. Solves, attempts and answers go to the stores
+  the 3x3 uses, keyed by problem id, with the puzzle's name and notation.
+- There are no real problems on these puzzles until Step 1.8, so nine dev-only
+  samples (`src/dev/puzzleSamples.ts`, shown at `/samples`, never in a production
+  build) exercise the pages and cards: five match (2x2, 4x4, 5x5 held as shown, 4x4
+  with a mask, 7x7), two possible and two cycle. Each passes the validator, in a
+  test and in `npm run validate`. Review mode has details for them too.
+- Mix has a puzzle picker (`/mix?puzzle=5x5`; `/mix` alone is the 3x3). The 3x3's
+  Mix is the code it was, with the picker placed above its difficulty choice. Every
+  other puzzle is played by `mix/PuzzleMixView.tsx`, and its puzzles are made by
+  `mix/puzzleMix.ts` in the solver worker, off the main thread:
+  - Easy and Medium: a few random moves, kept only if trying every shorter sequence
+    finds none that solves it, so "solvable in N moves, and not in fewer" is true.
+    Easy is 2 or 3 moves on every puzzle. Medium is 4 or 5 on the 2x2 and 4x4 and
+    4 on the 5x5, 6x6 and 7x7, set by how long the proof takes (measured: every
+    sequence of 4 moves takes 0.4 s on the 4x4 and 4.8 s on the 5x5; of 3 moves,
+    0.3 s on the 6x6 and 1.1 s on the 7x7);
+  - Hard follows Regulation 4b3 (quoted in `mix/puzzleMixPlan.ts`): on the 2x2 a
+    random state that needs at least 4 moves, with its scramble (the exact solver's
+    shortest solution, backwards; at most 11 moves); on the 4x4 a random state that
+    needs at least 2 moves, with no scramble shown and the page saying why; on the
+    5x5, 6x6 and 7x7 random moves, 60, 80 and 100 of them (K10), shown as the
+    scramble and written only with the WCA's own names (faces and wide turns);
+  - "Show a solution" is honest about what it shows: the shortest way (proven), the
+    scramble played backwards (5x5 to 7x7), or on the 4x4 the reference solver's
+    answer, asked for only then (about 160 moves, labelled as correct and long).
+    A solve is compared with a number only where the fewest moves are proven.
+  - stats are kept per puzzle and difficulty. The 3x3's stay under the key and in
+    the shape they had (`cubecode.mix.v1`, a test compares the bytes); the others
+    are under `cubecode.mix.puzzles.v1`. Mix stays unranked.
+- Acceptance tests (`mix/puzzleMixChecks.ts`, run on every puzzle made in
+  `puzzleMix.test.ts` and, in larger numbers, `puzzleMix.slow.ts`): the start can
+  be reached by turning the puzzle (the group toolkit's test); a scramble that is
+  shown, read back from its text, makes exactly the start; a solution that is given
+  solves it; a claimed optimum is checked again with every block move; the "at
+  least N moves" rules are shown to throw states away, with states handed in on
+  purpose (only 385 of the 2x2's 3,674,160 states are under 4 moves, so chance
+  would never show it).
+- `src/firstLoad.test.ts` (new) follows the entry file's ordinary imports and fails
+  if the first page can reach the core's model, the solvers, the play pages or
+  three.js. Five deliberate wrong imports were each caught.
+- Small changes to shared code: the 3D view can be locked (a shown-only or solved
+  puzzle is not turned by a drag); `allowedBlocks` moved from the validator to
+  `resolvePuzzle.ts` so the play page reads a problem's allowed blocks the same
+  way; `PUZZLES` in `problems/types.ts` is now the registry's ids; three parts of
+  `AnswerProblemView.tsx` are exported for reuse; review mode loads the rules for
+  the other puzzles.
+- Tests: 123 new in `npm test` (1,157 in 51 files) and 16 new in `npm run
+  test:slow` (48). No existing test was edited. 31 deliberate breakages (26 of the
+  new logic, 5 of the first-load rule) were each caught by a test.
+- In a browser (headless Chrome): 100 checks against the dev server (filters,
+  picker, Mix on all six puzzles including solving by typing the scramble
+  backwards, the 4x4's solution from the worker, stats and storage, the samples
+  solved by dragging, typing, buttons and keys, possible and cycle answers) and 16
+  against the production build (what each page fetches, the worker, dev-only parts
+  absent). Before and after builds compared: three 3x3 problems play identically
+  (page text at 27 checkpoints, the 3D picture pixel for pixel at 27 of 27), and
+  each page differs only by what this step adds.
+- Checks: `npm run validate` exit 0, the 60 problems' output identical to before,
+  15 samples (6 + 9) ok, about 1 s; `npm run build` passes. First load 424.74 kB,
+  now in three files (+3.35 kB this step; +8.92 kB in the stage, of 15). Mix makes
+  a puzzle in about 0.1 s (Hard) to 0.9 s (7x7 Medium) in the production build.
+- Not in this step: the README (Step 1.9); the Algorithm panel and saved
+  algorithms on other puzzles (the result panel there lists and replays your
+  moves, without Save); still 3D pictures on cards of other puzzles (they show the
+  unfolded cube only).
+- For Step 1.8: 6.08 kB of the first-load allowance is left, and problem text is
+  in the first load today (the list page imports every problem). Starter sets for
+  five puzzles will not fit unless their text is loaded per track.

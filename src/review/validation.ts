@@ -4,6 +4,8 @@
  * problems are checked one at a time, with a pause between them for the browser.
  */
 import { PROBLEMS, validateProblem, validateSet, type Problem } from '../problems';
+// The rules for puzzles other than the 3x3 install themselves when imported (see problems/validateShared.ts).
+import '../problems/validatePuzzle';
 
 const results = new Map<string, Promise<string[]>>();
 let queue: Promise<unknown> = Promise.resolve();

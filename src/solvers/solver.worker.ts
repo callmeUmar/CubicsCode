@@ -1,11 +1,14 @@
 /**
  * The solver worker: solving happens here, off the main thread, so that the
- * page never freezes while tables are built or a big cube is solved.
+ * page never freezes while tables are built or a big cube is solved. MIX
+ * puzzles for these puzzles are made here too, since making one means proving
+ * how many moves it needs.
  *
  * It has no 3x3 solver of its own. When a solver needs one (the first stage of
  * an odd cube), it asks the page, which runs cubejs in the worker it already
  * has for the 3x3 track.
  */
+import { generatePuzzleMix } from '../mix/puzzleMix';
 import type { FromWorker, ToWorker } from './protocol';
 import { solvePuzzle } from './service';
 
@@ -31,6 +34,13 @@ scope.onmessage = (event) => {
   if (message.type === 'solve') {
     solvePuzzle(message.puzzleId, Uint16Array.from(message.state), solve3x3).then(
       (solution) => scope.postMessage({ type: 'solved', id: message.id, ...solution }),
+      (error: unknown) => scope.postMessage({ type: 'failed', id: message.id, message: error instanceof Error ? error.message : String(error) }),
+    );
+    return;
+  }
+  if (message.type === 'mix') {
+    generatePuzzleMix(message.puzzleId, message.level, Math.random, solve3x3).then(
+      (mix) => scope.postMessage({ type: 'mixed', id: message.id, mix }),
       (error: unknown) => scope.postMessage({ type: 'failed', id: message.id, message: error instanceof Error ? error.message : String(error) }),
     );
     return;

@@ -22,6 +22,7 @@ import { CUBE_SEARCH_DEPTH } from '../core/puzzles/cubes';
 import { createOptimalSolver, type OptimalSolver } from '../core/solvers/optimal';
 import { blockMoves, blockMovesUpToRotation, findShortestSolution } from '../core/solvers/search';
 import {
+  allowedBlocks,
   resolvePuzzleCycle,
   resolvePuzzleMatch,
   resolvePuzzlePossible,
@@ -58,26 +59,6 @@ function optimalSolverOf(context: PuzzleContext): OptimalSolver | null {
   if (context.entry.solver !== 'optimal') return null;
   if (!optimalSolvers.has(context.toolkit)) optimalSolvers.set(context.toolkit, createOptimalSolver(context.toolkit));
   return optimalSolvers.get(context.toolkit) ?? null;
-}
-
-/** How the notation writes a block turned its own plain way: the spelling of the block with no ' and no 2. */
-function plainName(context: PuzzleContext, block: PuzzleMove): string {
-  const order = context.puzzle.axes[block.axis].order;
-  const names = [1, order - 1].map((turns) => context.notation.formatMove({ ...block, turns }));
-  return names.find((name) => !name.endsWith("'")) ?? names[0];
-}
-
-/** The blocks a problem allows, as moves by one step, or null if every block is allowed. Throws on a bad list. */
-function allowedBlocks(context: PuzzleContext, resolved: ResolvedPuzzleMatch): PuzzleMove[] | null {
-  const allowed = resolved.constraints?.allowedMoves;
-  if (allowed === undefined) return null;
-  return allowed.map((name) => {
-    const parsed = context.notation.parse(String(name));
-    // A block is named as its plain turn is written: "R", "Rw", "2L". Not "R'" or "R2", and not a whole-puzzle turn.
-    const plain = parsed.length === 1 && !isWholeTurn(context.puzzle, parsed[0]) ? plainName(context, parsed[0]) : null;
-    if (plain !== String(name)) throw new Error(`${quoted(name)} is not the name of a block of layers of the ${context.puzzle.name}`);
-    return parsed[0];
-  });
 }
 
 function checkPuzzleMatch(problem: MatchProblem, reasons: string[]): void {
@@ -133,7 +114,7 @@ function checkPuzzleMatch(problem: MatchProblem, reasons: string[]): void {
       constraintsUsable = false;
     } else {
       try {
-        blocks = allowedBlocks(context, resolved);
+        blocks = allowedBlocks(context, resolved.constraints);
       } catch (error) {
         reasons.push(`constraints: allowedMoves contains ${(error as Error).message}`);
         constraintsUsable = false;

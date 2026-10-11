@@ -3,11 +3,12 @@
  * with an error if any problem fails. See src/problems/validate.ts for the
  * list of checks.
  *
- * The dev-only samples (src/dev/samples.ts) are checked too and listed under
- * their own heading. They are not problems and are not counted, but a broken
+ * The dev-only samples (src/dev/samples.ts, and src/dev/puzzleSamples.ts for
+ * the other puzzles) are checked too and listed under their own heading. They are not problems and are not counted, but a broken
  * sample fails the run like a broken problem.
  */
-import { SAMPLE_PROBLEMS } from '../src/dev/samples';
+import { PUZZLE_SAMPLES } from '../src/dev/puzzleSamples';
+import { SAMPLE_PROBLEMS as CUBE_SAMPLES } from '../src/dev/samples';
 // The rules for puzzles other than the 3x3 install themselves when imported.
 import '../src/problems/validatePuzzle';
 import {
@@ -80,6 +81,7 @@ if (patterns.length > 0) {
 
 // The samples are checked on their own and then together with the problems,
 // so that a sample can never take a problem's id or number.
+const SAMPLE_PROBLEMS: readonly Problem[] = [...CUBE_SAMPLES, ...PUZZLE_SAMPLES];
 const sampleIds = SAMPLE_PROBLEMS.map((sample) => sample.id);
 const sampleFailures = [
   ...SAMPLE_PROBLEMS.flatMap((sample) => validateProblem(sample).map((reason) => ({ problemId: sample.id, reason }))),

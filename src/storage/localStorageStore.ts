@@ -13,7 +13,7 @@ import {
   type NewAnswer,
 } from './AnswerStore';
 import { MAX_STORED_ATTEMPTS, type Attempt, type AttemptStore, type NewAttempt } from './AttemptStore';
-import { mergeMix, type MixStats, type MixStatsMap, type MixStore, type NewMixAttempt } from './MixStore';
+import { FIRST_MIX_PUZZLE, mergeMix, type MixStats, type MixStatsMap, type MixStore, type NewMixAttempt } from './MixStore';
 import { mergeSolve, type ProblemProgress, type ProgressMap, type ProgressStore, type SolveResult } from './ProgressStore';
 
 const KEYS = {
@@ -23,7 +23,10 @@ const KEYS = {
   solutionViewed: 'cubecode.solutionViewed.v1',
   answers: 'cubecode.answers.v1',
   answerProgress: 'cubecode.answerProgress.v1',
+  /** MIX stats of the 3x3, keyed by difficulty. */
   mix: 'cubecode.mix.v1',
+  /** MIX stats of every other puzzle, keyed by puzzle and then by difficulty. */
+  mixByPuzzle: 'cubecode.mix.puzzles.v1',
 } as const;
 
 /** The part of the browser's Storage this store needs. Tests pass in a fake. */
@@ -157,15 +160,27 @@ export class LocalStorageStore implements AppStore {
 
   // --- MIX practice ---
 
+  /** The stats of every puzzle but the 3x3: one dictionary per puzzle. */
+  private mixOfOtherPuzzles(): Dictionary<Dictionary<MixStats>> {
+    const all = this.read<Dictionary<unknown>>(KEYS.mixByPuzzle, isDictionary, {});
+    // A puzzle whose entry is not a dictionary is left out, as unreadable data is everywhere here.
+    return Object.fromEntries(Object.entries(all).filter(([, stats]) => isDictionary(stats))) as Dictionary<Dictionary<MixStats>>;
+  }
+
   async recordMix(attempt: NewMixAttempt): Promise<MixStats> {
-    const all = await this.getMixStats();
+    const puzzle = attempt.puzzle ?? FIRST_MIX_PUZZLE;
+    const all = await this.getMixStats(puzzle);
     const updated = mergeMix(all[attempt.level], attempt, this.now());
-    this.write(KEYS.mix, { ...all, [attempt.level]: updated });
+    // The 3x3 keeps the place and the shape it has always had.
+    if (puzzle === FIRST_MIX_PUZZLE) this.write(KEYS.mix, { ...all, [attempt.level]: updated });
+    else this.write(KEYS.mixByPuzzle, { ...this.mixOfOtherPuzzles(), [puzzle]: { ...all, [attempt.level]: updated } });
     return updated;
   }
 
-  async getMixStats(): Promise<MixStatsMap> {
-    return this.read<Dictionary<MixStats>>(KEYS.mix, isDictionary, {});
+  async getMixStats(puzzle: string = FIRST_MIX_PUZZLE): Promise<MixStatsMap> {
+    if (puzzle === FIRST_MIX_PUZZLE) return this.read<Dictionary<MixStats>>(KEYS.mix, isDictionary, {});
+    const all = this.mixOfOtherPuzzles();
+    return Object.hasOwn(all, puzzle) ? all[puzzle] : {};
   }
 
   // --- Saved algorithms ---

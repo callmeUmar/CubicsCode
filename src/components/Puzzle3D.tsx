@@ -2,15 +2,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import type { PuzzleMove } from '../core/frame';
 import { applyMove, type Puzzle, type PuzzleState } from '../core/model';
 import { PuzzleScene, type FrameStats, type SceneLook } from '../render/PuzzleScene';
+import type { PuzzleTransition } from '../session/puzzleSession';
 
-/** How the state on show was reached. `seq` goes up by one each time. */
-export type PuzzleTransition =
-  /** Redraw at once (a reset, a scramble, a new puzzle). */
-  | { readonly kind: 'jump'; readonly seq: number }
-  /** Animate these moves one after another, starting from `from` (a button, typed notation, a solution being played). */
-  | { readonly kind: 'moves'; readonly seq: number; readonly from: PuzzleState; readonly moves: readonly PuzzleMove[] }
-  /** A drag in the view made this move; the view shows it already. */
-  | { readonly kind: 'dragged'; readonly seq: number };
+export type { PuzzleTransition };
 
 export interface Puzzle3DHandle {
   resetView(): void;
@@ -30,13 +24,15 @@ interface Props {
   transition: PuzzleTransition;
   /** A layer was turned by dragging. Apply the move and pass the new state back with a 'dragged' transition. */
   onMove(move: PuzzleMove): void;
+  /** The puzzle is only being shown: dragging a piece looks around instead of turning its layer. */
+  locked?: boolean;
 }
 
 /**
  * React wrapper around the three.js view of a core puzzle. It shows the state
  * it is given. The one thing it originates is a move made by dragging a layer.
  */
-export const Puzzle3D = forwardRef<Puzzle3DHandle, Props>(function Puzzle3D({ puzzle, look, state, transition, onMove }, ref) {
+export const Puzzle3D = forwardRef<Puzzle3DHandle, Props>(function Puzzle3D({ puzzle, look, state, transition, onMove, locked = false }, ref) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PuzzleScene | null>(null);
   const stateRef = useRef(state);
@@ -56,6 +52,11 @@ export const Puzzle3D = forwardRef<Puzzle3DHandle, Props>(function Puzzle3D({ pu
       sceneRef.current = null;
     };
   }, [puzzle, look]);
+
+  // After the scene is made (the effect above), and again whenever the lock changes.
+  useEffect(() => {
+    sceneRef.current?.setLocked(locked);
+  }, [puzzle, look, locked]);
 
   useEffect(() => {
     const scene = sceneRef.current;

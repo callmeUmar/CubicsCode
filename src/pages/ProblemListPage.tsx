@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, toPlayable, type Problem } from '../problems';
+import { TrackHeader } from '../components/TrackHeader';
+import { ALL_TAGS, DIFFICULTIES, PROBLEMS, toPlayable, type Problem } from '../problems';
+import { PUZZLE_IDS, puzzleEntry } from '../puzzles/registry';
 import { wrongAnswersText } from '../session/answers';
 import type { AnswerProgress } from '../storage';
 import { useProgress } from '../storage/useProgress';
@@ -9,11 +11,12 @@ const ANY = 'all';
 
 /**
  * The filters, in display order. They combine: a problem is listed only if it
- * passes all of them and the title search. Each one reads its options from the
- * problem data, so a new puzzle or tag shows up here without changes.
+ * passes all of them and the title search. The puzzles come from the puzzle
+ * registry and the tags from the problem data, so a new puzzle or tag shows up
+ * here without changes. A puzzle is a track: picking one shows that track.
  */
 const FILTERS = [
-  { key: 'puzzle', label: 'Puzzle', anyLabel: 'All puzzles', options: PUZZLES as readonly string[] },
+  { key: 'puzzle', label: 'Puzzle', anyLabel: 'All puzzles', options: PUZZLE_IDS },
   { key: 'difficulty', label: 'Difficulty', anyLabel: 'All difficulties', options: DIFFICULTIES as readonly string[] },
   { key: 'tag', label: 'Tag', anyLabel: 'All tags', options: ALL_TAGS as readonly string[] },
   { key: 'status', label: 'Status', anyLabel: 'All', options: ['Solved', 'Unsolved'] },
@@ -41,6 +44,9 @@ function matches(problem: Problem, key: FilterKey, value: string, isSolved: (pro
  */
 const BEST_KNOWN: ReadonlyMap<string, number> = new Map(
   PROBLEMS.flatMap((problem) => {
+    // A problem on another puzzle is read by that puzzle's own code, which this page does not load. Its
+    // reference's length is in its data, and validation has checked it.
+    if (problem.puzzle !== '3x3') return problem.kind === 'match' ? [[problem.id, problem.bestKnownMoves] as const] : [];
     const play = toPlayable(problem);
     return play ? [[problem.id, play.bestKnownMoves] as const] : [];
   }),
@@ -95,6 +101,9 @@ export function ProblemListPage() {
   );
   const solvedCount = PROBLEMS.filter((p) => isSolved(p.id)).length;
   const filtered = search !== '' || FILTERS.some((f) => valueOf(f.key) !== ANY);
+  /** The track on show, when the puzzle filter is set to a puzzle there is. */
+  const track = puzzleEntry(valueOf('puzzle'));
+  const inTrack = track ? PROBLEMS.filter((p) => p.puzzle === track.id) : [];
 
   return (
     <div className="page">
@@ -136,6 +145,8 @@ export function ProblemListPage() {
         )}
       </form>
 
+      {track && <TrackHeader entry={track} problems={inTrack.length} solved={inTrack.filter((p) => isSolved(p.id)).length} />}
+
       <div className="table-wrap">
         <table className="problem-table">
           <thead>
@@ -144,6 +155,9 @@ export function ProblemListPage() {
                 Status
               </th>
               <th scope="col">Title</th>
+              <th scope="col" className="col-puzzle">
+                Puzzle
+              </th>
               <th scope="col">Difficulty</th>
               <th scope="col" className="col-tags">
                 Tags
@@ -172,6 +186,9 @@ export function ProblemListPage() {
                     <Link to={`/problems/${problem.id}`} className="problem-link">
                       {problem.number}. {problem.title}
                     </Link>
+                  </td>
+                  <td className="col-puzzle">
+                    <span className="puzzle-tag">{problem.puzzle}</span>
                   </td>
                   <td>
                     <span className={`difficulty ${problem.difficulty.toLowerCase()}`}>{problem.difficulty}</span>
@@ -204,7 +221,14 @@ export function ProblemListPage() {
             })}
           </tbody>
         </table>
-        {visible.length === 0 && <p className="empty">No problems match the search and filters.</p>}
+        {visible.length === 0 &&
+          (track && inTrack.length === 0 ? (
+            <p className="empty">
+              There are no problems for the {track.name} yet. You can practise on it in <Link to={`/mix?puzzle=${track.id}`}>Mix</Link>.
+            </p>
+          ) : (
+            <p className="empty">No problems match the search and filters.</p>
+          ))}
       </div>
       <p className="muted footnote">
         Best shows your fewest moves next to the best known solution. For a problem that is answered and not played, it

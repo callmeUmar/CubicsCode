@@ -1,7 +1,9 @@
 import { Suspense, lazy, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ProblemCard } from '../components/ProblemCard';
+import { TrackHeader } from '../components/TrackHeader';
 import { ALL_TAGS, PROBLEMS, type SkillTag } from '../problems';
+import { PUZZLE_REGISTRY, puzzleEntry } from '../puzzles/registry';
 
 /** Review mode's check that the solver loads and works in this browser. Development builds only. */
 const SolverCheck = import.meta.env.DEV ? lazy(() => import('../review/SolverCheck')) : null;
@@ -10,18 +12,22 @@ const SolverCheck = import.meta.env.DEV ? lazy(() => import('../review/SolverChe
 export function GalleryPage() {
   const [params, setParams] = useSearchParams();
   const activeTag = params.get('tag');
+  /** The track on show, when a puzzle is picked. */
+  const track = puzzleEntry(params.get('puzzle'));
   const reviewing = import.meta.env.DEV && params.get('review') === '1';
   /** The one card whose reference solution is being replayed (review mode). */
   const [replayingId, setReplayingId] = useState<string | null>(null);
 
-  const visible = PROBLEMS.filter((problem) => activeTag === null || (problem.tags as readonly string[]).includes(activeTag));
+  const inTrack = PROBLEMS.filter((problem) => !track || problem.puzzle === track.id);
+  const visible = inTrack.filter((problem) => activeTag === null || (problem.tags as readonly string[]).includes(activeTag));
 
-  const selectTag = (tag: SkillTag | null) => {
+  const select = (key: 'tag' | 'puzzle', value: string | null) => {
     const next = new URLSearchParams(params);
-    if (tag === null) next.delete('tag');
-    else next.set('tag', tag);
+    if (value === null) next.delete(key);
+    else next.set(key, value);
     setParams(next, { replace: true });
   };
+  const selectTag = (tag: SkillTag | null) => select('tag', tag);
 
   return (
     <div className="page">
@@ -32,6 +38,19 @@ export function GalleryPage() {
           {reviewing && ' · review mode (development only)'}
         </p>
       </div>
+
+      <div className="chips" role="group" aria-label="Filter by puzzle">
+        <button type="button" className="chip" aria-pressed={!track} onClick={() => select('puzzle', null)}>
+          All puzzles
+        </button>
+        {PUZZLE_REGISTRY.map((entry) => (
+          <button key={entry.id} type="button" className="chip" aria-pressed={track?.id === entry.id} aria-label={entry.name} onClick={() => select('puzzle', entry.id)}>
+            {entry.id} <span className="chip-count">{PROBLEMS.filter((p) => p.puzzle === entry.id).length}</span>
+          </button>
+        ))}
+      </div>
+
+      {track && <TrackHeader entry={track} problems={inTrack.length} />}
 
       <div className="chips" role="group" aria-label="Filter by tag">
         <button type="button" className="chip" aria-pressed={activeTag === null} onClick={() => selectTag(null)}>
@@ -63,7 +82,9 @@ export function GalleryPage() {
           />
         ))}
       </ul>
-      {visible.length === 0 && <p className="empty">No problems have this tag.</p>}
+      {visible.length === 0 && (
+        <p className="empty">{track && inTrack.length === 0 ? `There are no problems for the ${track.name} yet.` : 'No problems have this tag.'}</p>
+      )}
     </div>
   );
 }

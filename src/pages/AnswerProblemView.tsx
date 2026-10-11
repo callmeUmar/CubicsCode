@@ -50,7 +50,7 @@ export function AnswerProblemView({ problem, nav }: ViewProps<AnswerProblem>) {
 }
 
 /** This problem's saved progress, and a way to store an answer to it. */
-function useAnswers(problem: AnswerProblem) {
+export function useAnswers(problem: AnswerProblem) {
   const { answers, recordAnswer } = useProgress();
   const { id, puzzle, kind } = problem;
   const record = useCallback(
@@ -60,7 +60,7 @@ function useAnswers(problem: AnswerProblem) {
   return { progress: answers[problem.id], record };
 }
 
-function progressLine(progress: AnswerProgress): string {
+export function progressLine(progress: AnswerProgress): string {
   if (!progress.solved) return `${wrongAnswersText(progress.wrongAnswers)} so far.`;
   return progress.wrongAnswers === 0
     ? 'Solved without a wrong answer.'
@@ -76,7 +76,7 @@ interface FrameProps {
   children: ReactNode;
 }
 
-function AnswerFrame({ problem, nav, progress, given, children }: FrameProps) {
+export function AnswerFrame({ problem, nav, progress, given, children }: FrameProps) {
   return (
     <div className="page problem-page">
       <nav className="problem-nav" aria-label="Problems">
@@ -93,6 +93,7 @@ function AnswerFrame({ problem, nav, progress, given, children }: FrameProps) {
             {problem.number}. {problem.title}
           </h1>
           <p className="meta">
+            <span className="puzzle-tag">{problem.puzzle}</span>
             <span className={`difficulty ${problem.difficulty.toLowerCase()}`}>{problem.difficulty}</span>
             <span className="tags">
               {problem.tags.map((tag) => (
@@ -133,7 +134,7 @@ interface OutcomeProps {
 }
 
 /** What is shown once an answer has been judged. */
-function Outcome({ right, title, progress, nav, onRetry, actions, children }: OutcomeProps) {
+export function Outcome({ right, title, progress, nav, onRetry, actions, children }: OutcomeProps) {
   const ref = useRef<HTMLElement>(null);
   // On a small screen the answer may be below the fold, so bring it into view.
   useEffect(() => {

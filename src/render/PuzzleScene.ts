@@ -151,6 +151,8 @@ export class PuzzleScene {
   private queue: QueuedMove[] = [];
   private turning: Turning | null = null;
   private drag: Drag | null = null;
+  /** While true, dragging a piece does not turn its layer (the puzzle is only being shown). */
+  private locked = false;
   private readonly pointers = new Set<number>();
   private viewReset: { from: THREE.Vector3; startedAt: number } | null = null;
   private readonly baseDistance: number;
@@ -294,6 +296,15 @@ export class PuzzleScene {
   animateMove(move: PuzzleMove, after: PuzzleState): void {
     checkMove(this.puzzle, move);
     this.queue.push({ move, after });
+  }
+
+  /**
+   * Switch drag-to-turn off or on. While it is off, a drag that starts on a
+   * piece looks around, as a drag on the background always does.
+   */
+  setLocked(locked: boolean): void {
+    this.locked = locked;
+    if (locked) this.cancelDrag();
   }
 
   /** True if the view shows exactly this state and nothing is moving. */
@@ -483,7 +494,7 @@ export class PuzzleScene {
       this.cancelDrag();
       return;
     }
-    if (event.button !== 0 || this.turning || this.queue.length > 0) return;
+    if (this.locked || event.button !== 0 || this.turning || this.queue.length > 0) return;
     const hit = this.pick(event.clientX, event.clientY);
     if (!hit) return;
 

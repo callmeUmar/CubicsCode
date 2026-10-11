@@ -1357,3 +1357,89 @@ button.mosaic-tile[aria-checked='true'] {
   margin: 0 auto;
 }
 
+
+/* --- Puzzles and tracks ------------------------------------------------- */
+
+/* Which puzzle a problem is for, on a card, in the list and on its page. */
+.puzzle-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.col-puzzle {
+  width: 84px;
+}
+
+/* A chip used as one of a set of radio buttons (the puzzle picker of Mix). */
+.chip[aria-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.mix-puzzles {
+  margin-bottom: 20px;
+}
+
+/* A track: one puzzle's own problems, shown when a puzzle is picked. */
+.track {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.track-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+
+.track-title .difficulty,
+.track-count {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.track-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.track-facts div {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 1fr);
+  gap: 10px;
+}
+
+.track-facts dt {
+  color: var(--muted);
+}
+
+.track-facts dd {
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .col-puzzle {
+    display: none;
+  }
+
+  .track-facts div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}

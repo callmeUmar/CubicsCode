@@ -1164,7 +1164,7 @@ and its label; and the identity of the (?) puzzles.
   text on the 2x2, a random state without text on the 4x4, and random-move scrambles
   of 60, 80 and 100 moves on the 5x5, 6x6 and 7x7 (K10). K8 was left as it is.
 
-### 2026-10-11 – Step 1.7: Puzzles in the UI and Mix
+### 2026-10-11 – Step 1.7: Puzzles in the UI and Mix (approved)
 
 - Go-ahead: "go for it", with the decisions listed at the end of the Step 1.6 entry.
 - Tracks in the UI, as decided (a filter, no tracks page):
@@ -1252,3 +1252,6 @@ and its label; and the identity of the (?) puzzles.
 - For Step 1.8: 6.08 kB of the first-load allowance is left, and problem text is
   in the first load today (the list page imports every problem). Starter sets for
   five puzzles will not fit unless their text is loaded per track.
+- Approved ("GO for it"). The owner committed the work as 152b462 ("Pre-commit
+  before adding new cubes , Step 1.7"). Recorded as
+  "Stage 3 – Step 1.7: Puzzles in the UI and Mix".

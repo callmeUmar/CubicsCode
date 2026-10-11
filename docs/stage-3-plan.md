@@ -941,7 +941,7 @@ and its label; and the identity of the (?) puzzles.
   0); K7, the solver for 4x4 to 7x7 is the three-pieces-at-a-time solver, labelled
   "reference".
 
-### 2026-10-10 – Step 1.4: Solvers for 2x2–7x7
+### 2026-10-10 – Step 1.4: Solvers for 2x2–7x7 (approved)
 
 - Go-ahead: "Go for it", with K2 (block turn metric) and K7 (reference solver for
   the big cubes) taken as recommended.
@@ -1016,5 +1016,8 @@ and its label; and the identity of the (?) puzzles.
 - Checks: `npm test` 944 passed in 39 files; `npm run test:slow` 32 passed;
   `npm run validate` exit 0, all 60; `npm run build` passes, every output file the
   same size as before (first load 419.88 kB). No existing test was edited.
-- Not committed; waiting for approval. Step 1.5 has not been started. It needs one
-  open decision: K6 (dragging on the 3x3 problem pages).
+- Approved ("go for next"). The owner committed the work as 20f05b7 ("Step 1.4"); it
+  is recorded as "Stage 3 – Step 1.4: Solvers for 2x2–7x7".
+- Decided with that reply, as the report had said it would be read: K6, the 3x3
+  problem pages stay exactly as they are in Wave 1 (no drag-to-turn there); the new
+  renderer is for the new puzzles and the sandbox.

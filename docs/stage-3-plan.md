@@ -784,3 +784,44 @@ and its label; and the identity of the (?) puzzles.
 - The owner then sent the prompts for Waves 3 to 6 and asked for them to be saved.
   They are recorded under "Later waves" in the same way.
 
+### 2026-10-10 – Step 1.1: Core model and NxN descriptions (engine only)
+
+- Go-ahead: the owner's "Save them and keep going", after the prompts for Waves 3 to 6
+  were saved (previous entry and the Step 0.1 entry say what that approval covers).
+- New folder `src/core`, pure TypeScript, importing nothing from the 3x3 engine, the
+  UI or problem data:
+  - `vectors.ts`, `rotations.ts`: whole-number rotations; the whole-puzzle rotations
+    are found by combining a puzzle's turns until nothing new appears.
+  - `geometry.ts`: what a shape hands to the model (pieces, axes with cuts and turn
+    angle, sticker places). Data only.
+  - `model.ts`: the pose model. Orbits, poses, moves on blocks of layers, inverses,
+    the picture (sticker view), sticker tables, the solved rule, the orbit table.
+  - `shapes/cube.ts`: the geometry of a cube of any size, in the sticker order of
+    today's 3x3.
+  - `notation/cube.ts`: WCA Article 12a (faces, outer blocks, rotations), quoted in
+    the file, plus the inner-layer extension `2R`, `2-3Rw`, with one canonical
+    spelling per move.
+  - `puzzles/cubes.ts`: the 2x2 to 7x7, each described by its size.
+  - `testing/puzzleSuite.ts`: the puzzle suite (the items that need no solver and no
+    random states), reusable for every later puzzle.
+- `scripts/orbit-table.ts` and `npm run orbits` print the orbit structure. The only
+  existing file changed is `package.json` (that one script line).
+- Orbit structure, computed (pieces x orientations per orbit): 2x2: 8x3. 3x3: 8x3,
+  12x2, 6x4. 4x4: 8x3, 24x1, 24x1. 5x5: 8x3, 24x1, 12x2, 24x1, 24x1, 6x4. 6x6: 8x3,
+  two of 24x1 (edges), four of 24x1 (centres). 7x7: 8x3, two of 24x1 and 12x2
+  (edges), six of 24x1 and 6x4 (centres). 24 whole-cube rotations in every case.
+- Tests: 168 new, in 4 files. The puzzle suite for each of the six sizes; notation
+  (WCA examples, the extension, canonical spellings, refusals); the rotations; and
+  the 3x3 against today's engine: same sticker numbering (54 of 54 places), all 18
+  face turns identical as states and as tables, 300 seeded scrambles identical after
+  every move, 300 free random sequences identical. Five deliberate breakages of the
+  core were each caught by the tests and then undone.
+- Not done on purpose: no move counting (the metric, K2, is still open and this step
+  does not list it); no README change (Step 1.9); no cubing.js (K4 open), so for
+  sizes other than 3 the independent check is internal: the picture of the pieces
+  against a direct shuffle of the stickers.
+- Checks: `npm test` 756 passed in 30 files (588 before, none of them edited);
+  `npm run validate` exit 0, all 60 problems; `npm run build` passes, every output
+  file unchanged (first load 415.82 kB), because the app does not import the core
+  yet.
+- Not committed; waiting for approval. Step 1.2 has not been started.

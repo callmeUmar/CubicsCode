@@ -17,7 +17,8 @@
     "tool-problems": "tsx scripts/tool-problems.ts",
     "answer-problems": "tsx scripts/answer-problems.ts",
     "hard-problems": "tsx scripts/hard-problems.ts",
-    "mosaic-problem": "tsx scripts/mosaic-problem.ts"
+    "mosaic-problem": "tsx scripts/mosaic-problem.ts",
+    "orbits": "tsx scripts/orbit-table.ts"
   },
   "dependencies": {
     "cubejs": "^1.3.2",

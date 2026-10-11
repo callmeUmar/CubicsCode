@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ALL_TAGS, PROBLEMS, toPlayable, type Problem } from '..';
+import { ALL_PROBLEMS as PROBLEMS, ALL_TAGS, toPlayable, type Problem } from '..';
 import { PROBLEM_INDEX, TAGS_IN_USE, summaryOf } from '../catalog';
 import { buildRows, renderIndexFile, summarise } from '../indexBuilder';
 import { PROBLEM_ROWS } from '../problemIndex';
@@ -38,11 +38,23 @@ describe('the generated problem index is up to date', () => {
       });
       // The tags in the problem's own order: the list shows them as the problem lists them.
       expect(summary.tags, problem.id).toEqual([...problem.tags]);
-      // The number a solve is compared with is the one the problem page uses.
-      expect(summary.bestKnownMoves, problem.id).toBe(toPlayable(problem)?.bestKnownMoves);
+      // The number a solve is compared with is the one the problem page uses. A problem whose reference is only
+      // proof that it can be solved (target: 'none') has none.
+      const target =
+        problem.puzzle === '3x3' ? toPlayable(problem)?.bestKnownMoves : problem.kind === 'match' && problem.target !== 'none' ? problem.bestKnownMoves : undefined;
+      expect(summary.bestKnownMoves, problem.id).toBe(target);
     }
     expect(summaryOf('no-such-problem')).toBeUndefined();
     expect(summaryOf('toString')).toBeUndefined();
+  });
+
+  it('a problem with no move target has no number in the index, so the list shows none', () => {
+    const untargeted = PROBLEMS.filter((problem) => problem.kind === 'match' && problem.target === 'none');
+    expect(untargeted.map((problem) => problem.number)).toEqual([70, 75, 79, 83]);
+    for (const problem of untargeted) expect(summaryOf(problem.id)!.bestKnownMoves, problem.id).toBeUndefined();
+    // The other full solves do have one.
+    expect(summaryOf('2x2-random')!.bestKnownMoves).toBe(8);
+    expect(summaryOf('full-solve-random')!.bestKnownMoves).toBe(21);
   });
 
   it('the tags it offers are the tags the problems use', () => {
@@ -61,7 +73,7 @@ describe('a stale index is noticed', () => {
     ['a tag is added', { tags: ['Warm-up', 'Patterns'] }],
     ['the tags change order', { tags: ['Shortest path', 'Warm-up'] }],
     ['the kind changes', { kind: 'cycle' }],
-    ['the number changes', { number: 61 }],
+    ['the number changes', { number: 999 }],
   ] as [string, Partial<Problem>][])('when %s', (_what, change) => {
     const changed = withChange('fewer-than-it-took', change);
     expect(rowOf(buildRows(changed), 'fewer-than-it-took')).not.toEqual(rowOf(PROBLEM_ROWS, 'fewer-than-it-took'));
@@ -69,7 +81,7 @@ describe('a stale index is noticed', () => {
   });
 
   it('when a problem is added or removed', () => {
-    const extra = { ...PROBLEMS[0], id: 'one-more', number: 61 } as Problem;
+    const extra = { ...PROBLEMS[0], id: 'one-more', number: 999 } as Problem;
     expect(buildRows([...PROBLEMS, extra])).toHaveLength(PROBLEM_ROWS.length + 1);
     expect(renderIndexFile([...PROBLEMS, extra])).not.toBe(readFileSync(FILE, 'utf8'));
     expect(renderIndexFile(PROBLEMS.slice(1))).not.toBe(readFileSync(FILE, 'utf8'));

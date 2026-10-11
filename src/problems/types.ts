@@ -149,6 +149,16 @@ export interface MatchProblem extends ProblemBase {
    * solution exists. `npm run validate` re-checks every problem that claims it.
    */
   readonly provenOptimal?: boolean;
+  /**
+   * Puzzles other than the 3x3 only. 'none': the reference solution is only
+   * proof that the start can be solved, and nothing to aim for. It is the
+   * start's own scramble played backwards, or the long answer of a solver that
+   * makes no attempt to be short. Such a problem shows no move target, and its
+   * reference is never called the best known solution anywhere a user sees it.
+   * Validation refuses it for a reference short enough to be compared with the
+   * shortest there is.
+   */
+  readonly target?: 'none';
   readonly constraints?: Constraints;
   /**
    * Set when the description shows the scramble that made the start, as it does
@@ -245,6 +255,14 @@ export interface PossibleProblem extends ProblemBase {
   readonly explanation: string;
   /** Required when the answer is "possible", and not allowed otherwise: moves that solve the position. */
   readonly referenceSolution?: string;
+  /**
+   * Puzzles other than the 3x3 only, and only when the answer is "impossible":
+   * the rule of the puzzle that the position breaks, in the checker's own words
+   * (brokenRuleName in resolvePuzzle.ts). Validation works the rule out from
+   * the position and refuses a problem whose words are not the checker's, so
+   * this says what the problem is about and cannot be wrong about it.
+   */
+  readonly breaks?: string;
 }
 
 /**

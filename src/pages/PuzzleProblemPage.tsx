@@ -22,7 +22,15 @@ import { PuzzleMoveInput, PuzzleResult, PuzzleStage, ReplayText, usePuzzleKeys }
 import { countMoves } from '../core/metric';
 import { applyMoves, picture, solvedState } from '../core/model';
 import type { CycleProblem, MatchProblem, PossibleProblem, Problem } from '../problems/types';
-import { allowedBlocks, resolvePuzzleCycle, resolvePuzzleMatch, resolvePuzzlePossible, type PuzzleContext } from '../problems/resolvePuzzle';
+import {
+  allowedBlocks,
+  brokenRuleName,
+  brokenRuleSays,
+  resolvePuzzleCycle,
+  resolvePuzzleMatch,
+  resolvePuzzlePossible,
+  type PuzzleContext,
+} from '../problems/resolvePuzzle';
 import { cubeKit } from '../puzzles/cubeKit';
 import type { PuzzleKit } from '../puzzles/kits';
 import { judgeCount, parseCount } from '../session/answers';
@@ -194,10 +202,11 @@ function MatchView({ problem, nav }: ViewProps<MatchProblem>) {
             <PuzzleResult
               kit={kit}
               session={state}
-              scoring={{ bestKnownMoves: problem.bestKnownMoves, provenOptimal: problem.provenOptimal === true }}
+              // A reference that is only proof the problem can be solved is nothing to compare a solve with.
+              scoring={resolved.showsTarget ? { bestKnownMoves: problem.bestKnownMoves, provenOptimal: problem.provenOptimal === true } : null}
               best={progress[problem.id]}
               nav={nav}
-              solutionButton="View solution (reference)"
+              solutionButton={resolved.showsTarget ? 'View solution (reference)' : 'View a solution'}
               onViewSolution={viewSolution}
               onReplayOwn={(own) => replay('own', own)}
               onRetry={startOver}
@@ -205,10 +214,14 @@ function MatchView({ problem, nav }: ViewProps<MatchProblem>) {
           )}
           {state.replay?.source === 'reference' && (
             <div className="algorithm" role="region" aria-labelledby="reference-heading">
-              <h3 id="reference-heading">Reference solution</h3>
+              <h3 id="reference-heading">{resolved.showsTarget ? 'Reference solution' : 'A solution'}</h3>
               <p className="muted">
-                {problem.provenOptimal ? 'The shortest possible solution' : 'The best solution we know'}: {plural(countMoves(puzzle, reference))}. These
-                are not your moves.
+                {!resolved.showsTarget
+                  ? 'A way to solve it that shows it can be done, and is nothing to aim for'
+                  : problem.provenOptimal
+                    ? 'The shortest possible solution'
+                    : 'The best solution we know'}
+                : {plural(countMoves(puzzle, reference))}. These are not your moves.
               </p>
               <ReplayText kit={kit} replay={state.replay} label="Reference solution" />
             </div>
@@ -314,6 +327,16 @@ function PossibleView({ problem, nav }: ViewProps<PossibleProblem>) {
             You answered “{given}”. This position is {truth}.
           </p>
           <p>{problem.explanation}</p>
+          {resolved.broken.length > 0 && (
+            <>
+              <p>The rule it breaks, as the checker works it out from the picture:</p>
+              <ul className="explanation">
+                {resolved.broken.map((rule) => (
+                  <li key={brokenRuleName(rule)}>{brokenRuleSays(rule)}</li>
+                ))}
+              </ul>
+            </>
+          )}
           {truth === 'possible' && problem.referenceSolution && (
             <>
               <p>One sequence of turns that solves it, found by computer:</p>
@@ -333,7 +356,9 @@ const times = (count: number) => (count === 1 ? 'once' : `${count} times`);
 function CycleView({ problem, nav }: ViewProps<CycleProblem>) {
   // The answer is worked out here from the sequence. It is not stored anywhere.
   const resolved = useMemo(() => resolvePuzzleCycle(problem), [problem]);
-  const { context, order, looksTheSameAfter } = resolved;
+  // Validation makes sure the puzzle is solved again exactly when every piece is back in its own place, so
+  // there is one answer however it is judged.
+  const { context, order } = resolved;
   const { puzzle, notation } = context;
   const { progress, record } = useAnswers(problem);
   const [text, setText] = useState('');
@@ -344,8 +369,6 @@ function CycleView({ problem, nav }: ViewProps<CycleProblem>) {
   const sequence = notation.format(resolved.sequence);
   const solvedPicture = useMemo(() => picture(puzzle, solvedState(puzzle)), [puzzle]);
   const after = useMemo(() => picture(puzzle, applyMoves(puzzle, solvedState(puzzle), resolved.sequence)), [puzzle, resolved]);
-  /** True if the puzzle looks solved before every piece is really back: pieces that look alike have changed places. */
-  const looksSolvedSooner = looksTheSameAfter !== order;
   const { name } = puzzle;
 
   const submit = (event: FormEvent) => {
@@ -363,15 +386,6 @@ function CycleView({ problem, nav }: ViewProps<CycleProblem>) {
     setWrong(null);
     setUnreadable(false);
     setSolved(false);
-  };
-
-  /** What is wrong with a count that is not the answer. */
-  const whyWrong = (count: number) => {
-    if (judgeCount(count, order) === 'multiple') return `After doing the sequence ${times(count)} every piece is back, but not for the first time: it already was earlier.`;
-    if (looksSolvedSooner && count % looksTheSameAfter === 0) {
-      return `After doing the sequence ${times(count)} the ${name} looks solved, but it is not the same as at the start: some pieces that look alike have changed places.`;
-    }
-    return `After doing the sequence ${times(count)} the ${name} is not back as it was.`;
   };
 
   return (
@@ -395,15 +409,8 @@ function CycleView({ problem, nav }: ViewProps<CycleProblem>) {
     >
       <h2 id="cycle-question">How many times?</h2>
       <p>
-        Starting from a solved {name}, how many times must the whole sequence be done before every piece is back in its own place, turned the way it
-        started, for the first time?
+        Starting from a solved {name}, how many times must the whole sequence be done before the {name} is solved again for the first time?
       </p>
-      {looksSolvedSooner && (
-        <p className="muted">
-          Careful: on this puzzle some pieces look exactly alike. It can look solved while two of them have changed places. That does not count: each
-          piece must be back in its own place.
-        </p>
-      )}
       <form className="count-form" onSubmit={submit}>
         <label htmlFor="cycle-count">Number of times</label>
         <input
@@ -430,7 +437,12 @@ function CycleView({ problem, nav }: ViewProps<CycleProblem>) {
       {wrong !== null && !unreadable && (
         <section className="limit" role="status" aria-labelledby="wrong-heading">
           <h2 id="wrong-heading">Not {wrong}</h2>
-          <p>{whyWrong(wrong)} Try another number.</p>
+          <p>
+            {judgeCount(wrong, order) === 'multiple'
+              ? `After doing the sequence ${times(wrong)} the ${name} is solved, but not for the first time: it was already solved earlier.`
+              : `After doing the sequence ${times(wrong)} the ${name} is not solved.`}{' '}
+            Try another number.
+          </p>
           {progress && <p className="muted">{progressLine(progress)}</p>}
         </section>
       )}
@@ -438,8 +450,8 @@ function CycleView({ problem, nav }: ViewProps<CycleProblem>) {
       {solved && (
         <Outcome right title="Correct" progress={progress} nav={nav} onRetry={retry}>
           <p>
-            Every piece is first back where it started, turned as it was, after doing the sequence {times(order)}.
-            {looksSolvedSooner && ` (The ${name} already looks solved after ${times(looksTheSameAfter)}, with look-alike pieces in each other's places.)`}
+            The {name} is first solved again after doing the sequence {times(order)}. That is also the first time every piece is back in its own place,
+            turned the way it started.
           </p>
         </Outcome>
       )}

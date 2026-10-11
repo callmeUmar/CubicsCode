@@ -17,7 +17,12 @@ type TrackFile = { readonly default: readonly Problem[] };
  * puzzle in the index has its loader here and that the two agree.
  */
 const TRACK_FILES: Readonly<Record<string, () => Promise<TrackFile>>> = {
+  '2x2': () => import('./tracks/2x2'),
   '3x3': () => import('./tracks/3x3'),
+  '4x4': () => import('./tracks/4x4'),
+  '5x5': () => import('./tracks/5x5'),
+  '6x6': () => import('./tracks/6x6'),
+  '7x7': () => import('./tracks/7x7'),
 };
 
 /** The puzzles whose problems can be fetched. */

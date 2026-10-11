@@ -65,12 +65,13 @@ export default function PuzzleCardBody({ problem, reviewing }: Props) {
 function MatchBody({ problem, reviewing }: { problem: MatchProblem; reviewing: boolean }) {
   const resolved = useMemo(() => read(() => resolvePuzzleMatch(problem)), [problem]);
   if ('error' in resolved) return <Unreadable problem={problem} why={resolved.error} />;
-  const { context, goal, mask, held, goalIsSolved } = resolved.ok;
+  const { context, goal, mask, held, goalIsSolved, showsTarget } = resolved.ok;
   const masked = mask.some((counts) => !counts);
   const moves = `${problem.bestKnownMoves} ${problem.bestKnownMoves === 1 ? 'move' : 'moves'}`;
   return (
     <>
-      <CardMeta problem={problem} summary={`${moves}${problem.provenOptimal ? ', optimal' : ''}`} />
+      {/* A reference that is only proof the problem can be solved is not a number to show. */}
+      <CardMeta problem={problem} summary={showsTarget ? `${moves}${problem.provenOptimal ? ', optimal' : ''}` : 'a full solve, no move target'} />
       {reviewing && <h3 className="card-section">Goal</h3>}
       <CubeNet size={context.size} colours={goal} mask={mask} label={`Goal for ${problem.title}, unfolded`} />
       <p className="muted caption">

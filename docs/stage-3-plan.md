@@ -1422,3 +1422,73 @@ and its label; and the identity of the (?) puzzles.
 - Approved ("Go for it"). The owner committed the work as 5bd4dc9 ("Step 1.8a").
   Recorded as "Stage 3 – Step 1.8a: Problem index and lazy problem data". The
   first load of 312.54 kB is the baseline for R9 from here on.
+
+### 2026-10-11 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7
+
+- Go-ahead: "Go for it", after Step 1.8a, for the approved list with the owner's
+  additions (kept as written under Step 1.8).
+- 23 problems, numbers 61 to 83: 2x2 (61–65), 4x4 (66–70), 5x5 (71–75), 6x6
+  (76–79), 7x7 (80–83). Files in `src/problems/data/<puzzle>/`, one track file per
+  puzzle in `src/problems/tracks/`, each fetched when first wanted (Step 1.8a).
+  The list is the proposed one; nine titles gained their puzzle (below).
+- How they were made: `scripts/starter-recipes.ts`, run and compared with the
+  files by `npm run starter-problems` and by a test. Warm-ups are three moves
+  chosen by hand; short scrambles, random states and random-move scrambles come
+  from seeds ("the first seed, counting from the problem's number, that gives
+  what is wanted": 62, 65, 67, 70, 72, 75, 77, 79, 81 and 83 all took their own
+  number); positions are the solved cube with named stickers recoloured; cycle
+  answers are worked out. One sequence came from memory: the 15 moves of problem
+  69, which validation proves against a position built from stickers.
+- What the validator now also checks:
+  - B: a cycle problem on these puzzles must be solved again exactly when every
+    piece is home (`solvedAfter` equal to the order). "R U" on a 5x5 is refused
+    (solved after 105, home after 420); the dev sample that showed it is gone,
+    and the cycle page asks one plain question.
+  - C: `target: 'none'` on a match problem: the reference is only proof that the
+    start can be solved. No move target is shown (list, card, page, result), and
+    it is never called best known. Refused where the reference could be
+    compared with the shortest solution (within the search's reach, or on the
+    2x2 at any length). Used by 75, 79 and 83 (the scramble reversed) and also
+    by 70, whose reference is the 4x4 "reference" solver's 175 moves.
+  - An impossible position must name the rule it breaks (`breaks`), in the
+    checker's words. `brokenInvariants` in the core's toolkit works it out: the
+    smallest set of invariant numbers that would have to differ, or "the pieces
+    that are held still" when no way of holding the puzzle puts them in place.
+    73 breaks the total twist of the 12 pieces with 2 stickers (the flip of the
+    middle edges); 82 breaks the 6 pieces with 1 sticker that are held still
+    (the fixed face centres). The page shows the checker's sentence under the
+    explanation.
+  - Titles: every title on the site is different (`validateTitles`, run by
+    `npm run validate` over every track; the choice was unique titles, not the
+    puzzle beside each title). It is a check of its own: adding it to
+    `validateSet` changed what four Stage 2 tests see, so it was taken out again.
+- "Proven" is proven by the judge's own rule: the validator's search and the page
+  use the same goal test (`resolvePuzzleMatch(...).isGoal`), and Mix uses the same
+  solved rule. Tested with a 4x4 that looks solved while centre pieces are away
+  from home (R U done 105 times): the judge calls it solved, the proof finds
+  three moves from three moves away, a search that wanted every piece home finds
+  none. All eleven proven claims (61, 62, 65, 66, 67, 71, 72, 76, 77, 80, 81) are
+  proven again in `npm run test:slow` with every block move.
+- `PROBLEMS` keeps its Stage 2 meaning, the 3x3 track's 60 problems, which that
+  stage's tests rely on; `ALL_PROBLEMS` is every track (83) and is what the
+  validate script, the index and the loader use.
+- D: the dev samples are down to two (a goal held as shown, a masked goal).
+- Tests: 133 new in `npm test` (1,340 in 58 files) and 12 new in `npm run
+  test:slow` (60). No Stage 2 test was edited. Five of this stage's own test
+  files were updated for the deliberate changes (83 problems and six tracks; the
+  named rule; the cycle rule; two samples). 27 deliberate breakages are each
+  caught. Three of the first 26 slipped through: two showed gaps in the tests
+  (now closed) and one a branch that could never matter (removed).
+- In a browser: 60 checks of the new problems on the production build (every
+  played problem solved by typing its reference; the four with no target show
+  none and never say "best known"; every answered problem answered right and
+  wrong; one fetch per track); the 29 loading checks of Step 1.8a; the Step 1.7
+  checks brought up to date (96); review mode shows 83 of 83 passing. Before and
+  after builds: four 3x3 problems play identically (30 of 30 checkpoints), 15
+  pages are identical, and the only differences are the totals (60 to 83) and a
+  Next link on problem 60.
+- Checks: `npm run validate` exit 0, all 83, 4.7 s (0.6 s before); `npm run build`
+  passes. First load 314.13 kB (+1.59 kB over the 312.54 kB baseline: the 23
+  index rows and five loaders). New files fetched on demand: the five tracks, 8
+  to 10 kB each.
+- Not in this step: the README (Step 1.9).

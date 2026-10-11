@@ -12,19 +12,21 @@ import { SAMPLE_PROBLEMS as CUBE_SAMPLES } from '../src/dev/samples';
 // The rules for puzzles other than the 3x3 install themselves when imported.
 import '../src/problems/validatePuzzle';
 import {
-  PROBLEMS,
+  ALL_PROBLEMS as PROBLEMS,
   describePatternVerification,
   summaryRow,
   validateProblem,
   validateProblems,
   validateSet,
+  validateTitles,
   type Problem,
   type SummaryRow,
   type ValidationFailure,
 } from '../src/problems';
 
 const started = Date.now();
-const failures = validateProblems(PROBLEMS);
+// Each problem by itself, the set as a whole, and (across every track) no title used twice.
+const failures = [...validateProblems(PROBLEMS), ...validateTitles(PROBLEMS)];
 const failedIds = new Set(failures.map((f) => f.problemId));
 
 const COLUMNS: readonly { key: keyof SummaryRow; title: string }[] = [
@@ -85,7 +87,7 @@ const SAMPLE_PROBLEMS: readonly Problem[] = [...CUBE_SAMPLES, ...PUZZLE_SAMPLES]
 const sampleIds = SAMPLE_PROBLEMS.map((sample) => sample.id);
 const sampleFailures = [
   ...SAMPLE_PROBLEMS.flatMap((sample) => validateProblem(sample).map((reason) => ({ problemId: sample.id, reason }))),
-  ...validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS]).filter(
+  ...[...validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS]), ...validateTitles([...PROBLEMS, ...SAMPLE_PROBLEMS])].filter(
     (f) => sampleIds.includes(f.problemId) || sampleIds.some((id) => f.reason.includes(id)),
   ),
 ];

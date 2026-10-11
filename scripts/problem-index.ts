@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PROBLEMS } from '../src/problems';
+import { ALL_PROBLEMS as PROBLEMS } from '../src/problems';
 import { renderIndexFile } from '../src/problems/indexBuilder';
 
 const file = resolve(import.meta.dirname, '../src/problems/problemIndex.ts');

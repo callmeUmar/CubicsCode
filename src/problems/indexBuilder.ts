@@ -10,8 +10,10 @@ import type { Problem } from './types';
 
 /** The summary of a problem: only what the list, the filters and the search use. */
 export function summarise(problem: Problem): ProblemSummary {
-  // The number a solve is compared with: the length of the reference, for a problem that is played.
-  const bestKnownMoves = problem.puzzle === '3x3' ? toPlayable(problem)?.bestKnownMoves : problem.kind === 'match' ? problem.bestKnownMoves : undefined;
+  // The number a solve is compared with: the length of the reference, for a problem that is played. A problem
+  // whose reference is only proof that it can be solved (target: 'none') has no such number to show.
+  const bestKnownMoves =
+    problem.puzzle === '3x3' ? toPlayable(problem)?.bestKnownMoves : problem.kind === 'match' && problem.target !== 'none' ? problem.bestKnownMoves : undefined;
   return {
     id: problem.id,
     number: problem.number,

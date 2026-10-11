@@ -4,7 +4,7 @@
  * from the index, never from how its id is written.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { PROBLEMS } from '..';
+import { ALL_PROBLEMS, PROBLEMS } from '..';
 import { PROBLEM_INDEX } from '../catalog';
 import { TRACKS_WITH_PROBLEMS, loadProblem, loadTrack, loadTracks, problemIfLoaded, trackIfLoaded, tracksIfLoaded } from '../load';
 
@@ -23,9 +23,19 @@ describe('fetching a track', () => {
 
   it('all the tracks together are the whole set, the same problems the validator reads', async () => {
     const all = await loadTracks(TRACKS_WITH_PROBLEMS);
-    expect(all).toEqual(PROBLEMS);
+    expect(all).toEqual(ALL_PROBLEMS);
     // The very same objects: there is one copy of the data, not two.
-    expect(all.every((problem, i) => problem === PROBLEMS[i])).toBe(true);
+    expect(all.every((problem, i) => problem === ALL_PROBLEMS[i])).toBe(true);
+    // And the 3x3 track by itself is the 60 problems it always was.
+    expect(await loadTrack('3x3')).toEqual(PROBLEMS);
+    expect(Object.fromEntries(await Promise.all(TRACKS_WITH_PROBLEMS.map(async (puzzle) => [puzzle, (await loadTrack(puzzle)).length] as const)))).toEqual({
+      '2x2': 5,
+      '3x3': 60,
+      '4x4': 5,
+      '5x5': 5,
+      '6x6': 4,
+      '7x7': 4,
+    });
   });
 
   it('is fetched once and then kept', async () => {
@@ -35,8 +45,7 @@ describe('fetching a track', () => {
     expect(tracksIfLoaded(['3x3', '3x3'])).toEqual(await first);
   });
 
-  it('a track with no problems, or a puzzle there is not, gives an empty list', async () => {
-    expect(await loadTrack('7x7')).toEqual([]);
+  it('a puzzle there is not gives an empty list', async () => {
     expect(await loadTrack('megaminx')).toEqual([]);
     expect(await loadTrack('toString')).toEqual([]);
     expect(await loadTracks([])).toEqual([]);
@@ -54,7 +63,7 @@ describe('fetching one problem', () => {
   });
 
   it('an id that is not in the index is not a problem, whatever it looks like', async () => {
-    for (const id of ['no-such-problem', '3x3-one-twist-away', '4x4-anything', '', 'toString', '__proto__']) {
+    for (const id of ['no-such-problem', '3x3-one-twist-away', '4x4-anything', '4x4', 'one-flipped-edge', '', 'toString', '__proto__']) {
       expect(await loadProblem(id), id).toBeUndefined();
       expect(problemIfLoaded(id), id).toBeUndefined();
     }
@@ -71,10 +80,21 @@ describe('fetching one problem', () => {
     // A real one does fetch its track, and only then is the track here.
     expect((await fresh.loadProblem('the-sune'))?.number).toBe(6);
     expect(fresh.trackIfLoaded('3x3')).toHaveLength(60);
+    // Only that track: a problem of one track fetches nothing of another.
+    expect(fresh.trackIfLoaded('4x4')).toBeUndefined();
+    expect((await fresh.loadProblem('4x4-one-flipped-edge'))?.number).toBe(69);
+    expect(fresh.trackIfLoaded('4x4')).toHaveLength(5);
+    expect(fresh.trackIfLoaded('7x7')).toBeUndefined();
   });
 
-  it('the track is found through the index, not read off the id', () => {
+  it('the track is found through the index, not read off the id', async () => {
     // No id of the 3x3 track names its puzzle, and every one of them is found all the same.
     expect(PROBLEM_INDEX.filter((summary) => summary.puzzle === '3x3').some((summary) => summary.id.includes('3x3'))).toBe(false);
+    // An id may even name another puzzle: problem 68 is on the 4x4 and its id says "2x2" as well.
+    const inside = await loadProblem('4x4-a-2x2-inside');
+    expect([inside?.puzzle, inside?.number]).toEqual(['4x4', 68]);
+    // The 3x3 has a problem about a 2x2x2 block, whose id starts like a puzzle's name; it is a 3x3 problem.
+    const block = PROBLEM_INDEX.find((summary) => /^block-2x2x2|2x2x2/.test(summary.id));
+    if (block) expect((await loadProblem(block.id))?.puzzle).toBe('3x3');
   });
 });

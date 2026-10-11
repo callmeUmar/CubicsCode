@@ -788,6 +788,27 @@ export function validateSet(problems: readonly Problem[]): ValidationFailure[] {
   return failures;
 }
 
+/** A title as it is compared with others: capitals and spacing do not make two titles different. */
+const titleKey = (title: unknown) => String(title).trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Every title on the site must be different, whatever the puzzle: a title is
+ * what the list, the search and a problem's page show, so it has to name one
+ * problem. (Added in Stage 3, when a second track could have repeated the
+ * first one's titles. It is a check of its own, run by `npm run validate` on
+ * all the tracks together, and is not part of validateSet.)
+ */
+export function validateTitles(problems: readonly Problem[]): ValidationFailure[] {
+  const owners = new Map<string, Problem[]>();
+  for (const problem of problems) owners.set(titleKey(problem.title), [...(owners.get(titleKey(problem.title)) ?? []), problem]);
+  return [...owners.values()]
+    .filter((sharing) => sharing.length > 1)
+    .map((sharing) => ({
+      problemId: sharing[0].id,
+      reason: `title ${quoted(sharing[0].title)} is shared by: ${sharing.map((problem) => problem.id).join(', ')}; every title must be different`,
+    }));
+}
+
 /** Validate a whole set of problems: each one by itself, then the set as a whole. */
 export function validateProblems(problems: readonly Problem[]): ValidationFailure[] {
   const single = problems.flatMap((problem) =>

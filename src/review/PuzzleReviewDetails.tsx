@@ -8,7 +8,7 @@ import { CubeNet } from '../components/CubeNet';
 import { countMoves } from '../core/metric';
 import { picture } from '../core/model';
 import { ratingOf, type CycleProblem, type MatchProblem, type PossibleProblem, type Problem } from '../problems/types';
-import { resolvePuzzleCycle, resolvePuzzleMatch, resolvePuzzlePossible } from '../problems/resolvePuzzle';
+import { brokenRulesName, resolvePuzzleCycle, resolvePuzzleMatch, resolvePuzzlePossible } from '../problems/resolvePuzzle';
 import { ProvenanceList, ValidatorResult, useValidatorFailures } from './shared';
 import './review.css';
 
@@ -59,7 +59,8 @@ function MatchReview({ problem }: { problem: MatchProblem }) {
       <CubeNet size={size} colours={picture(puzzle, start)} label={`Start of ${problem.title}, unfolded`} />
       <h3 className="card-section">Reference solution</h3>
       <p className="review-answer">
-        {plural(count)}, {problem.provenOptimal ? 'proven shortest' : 'best known (not proven shortest)'}:
+        {plural(count)},{' '}
+        {problem.target === 'none' ? 'proof only: the problem shows no move target' : problem.provenOptimal ? 'proven shortest' : 'best known (not proven shortest)'}:
       </p>
       <p className="moves">{notation.format(reference)}</p>
       <ul className="review-checks">
@@ -72,7 +73,7 @@ function MatchReview({ problem }: { problem: MatchProblem }) {
 }
 
 function PossibleReview({ problem }: { problem: PossibleProblem }) {
-  const { state, reachable } = resolvePuzzlePossible(problem);
+  const { state, reachable, broken } = resolvePuzzlePossible(problem);
   const verdict = !state ? 'not the puzzle put together from its real pieces' : reachable ? 'possible' : 'impossible';
   return (
     <>
@@ -80,6 +81,11 @@ function PossibleReview({ problem }: { problem: PossibleProblem }) {
       <p className="review-answer">
         The checker says: <strong>{verdict}</strong>. The problem stores: {problem.answer}.
       </p>
+      {broken.length > 0 && (
+        <p className="review-answer">
+          The rule it breaks, worked out from the picture: <strong>{brokenRulesName(broken)}</strong>. The problem stores: {problem.breaks ?? 'nothing'}.
+        </p>
+      )}
       <p>{problem.explanation}</p>
       {problem.referenceSolution && (
         <>
@@ -92,18 +98,18 @@ function PossibleReview({ problem }: { problem: PossibleProblem }) {
 }
 
 function CycleReview({ problem }: { problem: CycleProblem }) {
-  const { order, looksTheSameAfter, sequence, context } = resolvePuzzleCycle(problem);
+  const { order, solvedAfter, sequence, context } = resolvePuzzleCycle(problem);
   return (
     <>
       <h3 className="card-section">Answer</h3>
       <p className="review-answer">
-        Worked out from the sequence ({plural(countMoves(context.puzzle, sequence))}): every piece is back after <strong>{order}</strong>{' '}
+        Worked out from the sequence ({plural(countMoves(context.puzzle, sequence))}): solved again after <strong>{order}</strong>{' '}
         {order === 1 ? 'go' : 'goes'}. Nothing in the problem stores this.
       </p>
-      {looksTheSameAfter !== order && (
+      {solvedAfter !== order && (
         <p className="check-fail">
-          Note: the puzzle already LOOKS solved after {looksTheSameAfter}. Pieces that look alike have changed places, or a piece is turned in a
-          way that cannot be seen, so the answer cannot be checked by eye.
+          The puzzle is solved again after {solvedAfter}, but every piece is back only after {order}. Validation refuses such a problem: the answer
+          must not depend on how it is judged.
         </p>
       )}
     </>

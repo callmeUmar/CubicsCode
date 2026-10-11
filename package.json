@@ -23,7 +23,8 @@
     "counts": "tsx scripts/state-counts.ts",
     "solver-report": "tsx scripts/solver-report.ts",
     "bundle-report": "tsx scripts/bundle-report.ts",
-    "problem-index": "tsx scripts/problem-index.ts"
+    "problem-index": "tsx scripts/problem-index.ts",
+    "starter-problems": "tsx scripts/starter-problems.ts"
   },
   "dependencies": {
     "cubejs": "^1.3.2",

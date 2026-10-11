@@ -23,6 +23,7 @@ import { createOptimalSolver, type OptimalSolver } from '../core/solvers/optimal
 import { blockMoves, blockMovesUpToRotation, findShortestSolution } from '../core/solvers/search';
 import {
   allowedBlocks,
+  brokenRulesName,
   resolvePuzzleCycle,
   resolvePuzzleMatch,
   resolvePuzzlePossible,
@@ -174,12 +175,27 @@ function checkPuzzleMatch(problem: MatchProblem, reasons: string[]): void {
     }
   }
 
+  // --- A problem with no move target: its reference is proof that it can be solved, and no more ---
+  const noTarget = problem.target === 'none';
+  if (problem.target !== undefined && !noTarget) reasons.push(`target must be "none" or be left out (got ${quoted(problem.target)})`);
+  if (noTarget && problem.provenOptimal === true) {
+    reasons.push('a problem with no move target (target: "none") cannot claim that its reference is the shortest');
+  }
+
   // --- Optimality: proven by the puzzle's own solver or search, or not claimed ---
+  // The proof uses `isGoal`, the very test the page judges a solve with: the goal picture on the places
+  // that count, pieces that look alike standing in for each other, and the puzzle held any way round where
+  // the problem allows that.
   if (solves && !trivial && constraintsUsable && !whole && !repeat) {
     const exact = resolved.goalIsSolved && !blocks ? optimalSolverOf(context) : null;
     const limit = (resolved.held === 'any' ? CUBE_SEARCH_DEPTH[context.size]?.upToRotation : CUBE_SEARCH_DEPTH[context.size]?.everyBlockMove) ?? 0;
     let shorter: readonly PuzzleMove[] | null | undefined; // undefined: could not be decided
-    if (exact) {
+    if (noTarget) {
+      // Hiding the target is for references that cannot be compared with the shortest solution. One that can be must show it.
+      if (exact || counted - 1 <= limit) {
+        reasons.push(`a reference of ${plural(counted)} on the ${puzzle.name} can be compared with the shortest solution, so the problem must show its move target (remove target: "none")`);
+      }
+    } else if (exact) {
       const best = exact.solve(start);
       shorter = best.length < counted ? best : null;
     } else if (counted - 1 <= limit) {
@@ -188,7 +204,9 @@ function checkPuzzleMatch(problem: MatchProblem, reasons: string[]): void {
       const moves = blocks ? blockMoves(puzzle).filter((move) => blocks!.some((block) => sameBlock(block, move))) : every;
       shorter = findShortestSolution(puzzle, start, isGoal, { maxDepth: counted - 1, moves });
     }
-    if (shorter) {
+    if (noTarget) {
+      // Nothing is claimed, so there is nothing to prove.
+    } else if (shorter) {
       reasons.push(`the reference solution is not the shortest: ${notation.format(shorter)} (${plural(shorter.length)}) also reaches the goal`);
     } else if (shorter === null && problem.provenOptimal !== true) {
       reasons.push(`${exact ? 'the exact solver' : 'the search'} shows no shorter solution exists, so this should be marked provenOptimal: true`);
@@ -242,8 +260,13 @@ function checkPuzzlePossible(problem: PossibleProblem, reasons: string[]): void 
   // --- A reachable position proves itself with a solution; an unreachable one has none ---
   if (!reachable) {
     if (hasReference) reasons.push('an impossible position cannot have a reference solution');
+    // The rule it breaks is worked out here; the problem must name that rule, in the checker's words.
+    const rule = brokenRulesName(resolved.broken);
+    if (!isText(problem.breaks)) reasons.push(`an impossible position must name the rule it breaks; the checker says: breaks: ${quoted(rule)}`);
+    else if (problem.breaks !== rule) reasons.push(`breaks says ${quoted(problem.breaks)}, but the checker finds that this position breaks ${quoted(rule)}`);
     return;
   }
+  if (problem.breaks !== undefined) reasons.push('a possible position breaks no rule, so it cannot name one (remove "breaks")');
   if (!isText(problem.referenceSolution)) {
     reasons.push('a possible position needs a reference solution that solves it');
     return;
@@ -276,7 +299,7 @@ function checkPuzzleCycle(problem: CycleProblem, reasons: string[]): void {
     reasons.push(`the sequence cannot be read: ${(error as Error).message}`);
     return;
   }
-  const { context, sequence, order } = resolved;
+  const { context, sequence, order, solvedAfter } = resolved;
   if (sequence.length === 0) {
     reasons.push('the sequence has no moves');
     return;
@@ -286,6 +309,12 @@ function checkPuzzleCycle(problem: CycleProblem, reasons: string[]): void {
   const repeat = sameBlockTwice(context, sequence);
   if (repeat) reasons.push(`the sequence turns the same block of layers twice in a row (${repeat})`);
   if (order === 1) reasons.push('the sequence leaves the puzzle as it was after one go, so there is nothing to count');
+  // The answer must be the same whether it is judged by what is seen or by every piece being home.
+  if (solvedAfter !== order) {
+    reasons.push(
+      `the ${context.puzzle.name} is solved again after doing the sequence ${solvedAfter} ${solvedAfter === 1 ? 'time' : 'times'}, but every piece is back in its own place only after ${order}; a cycle problem must have one answer however it is judged`,
+    );
+  }
 }
 
 /** Every reason a problem on a puzzle of the core is not acceptable, added to `reasons`. */
@@ -332,13 +361,14 @@ export function puzzleProblemKey(problem: Problem): { readonly key: string; read
 export function puzzleAnswer(problem: Problem): string {
   switch (problem.kind) {
     case 'possible': {
-      const { state, reachable } = resolvePuzzlePossible(problem);
-      return !state ? '?' : reachable ? 'possible' : 'impossible';
+      const { state, reachable, broken } = resolvePuzzlePossible(problem);
+      // An impossible position is listed with the rule it breaks, as worked out here.
+      return !state ? '?' : reachable ? 'possible' : `impossible: breaks ${brokenRulesName(broken)}`;
     }
     case 'cycle': {
-      const { order, looksTheSameAfter } = resolvePuzzleCycle(problem);
-      // The answer is when every piece is back. If the puzzle looks the same sooner, say so beside it.
-      return looksTheSameAfter === order ? String(order) : `${order} (looks the same after ${looksTheSameAfter})`;
+      const { order, solvedAfter } = resolvePuzzleCycle(problem);
+      // The answer is when every piece is back. If the puzzle is solved sooner, say so beside it (validation refuses such a problem).
+      return solvedAfter === order ? String(order) : `${order} (solved after ${solvedAfter})`;
     }
     default:
       return '-';
@@ -347,7 +377,9 @@ export function puzzleAnswer(problem: Problem): string {
 
 /** The number in the "moves" column of the summary, for a problem on a puzzle of the core. */
 export function puzzleReferenceMoves(problem: Problem): string {
-  return problem.kind === 'match' ? String(problem.bestKnownMoves) : '-';
+  if (problem.kind !== 'match') return '-';
+  // A reference that is only proof is listed with its length, and marked as no target.
+  return problem.target === 'none' ? `${problem.bestKnownMoves} (no target)` : String(problem.bestKnownMoves);
 }
 
 // Importing this file is what makes validate.ts able to check problems on these puzzles (see validateShared.ts).

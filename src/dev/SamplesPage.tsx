@@ -55,9 +55,8 @@ function SampleList() {
       <SampleCards samples={SAMPLE_PROBLEMS} reviewing={reviewing} replayingId={replayingId} setReplayingId={setReplayingId} />
       <h2>Other puzzles</h2>
       <p className="samples-note">
-        Samples of the three kinds of problem the other puzzles can have so far: reach a goal by turning the puzzle, say
-        whether a position is possible, and count how often a sequence must be repeated. They are here so that the pages
-        and cards for those puzzles can be tried before their first real problems are written.
+        The other puzzles have real problems now (numbers 61 to 83). These two samples show what none of those problems
+        uses yet: a goal that must be reached held as shown, and a goal in which only some stickers count.
       </p>
       <SampleCards samples={PUZZLE_SAMPLES} reviewing={reviewing} replayingId={replayingId} setReplayingId={setReplayingId} />
     </div>

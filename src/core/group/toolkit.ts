@@ -479,21 +479,139 @@ export function stateFromPicture(toolkit: GroupToolkit, colours: readonly string
 export function isPictureReachable(toolkit: GroupToolkit, colours: readonly string[]): boolean {
   const state = stateFromPicture(toolkit, colours);
   if (!state) return false;
-
-  // Reachable if some look-alike rearrangement of it is: its list, less one of theirs, is a reachable class.
-  const alike = lookAlikes(toolkit);
-  const { components, reachableClasses } = toolkit;
-  const [small, large] = alike.classes.size <= reachableClasses.size ? [alike.classes, reachableClasses] : [reachableClasses, alike.classes];
+  const test = pictureListTest(toolkit);
   return framings(toolkit, state).some((held) => {
     const vector = vectorIn(toolkit, held);
-    if (!vector) return false;
-    for (const code of small) {
-      const other = unpackVector(components, code);
+    return vector !== null && test(vector);
+  });
+}
+
+/**
+ * A test for a list of invariant numbers: can a state with these numbers be
+ * turned into one that turning reaches, by shuffling look-alike pieces and
+ * turning pieces unseen? That is, is the list a reachable one plus one that a
+ * look-alike rearrangement makes.
+ */
+function pictureListTest(toolkit: GroupToolkit): (vector: readonly number[]) => boolean {
+  const alike = lookAlikes(toolkit);
+  const { components, reachableClasses } = toolkit;
+  // Go through the shorter of the two lists of lists, and look the difference up in the longer.
+  const [small, large] = alike.classes.size <= reachableClasses.size ? [alike.classes, reachableClasses] : [reachableClasses, alike.classes];
+  const others = [...small].map((code) => unpackVector(components, code));
+  return (vector) => {
+    for (const other of others) {
       const difference = vector.map((value, i) => (value - other[i] + components[i].modulus) % components[i].modulus);
       if (large.has(packVector(components, difference))) return true;
     }
     return false;
-  });
+  };
+}
+
+/** One of the rules turning obeys, which a position breaks. */
+export type BrokenInvariant =
+  /**
+   * The pieces that are held still are not arranged as on the solved puzzle,
+   * however the puzzle is held. (On a cube with an odd number of layers these
+   * are the six face centres, which turning never moves against each other.)
+   */
+  | { readonly kind: 'frame'; readonly pieces: number; readonly stickers: number }
+  /**
+   * One of the invariant numbers: the total twist of the pieces of a
+   * move-orbit ("twist"), or whether their places have been shuffled by an odd
+   * number of exchanges ("sign"). `value` is what the position has; turning
+   * only gives `wanted`.
+   */
+  | {
+      readonly kind: 'sign' | 'twist';
+      readonly moveOrbit: number;
+      readonly modulus: number;
+      /** How many pieces the move-orbit has, and how many stickers each of them carries. */
+      readonly pieces: number;
+      readonly stickers: number;
+      readonly value: number;
+      readonly wanted: number;
+    };
+
+/**
+ * Why a picture cannot be reached by turning layers: the rules it breaks.
+ *
+ *   null   the picture is not the puzzle put together from its real pieces
+ *   []     nothing is broken: the picture can be reached
+ *   [...]  the invariant numbers that are off
+ *
+ * The answer is the smallest set of numbers that would have to be different
+ * for the picture to be reachable. Where two numbers are tied together (on a
+ * 3x3, the corners and the edges are shuffled by an odd number of exchanges
+ * together or not at all) and one of them is off, changing either would do, and
+ * both are named: it is the tie that is broken. If no change of one or two
+ * numbers is enough, every number that differs from the solved puzzle's is named.
+ */
+export function brokenInvariants(toolkit: GroupToolkit, colours: readonly string[]): BrokenInvariant[] | null {
+  const state = stateFromPicture(toolkit, colours);
+  if (!state) return null;
+  const { puzzle, components, moveOrbits, homePiece } = toolkit;
+  const vectors = framings(toolkit, state)
+    .map((held) => vectorIn(toolkit, held))
+    .filter((vector): vector is number[] => vector !== null);
+  if (vectors.length === 0) {
+    const reference = puzzle.reference.map((piece) => puzzle.pieces[piece]);
+    return [{ kind: 'frame', pieces: reference.length, stickers: reference[0]?.stickers.length ?? 0 }];
+  }
+  const test = pictureListTest(toolkit);
+  if (vectors.some(test)) return [];
+
+  // A number is described for all the pieces of its kind. Where one piece of a kind is held still (a corner
+  // of an even cube), the frame keeps its number apart from the others'; the rule is about them all together,
+  // so the pieces are counted together and the rule is named after the first of the parts.
+  const describe = (vector: readonly number[], component: number, wanted: number): BrokenInvariant => {
+    const { kind, modulus, moveOrbit } = components[component];
+    const { orbit, positions } = moveOrbits[moveOrbit];
+    const family = components.filter((other) => other.kind === kind && other.modulus === modulus && moveOrbits[other.moveOrbit].orbit === orbit);
+    const pieces = family.reduce((count, other) => count + moveOrbits[other.moveOrbit].positions.length, 0);
+    const first = Math.min(...family.map((other) => other.moveOrbit));
+    return { kind, moveOrbit: first, modulus, pieces, stickers: puzzle.pieces[homePiece[positions[0]]].stickers.length, value: vector[component], wanted };
+  };
+  /** Every way of changing `count` of the numbers of a list that makes it pass, as [component, new value] pairs. */
+  const repairs = (vector: readonly number[], count: number): [number, number][][] => {
+    const found: [number, number][][] = [];
+    const visit = (from: number, changed: [number, number][], current: number[]) => {
+      if (changed.length === count) {
+        if (test(current)) found.push(changed);
+        return;
+      }
+      for (let i = from; i < components.length; i++) {
+        for (let value = 0; value < components[i].modulus; value++) {
+          if (value === vector[i]) continue;
+          const next = [...current];
+          next[i] = value;
+          visit(i + 1, [...changed, [i, value]], next);
+        }
+      }
+    };
+    visit(0, [], [...vector]);
+    return found;
+  };
+
+  for (const count of [1, 2]) {
+    const broken = new Map<number, BrokenInvariant>();
+    for (const vector of vectors) {
+      for (const repair of repairs(vector, count)) {
+        for (const [component, wanted] of repair) if (!broken.has(component)) broken.set(component, describe(vector, component, wanted));
+      }
+    }
+    if (broken.size > 0) {
+      // The same rule may have been found through two of its parts: say it once.
+      const said = new Map<string, BrokenInvariant>();
+      for (const [, invariant] of [...broken].sort((a, b) => a[0] - b[0])) {
+        const key = invariant.kind === 'frame' ? 'frame' : `${invariant.kind} ${invariant.modulus} ${invariant.moveOrbit}`;
+        if (!said.has(key)) said.set(key, invariant);
+      }
+      return [...said.values()];
+    }
+  }
+  // More than two numbers are off: name every one that is not as on the solved puzzle.
+  const vector = vectors[0];
+  return vector.flatMap((value, component) => (value === 0 ? [] : [describe(vector, component, 0)]));
 }
 
 // --- Counting ----------------------------------------------------------------

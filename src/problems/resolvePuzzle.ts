@@ -12,8 +12,8 @@
  */
 import { isWholeTurn, type PuzzleMove } from '../core/frame';
 import { pictureGoalTest, sequenceOrder, type Held } from '../core/goals';
-import { isPictureReachable, stateFromPicture, type GroupToolkit } from '../core/group/toolkit';
-import { applyMoves, picture, solvedState, type Puzzle, type PuzzleState } from '../core/model';
+import { brokenInvariants, isPictureReachable, stateFromPicture, type BrokenInvariant, type GroupToolkit } from '../core/group/toolkit';
+import { applyMoves, isSolved, picture, solvedState, type Puzzle, type PuzzleState } from '../core/model';
 import type { Notation } from '../core/notation/cube';
 import type { Constraints } from '../engine';
 import { cubeKit } from '../puzzles/cubeKit';
@@ -119,6 +119,12 @@ export interface ResolvedPuzzleMatch {
   readonly isGoal: (state: PuzzleState) => boolean;
   /** True if the goal is simply "the puzzle solved". */
   readonly goalIsSolved: boolean;
+  /**
+   * False for a problem whose reference is only proof that it can be solved
+   * (`target: 'none'`): no move target is shown and the reference is never
+   * called the best known solution.
+   */
+  readonly showsTarget: boolean;
 }
 
 export function resolvePuzzleMatch(problem: MatchProblem): ResolvedPuzzleMatch {
@@ -142,6 +148,7 @@ export function resolvePuzzleMatch(problem: MatchProblem): ResolvedPuzzleMatch {
     constraints: problem.constraints,
     isGoal: pictureGoalTest(context.puzzle, goal, mask, held),
     goalIsSolved: problem.goal?.kind === 'solved' && mask.every((counts) => counts) && held === 'any',
+    showsTarget: problem.target !== 'none',
   };
 }
 
@@ -152,13 +159,59 @@ export interface ResolvedPuzzlePossible {
   readonly state: PuzzleState | null;
   /** The checker's verdict. False when `state` is null. */
   readonly reachable: boolean;
+  /** For a position that cannot be reached: the rules of the puzzle it breaks, as the checker works them out. Empty otherwise. */
+  readonly broken: readonly BrokenInvariant[];
 }
 
 export function resolvePuzzlePossible(problem: PossibleProblem): ResolvedPuzzlePossible {
   const context = puzzleContext(problem.puzzle);
   const position = pictureFromStickers(context, problem.position, 'A position');
   const state = stateFromPicture(context.toolkit, position);
-  return { context, position, state, reachable: state !== null && isPictureReachable(context.toolkit, position) };
+  const reachable = state !== null && isPictureReachable(context.toolkit, position);
+  return { context, position, state, reachable, broken: state !== null && !reachable ? (brokenInvariants(context.toolkit, position) ?? []) : [] };
+}
+
+/** "8 corners", "12 pieces with 2 stickers": the pieces a rule is about, counted, as the checker found them. */
+const piecesOf = (rule: BrokenInvariant) => `${rule.pieces} pieces with ${rule.stickers} ${rule.stickers === 1 ? 'sticker' : 'stickers'}`;
+
+/**
+ * A broken rule in the short form a problem stores in `breaks`. It is made
+ * only from what the checker computed, so two people cannot word it two ways.
+ */
+export function brokenRuleName(rule: BrokenInvariant): string {
+  if (rule.kind === 'frame') return `the ${piecesOf(rule)} that are held still`;
+  return rule.kind === 'twist' ? `the total twist of the ${piecesOf(rule)}` : `the shuffle of the ${piecesOf(rule)}`;
+}
+
+/** The rules a position breaks as one name: what `breaks` must say. */
+export function brokenRulesName(rules: readonly BrokenInvariant[]): string {
+  return rules.map(brokenRuleName).join(' and ');
+}
+
+/** What a cube's pieces with this many stickers are called. */
+const cubePieces = (rule: BrokenInvariant): string => {
+  if (rule.stickers === 3) return 'corners';
+  if (rule.stickers === 2) return rule.pieces === 12 ? 'middle edge pieces' : 'edge pieces of one kind';
+  return rule.kind === 'frame' ? 'pieces in the very middle of the faces' : 'centre pieces of one kind';
+};
+
+/**
+ * A broken rule in a sentence or two for the reader, with the numbers the
+ * checker computed. (The words for the pieces are a cube's; every puzzle in
+ * the registry so far is one.)
+ */
+export function brokenRuleSays(rule: BrokenInvariant): string {
+  const pieces = `${rule.pieces} ${cubePieces(rule)}`;
+  if (rule.kind === 'frame') {
+    return `The ${pieces} are fixed to the core: however the layers are turned, they never move against each other. In this position they are arranged in a way that no way of holding the cube gives.`;
+  }
+  if (rule.kind === 'twist' && rule.modulus === 2) {
+    return `Each of the ${pieces} sits in its place either the right way round or flipped. Every turn flips an even number of them, so the number that are flipped is always even. In this position it is odd.`;
+  }
+  if (rule.kind === 'twist') {
+    return `Each of the ${pieces} can sit in its place turned ${rule.modulus} ways. However the layers are turned, the turns of all ${rule.pieces} add up to a whole number of full turns. In this position they are off by ${rule.value} out of ${rule.modulus}.`;
+  }
+  return `Turning layers can only shuffle the ${pieces} in step with the other pieces: an exchange of two of them never comes alone. In this position it does.`;
 }
 
 export interface ResolvedPuzzleCycle {
@@ -175,6 +228,13 @@ export interface ResolvedPuzzleCycle {
    * a piece has been turned in a way that cannot be seen.
    */
   readonly looksTheSameAfter: number;
+  /**
+   * How many times it must be done, from solved, before the puzzle is solved
+   * by its own solved rule (however it is then held). A cycle problem is only
+   * acceptable when this is `order`: the answer must not depend on how it is
+   * judged.
+   */
+  readonly solvedAfter: number;
 }
 
 /** No sequence is repeated more often than this to find when the picture comes back. */
@@ -185,18 +245,19 @@ export function resolvePuzzleCycle(problem: CycleProblem): ResolvedPuzzleCycle {
   const { puzzle } = context;
   const sequence = context.notation.parse(problem.sequence);
   const order = sequenceOrder(puzzle, sequence);
-  // The picture comes back after a number of repeats that divides the order.
+  // The picture comes back, and the puzzle is solved again, after numbers of repeats that divide the order.
   let looksTheSameAfter = order;
+  let solvedAfter = order;
   if (order <= REPEAT_LIMIT) {
     const before = picture(puzzle, solvedState(puzzle)).join('');
     let state = solvedState(puzzle);
-    for (let repeat = 1; repeat <= order; repeat++) {
+    let [looks, solved] = [false, false];
+    for (let repeat = 1; repeat <= order && !(looks && solved); repeat++) {
       state = applyMoves(puzzle, state, sequence);
-      if (order % repeat === 0 && picture(puzzle, state).join('') === before) {
-        looksTheSameAfter = repeat;
-        break;
-      }
+      if (order % repeat !== 0) continue;
+      if (!solved && isSolved(puzzle, state)) [solved, solvedAfter] = [true, repeat];
+      if (!looks && picture(puzzle, state).join('') === before) [looks, looksTheSameAfter] = [true, repeat];
     }
   }
-  return { context, sequence, order, looksTheSameAfter };
+  return { context, sequence, order, looksTheSameAfter, solvedAfter };
 }

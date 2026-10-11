@@ -75,6 +75,8 @@ const LAZY_ONLY = [
   // The problems themselves: the first page has the generated index only (Step 1.8a).
   'problems/index.ts',
   'problems/tracks/3x3.ts',
+  'problems/tracks/4x4.ts',
+  'problems/data/4x4/69-one-flipped-edge.ts',
   'problems/data/01-one-twist-away.ts',
   'problems/data/60-mosaic-smiley.ts',
   'problems/indexBuilder.ts',
@@ -162,13 +164,15 @@ describe('problem data is fetched, never carried', () => {
   it('the loader reaches a track only by fetching it', () => {
     const reached = reachableFrom('problems/load.ts').files;
     expect([...reached].filter((file) => /^problems\/(data|tracks)\//.test(file))).toEqual([]);
-    // It does name the track file, in a dynamic import.
-    expect(readFileSync(join(SRC, 'problems/load.ts'), 'utf8')).toContain("import('./tracks/3x3')");
+    // It does name each track's file, in a dynamic import.
+    const loader = readFileSync(join(SRC, 'problems/load.ts'), 'utf8');
+    for (const track of ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7']) expect(loader).toContain(`import('./tracks/${track}')`);
   });
 
   it('the walk does see the problems where they really are imported', () => {
     const all = reachableFrom('problems/index.ts').files;
     expect(all).toContain('problems/tracks/3x3.ts');
-    expect([...all].filter((file) => file.startsWith('problems/data/'))).toHaveLength(60);
+    for (const track of ['2x2', '3x3', '4x4', '5x5', '6x6', '7x7']) expect(all).toContain(`problems/tracks/${track}.ts`);
+    expect([...all].filter((file) => file.startsWith('problems/data/'))).toHaveLength(83);
   });
 });

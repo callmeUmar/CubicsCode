@@ -105,6 +105,7 @@ const possibleNo: PossibleProblem = {
   tags: ['Impossible or not?'],
   position: stickersWithTwistedCorner(4, 'Rw U'),
   answer: 'impossible',
+  breaks: 'the total twist of the 8 pieces with 3 stickers',
   explanation: 'One corner is twisted.',
   provenance: provenance('position'),
 };
@@ -115,6 +116,7 @@ const possibleYes: PossibleProblem = {
   number: 805,
   position: stickersAfter(4, "Rw U 2F'"),
   answer: 'possible',
+  breaks: undefined,
   referenceSolution: "2F U' Rw'",
   provenance: provenance('position', 'reference'),
 };
@@ -425,9 +427,10 @@ describe('match on other puzzles: optimality and level', () => {
 
 describe('possible on other puzzles', () => {
   it('the answer is the checker\'s, never the stored one', () => {
-    expect(computedAnswer(possibleNo)).toBe('impossible');
+    // An impossible position is listed with the rule it breaks, which the checker works out.
+    expect(computedAnswer(possibleNo)).toBe('impossible: breaks the total twist of the 8 pieces with 3 stickers');
     expect(computedAnswer(possibleYes)).toBe('possible');
-    expect(computedAnswer({ ...possibleNo, answer: 'possible' })).toBe('impossible');
+    expect(computedAnswer({ ...possibleNo, answer: 'possible' })).toBe('impossible: breaks the total twist of the 8 pieces with 3 stickers');
     expect(reasonsFor(possibleNo, { answer: 'possible' })).toEqual(['the stored answer is "possible", but the checker says this position cannot be reached by turning the puzzle']);
     expect(reasonsFor(possibleYes, { answer: 'impossible' })).toContain(
       'the stored answer is "impossible", but the checker says this position can be reached by turning the puzzle',
@@ -443,7 +446,7 @@ describe('possible on other puzzles', () => {
     const swapped = Uint16Array.from({ length: solved.length }, (_, piece) =>
       piece === corners[0].index ? solved[corners[1].index] : piece === corners[1].index ? solved[corners[0].index] : solved[piece],
     );
-    expect(computedAnswer({ ...possibleNo, position: picture(puzzle, swapped).join('') })).toBe('possible');
+    expect(computedAnswer({ ...possibleNo, breaks: undefined, position: picture(puzzle, swapped).join('') })).toBe('possible');
   });
 
   it('the position must be readable, made of real pieces, and not already solved', () => {
@@ -480,12 +483,23 @@ describe('cycle on other puzzles', () => {
     expect(computedAnswer({ ...cycle4, sequence: 'R M' })).toBe('?');
   });
 
-  it('when the puzzle looks the same sooner than every piece is back, the summary says so', () => {
-    // R U on a 5x5: after 105 repeats it looks as it did, but two face centres are then a quarter turn round.
+  it('a sequence that looks solved before every piece is back is refused: the answer must not depend on how it is judged', () => {
+    // R U on a 5x5: after 105 repeats it is solved to look at, but two face centres are then a quarter turn round,
+    // and every piece is back only after 420.
     const five: CycleProblem = { ...cycle4, id: 'fixture-cycle-5x5', number: 830, puzzle: '5x5', sequence: 'R U' };
-    expect(validateProblem(five)).toEqual([]);
+    expect(validateProblem(five)).toEqual([
+      'the 5x5 cube is solved again after doing the sequence 105 times, but every piece is back in its own place only after 420; a cycle problem must have one answer however it is judged',
+    ]);
     expect(orderByRepeating('R U')).toBe(105);
-    expect(computedAnswer(five)).toBe('420 (looks the same after 105)');
+    expect(computedAnswer(five)).toBe('420 (solved after 105)');
+    // The same two turns on the 2x2, and the same idea with wide turns on the 5x5, have one answer and pass.
+    expect(validateProblem({ ...five, puzzle: '2x2' })).toEqual([]);
+    expect(computedAnswer({ ...five, puzzle: '2x2' })).toBe('15');
+    expect(validateProblem({ ...five, sequence: 'Rw U' })).toEqual([]);
+    // Two halves of an axis turned the same way are a turn of the whole cube: solved at once, pieces back after four.
+    expect(validateProblem({ ...cycle4, sequence: "Rw Lw'" })).toEqual([
+      'the 4x4 cube is solved again after doing the sequence 1 time, but every piece is back in its own place only after 4; a cycle problem must have one answer however it is judged',
+    ]);
     // On a 4x4 nothing turns unseen, but centres that look alike change places.
     const swap: CycleProblem = { ...cycle4, sequence: '2R' };
     expect(computedAnswer(swap)).toBe('4');

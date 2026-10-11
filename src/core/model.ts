@@ -77,6 +77,11 @@ export interface Puzzle extends PuzzleFrame {
   readonly poseLayer: readonly Uint8Array[];
   /** `stickerPlaces[piece][rotation number * stickers + sticker]`: the place that sticker is shown at. */
   readonly stickerPlaces: readonly Uint16Array[];
+  /**
+   * The pieces held still when the puzzle is studied or solved, so that turning
+   * the whole puzzle in space does not count as a change (see PuzzleGeometry).
+   */
+  readonly reference: readonly number[];
 }
 
 /**
@@ -164,7 +169,13 @@ export function buildPuzzle(
     throw new Error(`The pieces carry ${stickerTotal} stickers but there are ${geometry.sites.length} sticker places.`);
   }
 
-  return { ...frame, pieces, orbits, poseCount, poseLayer, stickerPlaces };
+  const reference = geometry.reference.map((home) => {
+    const piece = pieceAt.get(vecKey(home));
+    if (piece === undefined) throw new Error(`The reference names ${vecKey(home)}, where there is no piece.`);
+    return piece;
+  });
+
+  return { ...frame, pieces, orbits, poseCount, poseLayer, stickerPlaces, reference };
 }
 
 // --- States and moves --------------------------------------------------------
@@ -199,6 +210,24 @@ export function applyMove(puzzle: Puzzle, state: PuzzleState, move: PuzzleMove):
     }
   }
   return next;
+}
+
+/**
+ * A move as a shuffle of all the poses: `table[pose]` is the pose a piece with
+ * that pose has after the move. Applying a move to a state looks each piece up
+ * in this table; the group tools work with the whole table.
+ */
+export function poseTable(puzzle: Puzzle, move: PuzzleMove): Uint16Array {
+  checkMove(puzzle, move);
+  const size = puzzle.rotations.size;
+  const layerOf = puzzle.poseLayer[move.axis];
+  const turned = puzzle.rotations.product[puzzle.turnRotation[move.axis][move.turns]];
+  return Uint16Array.from({ length: puzzle.poseCount }, (_, pose) => {
+    const layer = layerOf[pose];
+    if (layer < move.from || layer > move.to) return pose;
+    const rotation = pose % size;
+    return pose - rotation + turned[rotation];
+  });
 }
 
 /** Apply moves one after another, returning a new state. */

@@ -7,6 +7,8 @@ export * from './vectors';
 export * from './rotations';
 export * from './geometry';
 export * from './model';
+export * from './random';
+export * from './group';
 export * from './shapes/cube';
 export * from './notation/cube';
 export { CUBE_DESCRIPTIONS, CUBE_SIZES, cubeDescription, cubeFrame, cubePuzzle, type CubeDescription } from './puzzles/cubes';

@@ -54,4 +54,11 @@ export interface PuzzleGeometry {
   readonly axes: readonly AxisGeometry[];
   /** Every sticker place, in the order pictures use. */
   readonly sites: readonly StickerSite[];
+  /**
+   * The homes of the pieces to hold still when the puzzle is studied or solved,
+   * so that turning the whole puzzle in space does not count as a change. On a
+   * cube with an odd number of layers these are the six face centres; on one
+   * with an even number, where nothing stays put, one corner.
+   */
+  readonly reference: readonly Vec3[];
 }

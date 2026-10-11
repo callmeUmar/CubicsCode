@@ -869,3 +869,69 @@ and its label; and the identity of the (?) puzzles.
 - Approved ("go for next step"). The owner committed the work as 90088b0
   ("Step 1.2"); it is recorded as
   "Stage 3 – Step 1.2: Move the 3x3 track onto the core".
+
+### 2026-10-10 – Step 1.3: Group toolkit
+
+- Go-ahead: "go for next step".
+- New in `src/core`:
+  - `group/chain.ts`: Schreier-Sims (Knuth's incremental form): the exact number of
+    rearrangements a set of moves can make, and whether one rearrangement is among
+    them. Exact, no randomness. For tests and scripts only.
+  - `group/toolkit.ts`: the toolkit. The puzzle is studied with its reference pieces
+    held (six face centres on odd cubes, one corner on even ones). From the moves
+    alone it works out the move-orbits, the invariants (a sign and a twist total per
+    orbit), the classes the moves can reach, the pieces that look alike and the turns
+    that cannot be seen, and from those: state counts, `isReachable` (exact states),
+    `isPictureReachable` (pictures, with look-alikes), `verifyCompleteness`, and
+    `randomState` (seedable, uniform).
+  - `group/permutation.ts`, `random.ts` (the seeded generator, now one copy for the
+    core), `testing/randomStateSuite.ts` (the random-state part of the puzzle suite),
+    `testing/assemblies.ts`.
+  - `geometry.ts`, `shapes/cube.ts`, `model.ts`: a puzzle now names its reference
+    pieces; `poseTable` gives a move as a shuffle of all poses.
+- `npm run test:slow` now exists: `vitest.slow.config.ts` runs files named
+  `*.slow.ts` (one line added to `tsconfig.json` and one to `package.json`).
+  `npm run counts` prints the table below with how each number was found.
+- State counts, all computed. "Identical" counts every piece and every turn as
+  different, with the reference held; "pictures" is what can be seen.
+
+  | Size | Identical states | Reachable rearrangements that look solved | Pictures |
+  |---|---|---|---|
+  | 2x2 | 3,674,160 | 1 | 3,674,160 |
+  | 3x3 | 88,580,102,706,155,225,088,000 | 2,048 | 43,252,003,274,489,856,000 |
+  | 4x4 | about 7.072 x 10^53 | 95,551,488 | 7,401,196,841,564,901,869,874,093,974,498,574,336,000,000,000 |
+  | 5x5 | about 5.289 x 10^93 | 18,698,417,887,260,966,912 | about 2.829 x 10^74 |
+  | 6x6 | about 1.310 x 10^148 | about 8.336 x 10^31 | about 1.572 x 10^116 |
+  | 7x7 | about 3.039 x 10^211 | about 1.559 x 10^51 | about 1.950 x 10^160 |
+
+  How: identical states = arrangements per class (from the orbit sizes) times the
+  number of reachable classes (from the moves). That can only be too large.
+  Schreier-Sims on the same moves can only be too small. The two are equal for all
+  six sizes, so both are exact. Pictures = identical states divided by the reachable
+  rearrangements that still look solved. Whole-puzzle rotations are counted once by
+  holding the reference; turning every layer gives exactly 24 times as many states.
+- Independent checks that agree: every 2x2 state listed one by one (3,674,160); the
+  sticker shuffles, a separate derivation, give the same identical-state counts for
+  all six sizes; the formulas printed on Wikipedia give the same picture counts;
+  Stage 2's "one in twelve" gives the same 3x3 count.
+- Tests: 109 new in `npm test` (877 in all, 22 s): the chain on small groups; the
+  random-state suite for each size (completeness, random states verified against
+  the chain, seedable, checker against the chain on states made by turning and on
+  300 random reassemblies); invariants, counts, look-alikes; and the comparison with
+  the Stage 2 checker (1,000 random reassemblies with both answers occurring, 1,000
+  random states, the four impossible changes). 15 in `npm run test:slow` (28 s).
+  Eight deliberate breakages were tried; seven were caught, and the eighth turned out
+  not to change behaviour (the lowest level of a chain is always trivial).
+- One test of mine was wrong and was corrected, not the code: it compared "reachable,
+  however the puzzle is held" with "in the group of the frame moves". Those differ
+  when the held corner of an even cube is itself twisted. The test now asks the chain
+  about all 24 ways of holding the state.
+- Two things from the spike prototype were fixed on the way: its random draw from a
+  chain multiplied the samples in the wrong order, and its listing of look-alike
+  classes took 10 s on the 7x7 (now 0.1 s).
+- Checks: `npm test` 877 passed in 34 files; `npm run test:slow` 15 passed;
+  `npm run validate` exit 0, all 60; `npm run build` passes, first load 419.88 kB
+  (+0.06 kB: the cube shape now names its reference). The toolkit is not in the app
+  bundle. No existing test was edited.
+- Not committed; waiting for approval. Step 1.4 has not been started. It needs two
+  of the open decisions: K2 (the metric) and K7 (the solver for 4x4 to 7x7).

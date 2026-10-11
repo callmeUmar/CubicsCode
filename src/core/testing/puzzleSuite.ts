@@ -28,18 +28,9 @@ import {
   type PuzzleState,
 } from '../model';
 import type { Notation } from '../notation/cube';
+import { seededRandom } from '../random';
 
-/** Small deterministic random number generator (mulberry32), so every run tests the same sequences. */
-export function seededRandom(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { seededRandom };
 
 /** A random sequence of moves of the puzzle: any block of layers of any axis, by any number of steps. */
 export function randomMoves(puzzle: Puzzle, random: () => number, length: number): PuzzleMove[] {

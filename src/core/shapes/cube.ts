@@ -101,5 +101,11 @@ export function cubeGeometry(size: number): PuzzleGeometry {
     step: quarterTurn(index as 0 | 1 | 2),
   }));
 
-  return { pieces, axes, sites };
+  // What to hold still. With an odd number of layers the six face centres never leave their places when a
+  // face or any layer but the middle one turns, so they are held. With an even number there are no such
+  // pieces, and one corner is held instead: the one at the left, bottom, back.
+  const reference: Vec3[] =
+    size % 2 === 1 ? CUBE_FACES.map((face) => CUBE_FACE_NORMAL[face].map((v) => v * edge) as unknown as Vec3) : [[-edge, -edge, -edge]];
+
+  return { pieces, axes, sites, reference };
 }

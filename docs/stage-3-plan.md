@@ -870,7 +870,7 @@ and its label; and the identity of the (?) puzzles.
   ("Step 1.2"); it is recorded as
   "Stage 3 – Step 1.2: Move the 3x3 track onto the core".
 
-### 2026-10-10 – Step 1.3: Group toolkit
+### 2026-10-10 – Step 1.3: Group toolkit (approved)
 
 - Go-ahead: "go for next step".
 - New in `src/core`:
@@ -933,5 +933,10 @@ and its label; and the identity of the (?) puzzles.
   `npm run validate` exit 0, all 60; `npm run build` passes, first load 419.88 kB
   (+0.06 kB: the cube shape now names its reference). The toolkit is not in the app
   bundle. No existing test was edited.
-- Not committed; waiting for approval. Step 1.4 has not been started. It needs two
-  of the open decisions: K2 (the metric) and K7 (the solver for 4x4 to 7x7).
+- Approved ("Go for it"). The owner committed the work as 150f96f ("Step 1.3"); it
+  is recorded as "Stage 3 – Step 1.3: Group toolkit".
+- Decided with that reply, as the report had said it would be read: K2, the metric
+  for cubes is the block turn metric (one block of neighbouring layers, turned by
+  any amount, is one move; turning every layer is a whole-puzzle turn and counts
+  0); K7, the solver for 4x4 to 7x7 is the three-pieces-at-a-time solver, labelled
+  "reference".

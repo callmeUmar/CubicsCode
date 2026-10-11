@@ -1359,7 +1359,7 @@ and its label; and the identity of the (?) puzzles.
   reference is the scramble reversed, and three more requirements (what "proven"
   is judged against, impossible answers naming their invariant, titles).
 
-### 2026-10-11 – Step 1.8a: Problem index and lazy problem data
+### 2026-10-11 – Step 1.8a: Problem index and lazy problem data (approved)
 
 - Go-ahead: the owner's reply to the proposed list, kept as written under Step 1.8.
 - Measured first, with a new dev script, `npm run bundle-report`
@@ -1419,3 +1419,6 @@ and its label; and the identity of the (?) puzzles.
   left; not measured, a replacement needs a new dependency); the router (38.29 kB,
   about 36 kB with a small one of our own; estimate); loading the gallery route on
   demand (34.55 kB, measured in a scratch build: 277.99 kB).
+- Approved ("Go for it"). The owner committed the work as 5bd4dc9 ("Step 1.8a").
+  Recorded as "Stage 3 – Step 1.8a: Problem index and lazy problem data". The
+  first load of 312.54 kB is the baseline for R9 from here on.

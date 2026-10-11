@@ -5,8 +5,8 @@
  * orbits, moves and sticker order) is worked out from that by the cube shape
  * and the shared model.
  */
+import { buildFrame, type PuzzleFrame } from '../frame';
 import { buildPuzzle, type Puzzle } from '../model';
-import { cubeNotation, type Notation } from '../notation/cube';
 import { cubeGeometry } from '../shapes/cube';
 
 export interface CubeDescription {
@@ -25,6 +25,22 @@ export function cubeDescription(size: number): CubeDescription {
 
 export const CUBE_DESCRIPTIONS: readonly CubeDescription[] = CUBE_SIZES.map(cubeDescription);
 
+const frames = new Map<number, PuzzleFrame>();
+
+/**
+ * The frame of the cube of a given size: its layers and sticker places, without
+ * its pieces. Built once and then reused. The 3x3 engine uses only this.
+ */
+export function cubeFrame(size: number): PuzzleFrame {
+  let frame = frames.get(size);
+  if (!frame) {
+    const description = cubeDescription(size);
+    frame = buildFrame(description.id, description.name, cubeGeometry(description.size));
+    frames.set(size, frame);
+  }
+  return frame;
+}
+
 const built = new Map<number, Puzzle>();
 
 /** The cube of a given size. Built once and then reused. */
@@ -32,10 +48,8 @@ export function cubePuzzle(size: number): Puzzle {
   let puzzle = built.get(size);
   if (!puzzle) {
     const description = cubeDescription(size);
-    puzzle = buildPuzzle(description.id, description.name, cubeGeometry(description.size));
+    puzzle = buildPuzzle(description.id, description.name, cubeGeometry(description.size), cubeFrame(size));
     built.set(size, puzzle);
   }
   return puzzle;
 }
-
-export { cubeNotation, type Notation };

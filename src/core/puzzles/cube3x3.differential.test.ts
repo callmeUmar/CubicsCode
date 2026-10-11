@@ -1,26 +1,18 @@
 /**
- * The 3x3 built by the core against the 3x3 engine the site runs on today
- * (src/engine): the same sticker numbering, the same 18 face turns, and the
- * same sticker states after random sequences of face turns.
+ * The 3x3 built by the core against the 3x3 engine as it was before Stage 3:
+ * the same sticker numbering, the same 18 face turns, and the same sticker
+ * states after random sequences of face turns.
  *
- * The two share no code. The engine derives its tables in src/engine/moves.ts
- * from src/engine/layout.ts; the core derives its own from the cube shape.
+ * The two share no code. The old engine derived its tables from its own layout
+ * table; the core derives its own from the cube shape. Since Step 1.2 the old
+ * derivation lives on, frozen, in src/oracle/engine3x3, and that is what this
+ * test compares with. (src/engine itself now takes its tables from the core, so
+ * comparing with it would compare the core with itself.) Notation, scrambles
+ * and printing still come from src/engine: they never depended on the tables.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  FACES,
-  MOVE_TABLES,
-  STICKERS,
-  applyMove as engineApplyMove,
-  formatMove,
-  parseMoves,
-  randomScramble,
-  seededRandom,
-  solvedState as engineSolved,
-  stateToString,
-  type Move,
-  type Turns,
-} from '../../engine';
+import { formatMove, parseMoves, randomScramble, seededRandom, solvedState as engineSolved, stateToString, type Move, type Turns } from '../../engine';
+import { FACES, MOVE_TABLES, STICKERS, applyMove as engineApplyMove } from '../../oracle/engine3x3';
 import { applyMove, cubeNotation, cubePuzzle, picture, solvedState, stickerTable, type PuzzleMove } from '..';
 
 const puzzle = cubePuzzle(3);
@@ -31,7 +23,7 @@ const toCore = (move: Move): PuzzleMove => notation.parse(formatMove(move))[0];
 
 const EVERY_FACE_TURN: readonly Move[] = FACES.flatMap((face) => ([1, 2, 3] as Turns[]).map((turns) => ({ face, turns })));
 
-describe('core 3x3 against the existing 3x3 engine', () => {
+describe('core 3x3 against the 3x3 engine as it was before Stage 3', () => {
   it('numbers the stickers the same way', () => {
     expect(puzzle.sites.length).toBe(STICKERS.length);
     puzzle.sites.forEach((site, index) => {

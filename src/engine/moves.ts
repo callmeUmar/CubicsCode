@@ -1,70 +1,36 @@
 /**
  * Move tables.
  *
- * A face turn is a permutation of the 54 stickers. Instead of writing the six
- * permutations out by hand, they are derived from the 3D layout: a clockwise
- * quarter turn of a face rotates every sticker in that layer by 90 degrees
- * about the face's axis, and each rotated sticker lands exactly where another
- * sticker used to be.
+ * A face turn is a permutation of the 54 stickers. The six permutations are not
+ * written out by hand, and since Stage 3 they are not worked out here either:
+ * they are the sticker tables of the 3x3 that the shared core builds from its
+ * description (src/core). The core turns a layer by rotating every sticker
+ * place in it about the layer's axis and seeing where each one lands.
  *
  * Tables are stored as `source[dest]`: after the move, the sticker at index
  * `dest` is the one that was at index `source[dest]`.
  */
+import { stickerTable } from '../core/frame';
+import { rotate } from '../core/vectors';
+import { CORE_CUBE, toCoreMove } from './core3x3';
 import { FACES, type CubeState, type Face, type Move, type Turns } from './types';
-import { STICKERS, inLayer, type Vec3 } from './layout';
+import type { Vec3 } from './layout';
 
 /**
  * Rotate a vector by a quarter turn, clockwise as seen from outside `face`.
  * (Clockwise seen from outside is -90 degrees about the outward axis.)
  */
-export function rotateQuarter([x, y, z]: Vec3, face: Face): Vec3 {
-  switch (face) {
-    case 'R':
-      return [x, z, -y];
-    case 'L':
-      return [x, -z, y];
-    case 'U':
-      return [-z, y, x];
-    case 'D':
-      return [z, y, -x];
-    case 'F':
-      return [y, -x, z];
-    case 'B':
-      return [-y, x, z];
-  }
-}
-
-/** One number per (cubie, normal) pair, used to find the sticker at a 3D spot. */
-function spotKey(cubie: Vec3, normal: Vec3): number {
-  const pack = ([x, y, z]: Vec3) => (x + 1) * 9 + (y + 1) * 3 + (z + 1);
-  return pack(cubie) * 27 + pack(normal);
-}
-
-const INDEX_AT_SPOT = new Map(STICKERS.map((s) => [spotKey(s.cubie, s.normal), s.index]));
-
-function buildQuarterTurn(face: Face): number[] {
-  const source = STICKERS.map((s) => s.index);
-  for (const s of STICKERS) {
-    if (!inLayer(s.cubie, face)) continue;
-    const dest = INDEX_AT_SPOT.get(spotKey(rotateQuarter(s.cubie, face), rotateQuarter(s.normal, face)));
-    if (dest === undefined) throw new Error(`No sticker found after turning ${face}`);
-    source[dest] = s.index;
-  }
-  return source;
-}
-
-function compose(first: readonly number[], second: readonly number[]): number[] {
-  // Applying `first` then `second`: the sticker ending at i came from first[second[i]].
-  return second.map((i) => first[i]);
+export function rotateQuarter(v: Vec3, face: Face): Vec3 {
+  const move = toCoreMove({ face, turns: 1 });
+  const [x, y, z] = rotate(CORE_CUBE.rotations.elements[CORE_CUBE.turnRotation[move.axis][move.turns]], v);
+  // Adding zero turns a "minus zero" into a plain zero.
+  return [x + 0, y + 0, z + 0];
 }
 
 function buildTables(): Record<Face, Record<Turns, readonly number[]>> {
+  const table = (face: Face, turns: Turns) => Array.from(stickerTable(CORE_CUBE, toCoreMove({ face, turns })));
   const tables = {} as Record<Face, Record<Turns, readonly number[]>>;
-  for (const face of FACES) {
-    const quarter = buildQuarterTurn(face);
-    const half = compose(quarter, quarter);
-    tables[face] = { 1: quarter, 2: half, 3: compose(half, quarter) };
-  }
+  for (const face of FACES) tables[face] = { 1: table(face, 1), 2: table(face, 2), 3: table(face, 3) };
   return tables;
 }
 

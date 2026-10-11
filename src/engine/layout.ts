@@ -24,32 +24,21 @@
  *
  * Each sticker also has a place in 3D: the cubie it is glued to and the
  * direction it faces. Axes: +x = right (R), +y = up (U), +z = front (F).
- * Cubie coordinates are -1, 0 or 1 on each axis. The move tables in moves.ts
- * and the 3D renderer are both derived from this one table.
+ * Cubie coordinates are -1, 0 or 1 on each axis.
+ *
+ * None of this is written out here any more. The numbering and the places are
+ * those of the 3x3 that the shared core builds (src/core/shapes/cube.ts, whose
+ * sticker order for a cube of any size is the one drawn above). This file hands
+ * them on in the 3x3 engine's own terms.
  */
+import { CUBE_FACE_NORMAL, cubeStickerIndex } from '../core/shapes/cube';
+import { CORE_CUBE } from './core3x3';
 import { FACES, STICKER_COUNT, type Face } from './types';
 
 export type Vec3 = readonly [number, number, number];
 
 /** Outward direction of each face. */
-export const FACE_NORMAL: Record<Face, Vec3> = {
-  U: [0, 1, 0],
-  R: [1, 0, 0],
-  F: [0, 0, 1],
-  D: [0, -1, 0],
-  L: [-1, 0, 0],
-  B: [0, 0, -1],
-};
-
-/** Cubie position of the sticker at (row, col) on each face of the net above. */
-const FACE_GRID: Record<Face, (row: number, col: number) => Vec3> = {
-  U: (r, c) => [c - 1, 1, r - 1],
-  R: (r, c) => [1, 1 - r, 1 - c],
-  F: (r, c) => [c - 1, 1 - r, 1],
-  D: (r, c) => [c - 1, -1, 1 - r],
-  L: (r, c) => [-1, 1 - r, c - 1],
-  B: (r, c) => [1 - c, 1 - r, -1],
-};
+export const FACE_NORMAL: Record<Face, Vec3> = CUBE_FACE_NORMAL;
 
 export interface StickerInfo {
   readonly index: number;
@@ -63,15 +52,22 @@ export interface StickerInfo {
 }
 
 export function stickerIndex(face: Face, row: number, col: number): number {
-  return FACES.indexOf(face) * 9 + row * 3 + col;
+  return cubeStickerIndex(3, face, row, col);
 }
 
-export const STICKERS: readonly StickerInfo[] = Array.from({ length: STICKER_COUNT }, (_, index) => {
-  const face = FACES[Math.floor(index / 9)];
-  const row = Math.floor((index % 9) / 3);
-  const col = index % 3;
-  return { index, face, row, col, cubie: FACE_GRID[face](row, col), normal: FACE_NORMAL[face] };
-});
+if (CORE_CUBE.sites.length !== STICKER_COUNT) throw new Error('The core 3x3 does not have 54 sticker places.');
+
+/** The core measures in half cubies, so that cubes with an even number of layers also sit on whole numbers. */
+const halved = ([x, y, z]: Vec3): Vec3 => [x / 2, y / 2, z / 2];
+
+export const STICKERS: readonly StickerInfo[] = CORE_CUBE.sites.map((site, index) => ({
+  index,
+  face: site.face as Face,
+  row: Math.floor((index % 9) / 3),
+  col: index % 3,
+  cubie: halved(site.position),
+  normal: site.normal,
+}));
 
 export type PieceKind = 'center' | 'edge' | 'corner';
 

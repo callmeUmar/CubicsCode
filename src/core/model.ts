@@ -24,9 +24,18 @@
  *
  * Nothing in this file knows about cubes. It is built from a PuzzleGeometry.
  */
-import type { PuzzleGeometry, StickerGeometry, StickerSite } from './geometry';
-import { closeRotations, type RotationGroup } from './rotations';
-import { dot, rotate, sameVec, vecKey, type Vec3 } from './vectors';
+import {
+  buildFrame,
+  checkMove,
+  layerAt,
+  siteFinder,
+  type PuzzleFrame,
+  type PuzzleMove,
+} from './frame';
+import type { PuzzleGeometry, StickerGeometry } from './geometry';
+import { rotate, sameVec, vecKey, type Vec3 } from './vectors';
+
+export * from './frame';
 
 export interface Piece {
   readonly index: number;
@@ -49,33 +58,6 @@ export interface Orbit {
   readonly stickersPerPiece: number;
 }
 
-export interface Axis {
-  readonly index: number;
-  readonly name: string;
-  readonly direction: Vec3;
-  readonly layerCount: number;
-  /** Degrees in one step of a turn. */
-  readonly turnAngle: number;
-  /** Steps in a full turn: 360 divided by the turn angle. */
-  readonly order: number;
-}
-
-/**
- * One move: a block of neighbouring layers of one axis, turned together.
- *
- * Layers are numbered from 0 at the negative end of the axis. `turns` counts
- * steps clockwise as seen from the positive end, from 1 to one less than the
- * axis's order. A block of every layer is a turn of the whole puzzle.
- */
-export interface PuzzleMove {
-  readonly axis: number;
-  /** First layer of the block. */
-  readonly from: number;
-  /** Last layer of the block (the same as `from` for a single layer). */
-  readonly to: number;
-  readonly turns: number;
-}
-
 /**
  * One pose per piece. States are never changed in place: every function that
  * moves a puzzle returns a new state.
@@ -85,64 +67,30 @@ export interface PuzzleState {
   readonly [piece: number]: number;
 }
 
-export interface Puzzle {
-  readonly id: string;
-  readonly name: string;
-  /** Every way the whole puzzle can be turned in space. */
-  readonly rotations: RotationGroup;
+/** A puzzle: a frame with its pieces in it. */
+export interface Puzzle extends PuzzleFrame {
   readonly pieces: readonly Piece[];
   readonly orbits: readonly Orbit[];
-  readonly axes: readonly Axis[];
   /** Number of poses in all: orbits times rotations. */
   readonly poseCount: number;
-  /** Every sticker place, in the order pictures use. */
-  readonly sites: readonly StickerSite[];
   /** `poseLayer[axis][pose]`: the layer of that axis a piece with this pose is in. */
   readonly poseLayer: readonly Uint8Array[];
-  /** `turnRotation[axis][steps]`: the rotation made by that many steps of the axis. */
-  readonly turnRotation: readonly Uint8Array[];
   /** `stickerPlaces[piece][rotation number * stickers + sticker]`: the place that sticker is shown at. */
   readonly stickerPlaces: readonly Uint16Array[];
-  /** Which layer of an axis a sticker place is in. */
-  readonly siteLayer: readonly Uint8Array[];
-  /** `siteAfter[rotation][site]`: the place a sticker at `site` is carried to by that rotation. */
-  readonly siteAfter: readonly Uint16Array[];
 }
 
-/** The layer of an axis that a position is in: the number of cuts below it. */
-function layerAt(position: Vec3, direction: Vec3, cuts: readonly number[]): number {
-  const height = dot(direction, position);
-  let layer = 0;
-  for (const cut of cuts) {
-    if (height === cut) throw new Error(`A piece sits exactly on a cut at ${vecKey(position)}; the description is wrong.`);
-    if (height > cut) layer++;
-  }
-  return layer;
-}
-
-/** Build the model of a puzzle from its geometry. */
-export function buildPuzzle(id: string, name: string, geometry: PuzzleGeometry): Puzzle {
-  const rotations = closeRotations(geometry.axes.map((axis) => axis.step));
+/**
+ * Build the model of a puzzle from its geometry. Pass the puzzle's frame if it
+ * has been built already; otherwise it is built here.
+ */
+export function buildPuzzle(
+  id: string,
+  name: string,
+  geometry: PuzzleGeometry,
+  frame: PuzzleFrame = buildFrame(id, name, geometry),
+): Puzzle {
+  const { rotations } = frame;
   const size = rotations.size;
-
-  // --- Axes: the order of a turn comes from its angle, and the matrix must agree with it.
-  const axes: Axis[] = geometry.axes.map((axis, index) => {
-    const order = 360 / axis.turnAngle;
-    if (!Number.isInteger(order) || order < 2) throw new Error(`Axis ${axis.name}: a turn of ${axis.turnAngle} degrees never comes back round.`);
-    return { index, name: axis.name, direction: axis.direction, layerCount: axis.cuts.length + 1, turnAngle: axis.turnAngle, order };
-  });
-  const turnRotation = geometry.axes.map((axis, a) => {
-    const step = rotations.indexOf(axis.step);
-    const powers = new Uint8Array(axes[a].order);
-    for (let steps = 1; steps < powers.length; steps++) {
-      powers[steps] = rotations.product[step][powers[steps - 1]];
-      if (powers[steps] === 0) throw new Error(`Axis ${axis.name}: ${steps} steps already make a full turn, but its angle says ${axes[a].order}.`);
-    }
-    if (rotations.product[step][powers[powers.length - 1]] !== 0) {
-      throw new Error(`Axis ${axis.name}: ${axes[a].order} steps do not make a full turn.`);
-    }
-    return powers;
-  });
 
   // --- Pieces and orbits. An orbit is found by turning one piece every possible way.
   const pieceAt = new Map(geometry.pieces.map((piece, index) => [vecKey(piece.home), index]));
@@ -196,13 +144,7 @@ export function buildPuzzle(id: string, name: string, geometry: PuzzleGeometry):
   });
 
   // --- The picture: where each sticker of each piece shows, for each pose of the piece.
-  const siteAt = new Map(geometry.sites.map((site, index) => [`${vecKey(site.position)}|${vecKey(site.normal)}`, index]));
-  if (siteAt.size !== geometry.sites.length) throw new Error('Two sticker places are the same.');
-  const siteOf = (position: Vec3, normal: Vec3): number => {
-    const site = siteAt.get(`${vecKey(position)}|${vecKey(normal)}`);
-    if (site === undefined) throw new Error(`There is no sticker place at ${vecKey(position)} facing ${vecKey(normal)}.`);
-    return site;
-  };
+  const siteOf = siteFinder(geometry.sites);
   const stickerPlaces = pieces.map((piece) => {
     const count = piece.stickers.length;
     const places = new Uint16Array(size * count);
@@ -222,12 +164,7 @@ export function buildPuzzle(id: string, name: string, geometry: PuzzleGeometry):
     throw new Error(`The pieces carry ${stickerTotal} stickers but there are ${geometry.sites.length} sticker places.`);
   }
 
-  const siteLayer = geometry.axes.map((axis) => Uint8Array.from(geometry.sites, (site) => layerAt(site.position, axis.direction, axis.cuts)));
-  const siteAfter = rotations.elements.map((rotation) =>
-    Uint16Array.from(geometry.sites, (site) => siteOf(rotate(rotation, site.position), rotate(rotation, site.normal))),
-  );
-
-  return { id, name, rotations, pieces, orbits, axes, poseCount, sites: geometry.sites, poseLayer, turnRotation, stickerPlaces, siteLayer, siteAfter };
+  return { ...frame, pieces, orbits, poseCount, poseLayer, stickerPlaces };
 }
 
 // --- States and moves --------------------------------------------------------
@@ -242,36 +179,6 @@ export function sameState(a: PuzzleState, b: PuzzleState): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
-}
-
-/** Throws unless the move is one this puzzle has. */
-export function checkMove(puzzle: Puzzle, move: PuzzleMove): void {
-  const axis = puzzle.axes[move.axis];
-  if (!axis) throw new Error(`The ${puzzle.name} has no axis ${move.axis}.`);
-  if (!Number.isInteger(move.from) || !Number.isInteger(move.to) || move.from < 0 || move.to >= axis.layerCount || move.from > move.to) {
-    throw new Error(`The ${puzzle.name} has no block of layers ${move.from} to ${move.to} on axis ${axis.name}.`);
-  }
-  if (!Number.isInteger(move.turns) || move.turns < 1 || move.turns >= axis.order) {
-    throw new Error(`A turn on axis ${axis.name} of the ${puzzle.name} is 1 to ${axis.order - 1} steps (got ${move.turns}).`);
-  }
-}
-
-/** True if the move turns every layer of its axis: a turn of the whole puzzle. */
-export function isWholeTurn(puzzle: Puzzle, move: PuzzleMove): boolean {
-  return move.from === 0 && move.to === puzzle.axes[move.axis].layerCount - 1;
-}
-
-/**
- * How many times a move must be repeated to come back to where it started.
- * This is geometry: the move turns its layers by `turns` steps of the axis's
- * angle, and it is back when the total is a whole number of full turns.
- */
-export function moveOrder(puzzle: Puzzle, move: PuzzleMove): number {
-  checkMove(puzzle, move);
-  const angle = move.turns * puzzle.axes[move.axis].turnAngle;
-  let repeats = 1;
-  while ((repeats * angle) % 360 !== 0) repeats++;
-  return repeats;
 }
 
 /** Apply one move, returning a new state. */
@@ -321,19 +228,6 @@ export function rotateWhole(puzzle: Puzzle, state: PuzzleState, rotation: number
   });
 }
 
-/** Every move of the puzzle: each block of neighbouring layers of each axis, by each number of steps. */
-export function allMoves(puzzle: Puzzle): PuzzleMove[] {
-  const moves: PuzzleMove[] = [];
-  for (const axis of puzzle.axes) {
-    for (let from = 0; from < axis.layerCount; from++) {
-      for (let to = from; to < axis.layerCount; to++) {
-        for (let turns = 1; turns < axis.order; turns++) moves.push({ axis: axis.index, from, to, turns });
-      }
-    }
-  }
-  return moves;
-}
-
 // --- The picture -------------------------------------------------------------
 
 /**
@@ -351,22 +245,6 @@ export function picture(puzzle: Puzzle, state: PuzzleState): string[] {
     for (let s = 0; s < count; s++) colours[places[start + s]] = piece.stickers[s].colour;
   });
   return colours;
-}
-
-/**
- * A move as a shuffle of sticker places, worked out from the geometry without
- * going through pieces: `source[place]` is the place whose sticker ends up at
- * `place`. For the 3x3 these are the tables of src/engine/moves.ts.
- */
-export function stickerTable(puzzle: Puzzle, move: PuzzleMove): Uint16Array {
-  checkMove(puzzle, move);
-  const layerOf = puzzle.siteLayer[move.axis];
-  const after = puzzle.siteAfter[puzzle.turnRotation[move.axis][move.turns]];
-  const source = Uint16Array.from({ length: puzzle.sites.length }, (_, site) => site);
-  for (let site = 0; site < source.length; site++) {
-    if (layerOf[site] >= move.from && layerOf[site] <= move.to) source[after[site]] = site;
-  }
-  return source;
 }
 
 // --- The solved rule ---------------------------------------------------------

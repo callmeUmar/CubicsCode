@@ -827,3 +827,43 @@ and its label; and the identity of the (?) puzzles.
 - Approved ("Okay, go for next step"). The owner committed the work as 9e7bddc
   ("Step 1.1"); it is recorded as
   "Stage 3 – Step 1.1: Core model and NxN descriptions (engine only)".
+
+### 2026-10-10 – Step 1.2: Move the 3x3 track onto the core
+
+- Go-ahead: "Okay, go for next step".
+- `src/engine/layout.ts` and `src/engine/moves.ts` are now a facade. The sticker
+  layout and the 18 move tables are no longer worked out there; they are those of
+  the 3x3 the core builds. `src/engine/core3x3.ts` (new) holds that cube and turns a
+  face turn into a core move. Everything else in `src/engine` and all of
+  `src/cube3x3`, `src/problems`, the session engine, Mix and the UI are untouched:
+  same API, same sticker numbering, same face-turns-only input, same metric, same
+  masks, same cubejs bridge.
+- The core was split in two so that the first page loads less: `src/core/frame.ts`
+  (layers, sticker places, moves as sticker shuffles) and `src/core/model.ts` (the
+  pieces and poses, built on a frame). The 3x3 engine uses only the frame. No
+  function changed; the Step 1.1 tests pass as they were.
+- The old engine is kept as a test oracle in `src/oracle/engine3x3`: the old
+  `layout.ts`, `moves.ts` and `types.ts` exactly as at commit 1099209, plus a notice.
+  A test checks that no file outside tests imports it and that it imports nothing
+  but itself; the production bundle contains none of it.
+- Tests: 12 new in `src/oracle/engine3x3/oracle.test.ts` (old against new: the 54
+  stickers field for field, the 18 tables, the helpers, 300 random cubes, 300 seeded
+  scrambles, and the import boundaries). The Step 1.1 comparison of the core with the
+  engine now compares with the frozen copy (its import path changed), because
+  comparing with `src/engine` would now compare the core with itself.
+- None of the 588 Stage 2 tests was edited, not even an import path.
+- Checks: `npm test` 768 passed in 31 files; `npm run validate` exit 0, all 60
+  problems, output identical line for line; `git diff --stat` lists no file under
+  `src/problems`; `npm run build` passes.
+- Size: first load 419.82 kB, up from 415.82 kB (+4.00 kB; +1.50 kB gzipped). That is
+  4.0 of the 15 kB allowed for the stage (R9). A first version that loaded the whole
+  model cost 5.68 kB; the split brought it down. No new chunks; the other chunks are
+  the same size.
+- Played by script on the builds before and after, with the same key presses: a
+  warm-up (undo-the-trigger), a pattern (checkerboard) and a multi problem
+  (twin-cubes). The page text was identical at all 27 checkpoints and the 3D cube
+  was identical pixel for pixel at all 27.
+- One difference that cannot be seen: `rotateQuarter` used to return "minus zero"
+  for some zero coordinates and now returns plain zero. The two are equal in every
+  comparison the code makes.
+- Not committed; waiting for approval. Step 1.3 has not been started.

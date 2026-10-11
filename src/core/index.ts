@@ -9,4 +9,4 @@ export * from './geometry';
 export * from './model';
 export * from './shapes/cube';
 export * from './notation/cube';
-export { CUBE_DESCRIPTIONS, CUBE_SIZES, cubeDescription, cubePuzzle, type CubeDescription } from './puzzles/cubes';
+export { CUBE_DESCRIPTIONS, CUBE_SIZES, cubeDescription, cubeFrame, cubePuzzle, type CubeDescription } from './puzzles/cubes';

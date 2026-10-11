@@ -20,7 +20,8 @@
     "hard-problems": "tsx scripts/hard-problems.ts",
     "mosaic-problem": "tsx scripts/mosaic-problem.ts",
     "orbits": "tsx scripts/orbit-table.ts",
-    "counts": "tsx scripts/state-counts.ts"
+    "counts": "tsx scripts/state-counts.ts",
+    "solver-report": "tsx scripts/solver-report.ts"
   },
   "dependencies": {
     "cubejs": "^1.3.2",

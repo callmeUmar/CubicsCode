@@ -940,3 +940,81 @@ and its label; and the identity of the (?) puzzles.
   any amount, is one move; turning every layer is a whole-puzzle turn and counts
   0); K7, the solver for 4x4 to 7x7 is the three-pieces-at-a-time solver, labelled
   "reference".
+
+### 2026-10-10 – Step 1.4: Solvers for 2x2–7x7
+
+- Go-ahead: "Go for it", with K2 (block turn metric) and K7 (reference solver for
+  the big cubes) taken as recommended.
+- New in `src/core`:
+  - `metric.ts`: the block turn metric (`countMoves`, `simplifyMoves`). On the 3x3
+    with face turns it gives the same counts as the 3x3 engine (tested).
+  - `solvers/optimal.ts`: an exact solver for small puzzles (iterative deepening
+    with a distance table per orbit coordinate). Of the cubes it accepts the 2x2
+    and refuses the others, saying why.
+  - `solvers/threeCycles.ts`: the generic solver that moves pieces three at a time.
+    Its macros are found by search when it is first used; none is typed in or
+    stored.
+  - `solvers/cubes.ts`: one solver per cube with its label: 2x2 "optimal"; 3x3
+    "near-optimal" (cubejs, unchanged, passed in from outside the core); 4x4 to 7x7
+    "reference" (corners by the exact 2x2 solver on even sizes, corners and middle
+    edges by the 3x3 solver on odd sizes, then wings and centres three at a time).
+    Every solver checks its own answer before returning it.
+  - `solvers/search.ts`: the generic shortest-solution search, with the measured
+    depth limits recorded in `CUBE_SEARCH_DEPTH` (`puzzles/cubes.ts`).
+  - `frame.ts`: `turnedMove` (a move carried along by a whole-puzzle turn), so that
+    a puzzle handed over held any way gets moves for the way it is held.
+    `model.ts`: `isSolved` is now quick enough to be a search goal (same answers).
+- New `src/solvers` (outside the core, because it joins the core to cubejs):
+  `service.ts` (solver by puzzle id), `node.ts` (tests and scripts),
+  `solver.worker.ts` and `browser.ts` (the app: everything is solved off the main
+  thread; the worker asks the page for a 3x3 solution when a solver needs one).
+- `npm run solver-report` prints the measurements below.
+- 2x2, every state listed with its distance (slow suite): 3,674,160 positions in
+  both metrics, equal to the toolkit's count. Half-turn metric, distance 0 to 11:
+  1, 9, 54, 321, 1847, 9992, 50136, 227536, 870072, 1887748, 623800, 2644.
+  Quarter-turn metric, 0 to 14: 1, 6, 27, 120, 534, 2256, 8969, 33058, 114149,
+  360508, 930588, 1350852, 782536, 90280, 276. Both are the lists published on
+  Wikipedia ("Pocket Cube"). The solver's length equals the listed distance on
+  1,000 of 1,000 random states, and on 300 more held another way round.
+- Solvers, 20 random states per size, each verified by applying the solution
+  (moves in the block turn metric; times in a script on an Apple M2):
+
+  | Size | Label | Moves min / median / max | First solve | Then, median / max |
+  |---|---|---|---|---|
+  | 2x2 | optimal | 6 / 8 / 10 | 36 ms | 0.2 ms / 4 ms |
+  | 3x3 | near-optimal | 20 / 22 / 22 | 989 ms | 46 ms / 464 ms |
+  | 4x4 | reference | 148 / 163 / 175 | 182 ms | 11 ms / 32 ms |
+  | 5x5 | reference | 227 / 244 / 265 | 512 ms | 45 ms / 110 ms |
+  | 6x6 | reference | 400 / 449 / 475 | 929 ms | 15 ms / 18 ms |
+  | 7x7 | reference | 544 / 579 / 610 | 1,649 ms | 41 ms / 107 ms |
+
+  The first solve builds the solver's tables.
+- Off the main thread, checked in a real browser through the dev server: 18 solves
+  (three per size) through `solveInWorker`, the longest taking 1.9 s; a 5 ms timer
+  on the page never fired more than 6 ms late. A state that cannot be reached is
+  refused through the worker with a clear message. No page uses the worker yet, so
+  the production build has no worker chunk yet.
+- Generic search, depth that can be tried in full in under about ten seconds
+  (every block move / up to how the cube is held): 2x2 7 / 10; 3x3 5 / 6; 4x4 4 / 4;
+  5x5 3 / 4; 6x6 3 / 3; 7x7 3 / 3. On 40 short 3x3 scrambles it finds the same
+  lengths as the 3x3 engine's search.
+- Tests: 67 new in `npm test` (944 in all, 24 s), among them the solver part of the
+  puzzle suite for all six sizes. 17 new in `npm run test:slow` (32 in all, 73 s).
+  Of eight deliberate breakages, six were caught by failing tests, one made a
+  solver loop for ever (caught as a hang), and one was a change that keeps the
+  solver exact and only slows it.
+- Corrections to my own work on the way: a slow test assumed a random 2x2 state is
+  far from solved, which is false (no 2x2 state is further than 11 moves), so it
+  now starts from a farthest state and the recorded 2x2 depth timing is a real
+  measurement; the breakage that made a solver loop left its file broken until I
+  stopped the run and restored it (verified, and the check was rerun with a hard
+  time limit).
+- Different from the spike's sketch: the 2x2 solver uses two small tables (7,227
+  entries, built in 36 ms) instead of a table of all 3,674,160 states; the full
+  list is used only to check it. The macros are computed at first use instead of
+  being stored as data.
+- Checks: `npm test` 944 passed in 39 files; `npm run test:slow` 32 passed;
+  `npm run validate` exit 0, all 60; `npm run build` passes, every output file the
+  same size as before (first load 419.88 kB). No existing test was edited.
+- Not committed; waiting for approval. Step 1.5 has not been started. It needs one
+  open decision: K6 (dragging on the 3x3 problem pages).

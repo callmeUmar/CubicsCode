@@ -146,6 +146,30 @@ export function moveOrder(puzzle: PuzzleFrame, move: PuzzleMove): number {
   return repeats;
 }
 
+/**
+ * A move as it is after the whole puzzle has been turned by a rotation: the
+ * move that turns the same pieces, wherever the rotation has carried them.
+ * Doing `move` and then turning the puzzle is the same as turning the puzzle
+ * and then doing this.
+ */
+export function turnedMove(puzzle: PuzzleFrame, move: PuzzleMove, rotation: number): PuzzleMove {
+  checkMove(puzzle, move);
+  const matrix = puzzle.rotations.elements[rotation];
+  if (!matrix) throw new Error(`The ${puzzle.name} has no rotation ${rotation}.`);
+  const carried = rotate(matrix, puzzle.axes[move.axis].direction);
+  for (const axis of puzzle.axes) {
+    const along = dot(carried, axis.direction);
+    const length = dot(axis.direction, axis.direction);
+    if (Math.abs(along) !== length || dot(carried, carried) !== length) continue;
+    if (axis.layerCount !== puzzle.axes[move.axis].layerCount || axis.order !== puzzle.axes[move.axis].order) continue;
+    // The axis is carried onto this one, either the same way round or back to front.
+    if (along > 0) return { axis: axis.index, from: move.from, to: move.to, turns: move.turns };
+    const last = axis.layerCount - 1;
+    return { axis: axis.index, from: last - move.to, to: last - move.from, turns: axis.order - move.turns };
+  }
+  throw new Error(`Rotation ${rotation} does not carry axis ${puzzle.axes[move.axis].name} of the ${puzzle.name} onto an axis.`);
+}
+
 /** Every move of the puzzle: each block of neighbouring layers of each axis, by each number of steps. */
 export function allMoves(puzzle: PuzzleFrame): PuzzleMove[] {
   const moves: PuzzleMove[] = [];

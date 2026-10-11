@@ -278,7 +278,7 @@ export function picture(puzzle: Puzzle, state: PuzzleState): string[] {
 
 // --- The solved rule ---------------------------------------------------------
 
-const solvedPictures = new WeakMap<Puzzle, Set<string>>();
+const solvedTests = new WeakMap<Puzzle, (state: PuzzleState) => boolean>();
 
 /**
  * The solved rule: a puzzle is solved when it looks like the solved puzzle
@@ -287,13 +287,57 @@ const solvedPictures = new WeakMap<Puzzle, Set<string>>();
  * alike may stand in for each other.
  */
 export function isSolved(puzzle: Puzzle, state: PuzzleState): boolean {
-  let pictures = solvedPictures.get(puzzle);
-  if (!pictures) {
-    const solved = solvedState(puzzle);
-    pictures = new Set(puzzle.rotations.elements.map((_, r) => picture(puzzle, rotateWhole(puzzle, solved, r)).join(',')));
-    solvedPictures.set(puzzle, pictures);
-  }
-  return pictures.has(picture(puzzle, state).join(','));
+  return solvedTest(puzzle)(state);
+}
+
+/**
+ * The solved rule as a function made ready in advance, for code that asks the
+ * question millions of times (a search). It gives the same answers as `isSolved`.
+ *
+ * How it is quick: the solved puzzle can be held in as many ways as it has
+ * rotations, and each way is one picture. One piece is enough to tell which of
+ * those pictures a state could possibly be (usually just one), and the other
+ * pieces are then compared with that picture only, stopping at the first that
+ * does not fit.
+ */
+export function solvedTest(puzzle: Puzzle): (state: PuzzleState) => boolean {
+  const ready = solvedTests.get(puzzle);
+  if (ready) return ready;
+  const size = puzzle.rotations.size;
+  const solved = solvedState(puzzle);
+  const codes = new Map<string, number>();
+  const codeOf = (colour: string) => {
+    if (!codes.has(colour)) codes.set(colour, codes.size);
+    return codes.get(colour)!;
+  };
+  const pieceColours = puzzle.pieces.map((piece) => Uint8Array.from(piece.stickers, (sticker) => codeOf(sticker.colour)));
+  // The solved puzzle held each way, as colour codes by sticker place.
+  const held = puzzle.rotations.elements.map((_, r) => Uint8Array.from(picture(puzzle, rotateWhole(puzzle, solved, r)), codeOf));
+  const fits = (piece: number, pose: number, target: Uint8Array) => {
+    const colours = pieceColours[piece];
+    const places = puzzle.stickerPlaces[piece];
+    const start = (pose % size) * colours.length;
+    for (let s = 0; s < colours.length; s++) if (target[places[start + s]] !== colours[s]) return false;
+    return true;
+  };
+  // Which of the ways of holding the solved puzzle each pose of the first piece is consistent with.
+  const anchor = puzzle.reference[0] ?? 0;
+  const candidates = Array.from({ length: size }, (_, rotation) => held.filter((target) => fits(anchor, rotation, target)));
+  const test = (state: PuzzleState): boolean => {
+    for (const target of candidates[state[anchor] % size]) {
+      let all = true;
+      for (let piece = 0; piece < state.length; piece++) {
+        if (!fits(piece, state[piece], target)) {
+          all = false;
+          break;
+        }
+      }
+      if (all) return true;
+    }
+    return false;
+  };
+  solvedTests.set(puzzle, test);
+  return test;
 }
 
 // --- Describing a puzzle -----------------------------------------------------

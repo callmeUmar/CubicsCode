@@ -449,8 +449,218 @@ Propose removing the old 3x3 engine, and remove it only if I approve.
 
 ### Later waves
 
-The steps for Waves 2 to 6 are not written yet. Each wave's steps will be added to this
-section from that wave's own prompt, after the previous wave's gate has passed.
+The owner sent the prompts for Waves 2 to 6 on 2026-10-10, before Wave 1 was built,
+and asked for them to be saved here. Each is kept below as written.
+
+> **Recorded early, not started.** Every prompt begins "Wave N's gate has passed".
+> That sentence describes the moment the prompt is meant to be used, not the state of
+> the repository when it was saved: on 2026-10-10 only Step 0.1 was done. No step of a
+> wave is done until the previous wave's gate has really passed and the owner gives
+> the go-ahead for it. Wave 6's steps are not written yet: its prompt asks for a
+> recommendation first (Step 6.1) and says the steps are added after the owner's
+> decisions.
+
+#### Wave 2 – cuboids
+
+Wave 1's gate has passed. Every rule in docs/stage-3-plan.md applies. Add this wave's
+steps to the plan file, then do Step 2.1 and stop.
+
+Puzzles: 3x3x2 cuboid (?) – Medium; 2x2x4 tower – Medium; 4x4x5 cuboid – Hard.
+
+What this wave adds to the model: boxes whose sides have different lengths. Which turns
+a layer allows is derived from the geometry, not listed by hand: a layer with a square
+cross-section may turn 90°; any other layer only 180°. The engine enforces this
+everywhere: parser, drag input, Mix, solvers. Whole-puzzle rotations, and an "up to
+rotation" solved rule if used, are limited to the box's own symmetries.
+
+Steps:
+
+- **2.1 Identify and plan (no code).** Confirm the 3x3x2 cuboid with me (R6). For each
+  puzzle, give:
+  - which layers allow 90° turns and which only 180°, derived from the geometry;
+  - the orbit structure, and which pieces look identical;
+  - the solved rule;
+  - the solver plan (state count computed first, then exact table or search).
+
+  Stop.
+- **2.2 Descriptions and engine support,** with the puzzle suite and legality tests:
+  every quarter turn of a half-turn-only layer is rejected by the parser, can't be
+  made by dragging, and never appears in Mix scrambles or solver output. Stop.
+- **2.3 Rendering, drag** (half-turn-only layers snap to 180°), sandbox, solvers
+  labelled per R8, Mix, performance and chunk sizes. Stop.
+- **2.4 Starter sets:** propose the list first and stop; build after my approval.
+- **2.5 Gate report.**
+
+Gate: half-turn-only layers enforced by the engine (the legality tests above); shapes
+render correctly (I check in the sandbox); puzzle suite passes for all three; earlier
+tests unchanged; size budget kept.
+
+#### Wave 3 – corner-turning and tetrahedral puzzles
+
+Wave 2's gate has passed. Every rule in docs/stage-3-plan.md applies. Add this wave's
+steps to the plan file, then do Step 3.1 and stop.
+
+Puzzles: Pyraminx – Easy – WCA; Skewb – Easy – WCA; Redi cube, Ivy cube, Dino cube –
+Easy; Pyramorphix – Easy; Master Pyraminx – Medium; Rex cube (?), corner-turning X
+cube (?) – Medium.
+
+What this wave adds to the model: a second geometry, with axes through the corners of
+a cube and through the vertices and faces of a tetrahedron, 120° turns, and the cut
+depth deciding which puzzle it is. Pieces that only spin in place (such as Pyraminx
+tips) are handled generally. Pyramorphix is a 2x2 shape mod: it reuses the Wave 1 2x2
+engine unchanged with a tetrahedral mesh. Build that as the reusable "same state,
+different mesh" mechanism that Wave 5 depends on.
+
+Steps:
+
+- **3.1 Identify and plan (no code).** Confirm the (?) puzzles. Per puzzle: axes, cut
+  depths, orbits, trivial pieces, solved rule, state-count method, solver plan. For
+  Pyraminx and Skewb, also the WCA notation and scramble type, quoting the
+  Regulations. Stop.
+- **3.2 The axis model with Pyraminx and Skewb only,** plus the puzzle suite. Both run
+  through the same model code and differ only in their descriptions. Stop.
+- **3.3 Optimal solvers for Pyraminx and Skewb,** verified like the 2x2: an exhaustive
+  search in test:slow agrees with the computed count, and with the solver on 1,000
+  random states. WCA scrambles checked against an independent reference. Rendering,
+  drag, sandbox, Mix. Stop.
+- **3.4 The remaining puzzles as descriptions,** with Pyramorphix built through the
+  shape-mod mechanism; solvers labelled per R8; Mix. Stop.
+- **3.5 Starter sets:** propose the list first and stop; build after my approval.
+- **3.6 Gate report.**
+
+Gate:
+
+- Pyraminx and Skewb share one axis-based model, with no puzzle-specific branches in
+  the core (show it);
+- their optimal solvers are verified, and the WCA scramble checks pass;
+- the puzzle suite passes for every puzzle in the wave;
+- earlier tests unchanged; size budget kept.
+
+#### Wave 4 – dodecahedra
+
+Wave 3's gate has passed. Every rule in docs/stage-3-plan.md applies. Add this wave's
+steps to the plan file, then do Step 4.1 and stop.
+
+Puzzles: Kilominx – Easy; Megaminx – Medium – WCA; Gigaminx – Medium; Pyraminx Crystal
+(?) – Medium.
+
+What this wave adds to the model: dodecahedral geometry on the Wave 3 axis model, with
+72° turns, pentagon stickers, and deep cuts (Pyraminx Crystal). Megaminx scrambles use
+WCA notation (quote the Regulations); solving notation is documented in the README.
+
+Steps:
+
+- **4.1 Identify and plan (no code).** Confirm Pyraminx Crystal. Per puzzle: cuts,
+  orbits, solved rule, state-count method, solver plan; the WCA Megaminx scramble
+  format. Stop.
+- **4.2 Kilominx and Megaminx as descriptions on the axis model,** with the puzzle
+  suite and the WCA scramble check against an independent reference. List and justify
+  any change to the axis model's core. Stop.
+- **4.3 Gigaminx and Pyraminx Crystal;** rendering, drag, sandbox, solvers labelled per
+  R8, Mix. Measure Gigaminx performance the way the 7x7 was measured. Stop.
+- **4.4 Starter sets:** propose the list first and stop; build after my approval.
+- **4.5 Gate report.**
+
+Gate:
+
+- Kilominx and Megaminx run on the same axis model as Wave 3, with no puzzle-specific
+  core code;
+- Megaminx scrambles verified; Gigaminx drag smooth;
+- the puzzle suite passes;
+- earlier tests unchanged; size budget kept.
+
+#### Wave 5 – variants
+
+Wave 4's gate has passed. Every rule in docs/stage-3-plan.md applies. Add this wave's
+steps to the plan file, then do Step 5.1 and stop.
+
+Puzzles:
+
+- Mirror 2x2 (?) – Easy
+- Void cube – Medium
+- Supercube 3x3, Supercube/picture 4x4 (?), banded-colour 3x3 (?) – Medium
+- Pillowed 7x7 (?) – Medium
+- Mirror cube, Fisher/Windmill (?), Axis cube, Mastermorphix, Mastermorphix variants
+  (?) – Medium
+- Ghost cube – Hard
+- Megamorphix (?) – Hard
+
+What this wave adds: no new engines. A variant is an existing engine plus:
+
+- a mesh;
+- the set of orientations that are visible;
+- a solved rule: colours, shape or both; up to rotation or not; the Void cube has no
+  centres.
+
+Steps:
+
+- **5.1 Identify and plan (no code).** Confirm every (?) puzzle. Per puzzle: base
+  engine, mesh or sticker change, which orientations become visible, the solved rule,
+  and anything that seems to need an engine change (report it; don't plan around it
+  silently). Stop.
+- **5.2 The variant mechanism,** with one example of each kind of change: Supercube
+  3x3, Void cube, Mirror cube. Stop.
+- **5.3 The remaining variants** in batches of about four, each batch its own step with
+  a stop.
+- **5.4 Starter sets:** propose the list first and stop; build after my approval.
+- **5.5 Gate report.**
+
+Tests per variant, on top of the puzzle suite:
+
+- a position that looks solved on the base puzzle but isn't solved on the variant is
+  judged unsolved (e.g. one Supercube centre turned 180°);
+- where it applies, the reverse: the Void cube judges a 3x3 position solved when only
+  the missing centres are out of place, such as the Six Spots pattern;
+- solved-rule tests, and a rendering check in the sandbox.
+
+Gate: each variant reuses an engine unchanged (the diff of the engine folders over the
+whole wave is empty, or each change is listed and approved); puzzle suite passes;
+earlier tests unchanged; size budget kept.
+
+#### Wave 6 – special mechanics (recommendation first)
+
+Wave 5's gate has passed. Every rule in docs/stage-3-plan.md applies. Do Step 6.1 and
+stop. Write no code in Step 6.1.
+
+Puzzles:
+
+- Rubik's Clock – Easy – WCA
+- Gear cube – Medium
+- Bandaged 3x3 (?), twisted/bandaged tower (?) – Hard
+- Square-1 – Hard – WCA
+- Helicopter cube (?), Curvy Copter (?), curvy big cube (?) – Hard (jumbling)
+- large multi-coloured sphere (?), fused/Siamese cube (?), odd small cube (?) – Hard
+
+**Step 6.1 – Recommendation.** For each puzzle:
+
+- identification (for (?) puzzles, ask me to confirm; I may send photos);
+- its mechanism, and which model it needs: the core as it is; the core plus a
+  state-dependent legality rule; the core plus linked moves; or a small model of its
+  own (e.g. Clock: dials mod 12 and pins);
+- what makes it hard to get right; for jumbling puzzles, whether a non-jumbling
+  version is worth building, clearly labelled as partial;
+- for Clock and Square-1: WCA notation and scramble type, quoting the Regulations;
+- estimated size (in Wave 1 steps) and risk;
+- a recommendation: build, defer or drop, with reasons.
+
+Stop. Build nothing until I decide.
+
+After my decisions, add the steps to the plan file. Build one approved puzzle per step,
+or a small group sharing one mechanism. Each puzzle gets the puzzle suite (adapted
+where its model differs; say how), and also:
+
+- where legality depends on the state: illegal moves are rejected by the engine,
+  parser, drag input, Mix and solver, and every generated sequence is legal at every
+  step;
+- for a model of its own (Clock): tests of that model's rules, and a solver verified
+  on random states;
+- for Clock and Square-1: scramble checks against an independent reference.
+
+Then sandbox, Mix, and a starter set (propose the list first; build after my
+approval).
+
+Gate, per puzzle: suite passes; no change to the core model or earlier engines without
+my approval; earlier tests unchanged; size budget kept.
 
 ## Architecture summary (outcome of Step 0.1)
 
@@ -528,7 +738,7 @@ and its label; and the identity of the (?) puzzles.
 
 ## Progress log
 
-### 2026-10-10 – Step 0.1: Spike
+### 2026-10-10 – Step 0.1: Spike (approved)
 
 - Created this plan from the owner's Stage 3 prompt (sections 1 to 5 kept as written).
 - Wrote `docs/stage-3-architecture.md`, answering A to K, and the summary above.
@@ -547,4 +757,30 @@ and its label; and the identity of the (?) puzzles.
   60 problems; `npm run build` passes, first load unchanged at 415.82 kB.
 - Not committed; waiting for the owner's decisions (architecture section K) and
   approval. Step 1.1 has not been started.
+- Later the same day the owner committed the two documents as 3b0e560 ("Stage 2 -
+  first commit , wave 1"), and then replied "Save them and keep going" to a message
+  that listed the recommended answers to section K. That is taken as approval of the
+  spike and of the architecture as proposed. The step is recorded as
+  "Stage 3 – Step 0.1: Spike".
+- Decisions used from Step 1.1 on, as proposed: the pose model (A); the inner-slice
+  notation `2R`, `2-3Rw` (K3); "solved up to whole-puzzle rotation" (K5).
+- Still open, because no explicit answer was given and Step 1.1 does not need them:
+  K1 (ratings of the existing 60), K2 (metric), K4 (cubing.js as a dev-only oracle:
+  not installed, R12), K6, K7, K8, K10 and the (?) puzzles. Each is to be confirmed in
+  the report of the step before the one that first needs it.
+
+### 2026-10-10 – Wave 2 prompt received; no step done
+
+- The owner pasted the Wave 2 (cuboids) prompt, which begins "Wave 1's gate has
+  passed" and asks for Step 2.1.
+- Checked the repository: Wave 1 has not been started. There is no core model, group
+  toolkit, solver, renderer, sandbox or registry (no `src/core`, no `test:slow`
+  script, no new tests), the progress log has no entry for Steps 1.1 to 1.9, and the
+  architecture's section K is unanswered.
+- So Step 2.1 was not done (R1: the plan does not fit the code). The Wave 2 prompt is
+  recorded under "Later waves", marked as recorded early and not started.
+- No code, test or dependency changed. Next step is still Step 1.1, after the
+  architecture is approved.
+- The owner then sent the prompts for Waves 3 to 6 and asked for them to be saved.
+  They are recorded under "Later waves" in the same way.
 

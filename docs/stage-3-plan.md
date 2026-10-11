@@ -1423,7 +1423,7 @@ and its label; and the identity of the (?) puzzles.
   Recorded as "Stage 3 – Step 1.8a: Problem index and lazy problem data". The
   first load of 312.54 kB is the baseline for R9 from here on.
 
-### 2026-10-11 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7
+### 2026-10-11 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7 (approved)
 
 - Go-ahead: "Go for it", after Step 1.8a, for the approved list with the owner's
   additions (kept as written under Step 1.8).
@@ -1492,3 +1492,5 @@ and its label; and the identity of the (?) puzzles.
   index rows and five loaders). New files fetched on demand: the five tracks, 8
   to 10 kB each.
 - Not in this step: the README (Step 1.9).
+- Approved ("go for it"). The owner committed the work as 2801ee2 ("New cubes
+  in"). Recorded as "Stage 3 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7".

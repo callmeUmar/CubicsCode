@@ -1022,7 +1022,7 @@ and its label; and the identity of the (?) puzzles.
   problem pages stay exactly as they are in Wave 1 (no drag-to-turn there); the new
   renderer is for the new puzzles and the sandbox.
 
-### 2026-10-10 – Step 1.5: Rendering, drag-to-turn and sandbox
+### 2026-10-10 – Step 1.5: Rendering, drag-to-turn and sandbox (approved)
 
 - Go-ahead: "go for next", with K6 taken as recommended (the 3x3 problem pages are
   left exactly as they are).
@@ -1087,6 +1087,11 @@ and its label; and the identity of the (?) puzzles.
   paths changed.
 - Checks: `npm test` 961 passed in 41 files; `npm run test:slow` 32 passed;
   `npm run validate` exit 0, all 60; `npm run build` passes.
-- Not committed; waiting for approval. Step 1.6 has not been started. It needs two
-  open decisions: K1 (the ratings of the existing 60 problems) and K8 (what
-  "returns" means for cycle problems).
+- Approved ("go for next"). The owner committed the work as fcf7ae6 ("Sandbox
+  added"); it is recorded as
+  "Stage 3 – Step 1.5: Rendering, drag-to-turn and sandbox".
+- Decided with that reply, as the report had said it would be read: K1, option (b):
+  each puzzle (track) has one rating, and every problem keeps its own Easy, Medium or
+  Hard as a level inside its track, so no problem data is edited; K8, on puzzles
+  other than the 3x3 a cycle problem's sequence "returns" when the puzzle is back in
+  the identical state.

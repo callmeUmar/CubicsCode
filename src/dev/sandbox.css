@@ -1,0 +1,66 @@
+/* Styles for the dev-only sandbox page. Loaded with that page, so they are not in a production build. */
+.sandbox-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.sandbox-layout .cube3d {
+  max-height: 560px;
+}
+
+.sandbox-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 10px;
+}
+
+.sandbox-moves button {
+  min-width: 3.4em;
+  padding: 4px 6px;
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+}
+
+.sandbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.sandbox-row input[type='text'] {
+  flex: 1 1 14em;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.sandbox-readout {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  white-space: pre;
+  background: var(--stage);
+  border-radius: var(--radius);
+}
+
+.sandbox-solution {
+  max-height: 9em;
+  overflow-y: auto;
+  word-break: break-word;
+}
+
+@media (max-width: 860px) {
+  .sandbox-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

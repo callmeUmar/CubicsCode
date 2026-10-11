@@ -7,7 +7,8 @@
  * is passed in by whoever calls: it is needed for the 3x3 itself and for the
  * first stage of the odd cubes above it.
  */
-import type { PuzzleMove, PuzzleState } from '../core/model';
+import type { PuzzleMove } from '../core/frame';
+import type { PuzzleState } from '../core/model';
 import { createCubeSolver, type PuzzleSolver, type Solve3x3, type SolverLabel } from '../core/solvers/cubes';
 
 export interface Solution {

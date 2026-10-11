@@ -16,7 +16,8 @@
  * work by about the number of moves. SEARCH_DEPTH_LIMITS says how deep is
  * practical for each cube, from measured timings.
  */
-import { isWholeTurn, poseTable, type Puzzle, type PuzzleMove, type PuzzleState } from '../model';
+import { isWholeTurn, type PuzzleMove } from '../frame';
+import { poseTable, type Puzzle, type PuzzleState } from '../model';
 import { allMoves } from '../frame';
 
 /** Every move of the block turn metric: each block of neighbouring layers by each amount, without whole-puzzle turns. */

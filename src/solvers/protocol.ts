@@ -1,5 +1,5 @@
 /** The messages between the page and the solver worker. */
-import type { PuzzleMove } from '../core/model';
+import type { PuzzleMove } from '../core/frame';
 import type { SolverLabel } from '../core/solvers/cubes';
 
 /** Page to worker. */

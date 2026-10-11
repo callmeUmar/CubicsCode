@@ -1021,3 +1021,72 @@ and its label; and the identity of the (?) puzzles.
 - Decided with that reply, as the report had said it would be read: K6, the 3x3
   problem pages stay exactly as they are in Wave 1 (no drag-to-turn there); the new
   renderer is for the new puzzles and the sandbox.
+
+### 2026-10-10 – Step 1.5: Rendering, drag-to-turn and sandbox
+
+- Go-ahead: "go for next", with K6 taken as recommended (the 3x3 problem pages are
+  left exactly as they are).
+- New:
+  - `src/render/PuzzleScene.ts`: the 3D view for any puzzle of the core. Two
+    instanced meshes (bodies, stickers), so two draw calls whatever the size. A drag
+    that starts on the puzzle turns the layer under the pointer, inner layers
+    included; a drag that starts on the background moves the camera; touch uses the
+    same pointer events. Nothing in it is specific to cubes except that picking
+    assumes flat faces with a regular grid of sticker places.
+  - `src/render/dragTurn.ts`: the arithmetic of a drag (which layer, how far, which
+    whole turn it comes to rest on), kept apart from three.js and unit-tested.
+  - `src/components/Puzzle3D.tsx`: the React wrapper.
+  - `src/puzzles/kits.ts` and `cubeKit.ts`: loading a puzzle by id; the cube code is
+    fetched only when a cube is asked for.
+  - `src/dev/SandboxPage.tsx`, `sandbox.css`: the sandbox at `/sandbox?puzzle=4x4`,
+    dev only: move buttons made from the puzzle's layers, a notation box,
+    random-state scramble, reset, solve (in the worker, with the solver's label), a
+    readout of the state, and frame times.
+  - `src/core/puzzles/cubeFrames.ts`: the cube descriptions and frames, split from
+    `cubes.ts` so that the first page never loads the piece model (see below).
+- The 3x3 problem pages still use `CubeScene.ts`, untouched. Played by script on the
+  production builds before and after (a warm-up, a pattern, a multi problem): page
+  text and 3D cube identical at all 27 checkpoints, pixel for pixel. No visible
+  difference in production. In development the header has one more link, "Sandbox".
+- The sandbox is not in a production build: an ordinary `npm run build` contains none
+  of its text, its link is absent and `/sandbox` shows "Page not found". It can be
+  put into a build on purpose with `VITE_SANDBOX=1`, which is how it was measured at
+  production speed.
+- Checked in a real browser by script (40 checks, all passing): buttons and typed
+  notation against the core's own pictures; 15 drags on three faces of a 4x4, each
+  giving the expected move (inner layers included); a drag too short, a drag that
+  comes back, a long drag (half turn), a drag on the background and one starting just
+  beyond the cube's edge (no move); a drag after the camera has moved; a touch drag;
+  scramble and solve on all six sizes; an unknown puzzle id.
+- 7x7 frame times, production-speed build, headless Chrome on the GPU (Apple M2):
+
+  | | Normal | 4x CPU throttle |
+  |---|---|---|
+  | 59 moves animated | 60 fps median, longest frame 16.8 ms | 60 fps, 16.8 ms |
+  | 17 layers dragged | 60 fps, 16.8 ms | 60 fps, longest 50.1 ms (one 60 ms task) |
+  | camera dragged 6 times | 60 fps, 16.8 ms | 60 fps, 16.8 ms |
+
+  Two draw calls, 7,908 triangles. Target met: no frame over 50 ms unthrottled.
+- Sizes. Ordinary build: first load 419.89 kB (+0.01 kB this step), other chunks
+  unchanged, nothing new. Build with the sandbox: first load 420.86 kB (entry 417.39
+  plus a 3.47 kB chunk it shares with the lazy pages); lazy chunks: sandbox page with
+  the new renderer, the model and the toolkit 29.41 kB; cube kit 2.45 kB; solver
+  worker 27.83 kB; solver client 1.32 kB; three.js 573.35 kB, shared with the
+  problem pages as today.
+- Found and fixed on the way: (1) the drag first followed the true circular path of
+  the touched point, which near a face's edge points out of the face, so 9 of the
+  drag checks picked the wrong layer; it now follows the direction along the face.
+  (2) Picking accepted points up to a quarter of a piece beyond a face's edge, so a
+  press near the cube's outline could land on the wrong face; it is now exact. (3) As
+  first written, any build in which a lazy page used the core made the first page
+  load the whole piece model as well; the split into `cubeFrames.ts` keeps it out.
+- Tests: 17 new in `npm test` (961 in all): the drag arithmetic and the puzzle
+  loader. The scene itself needs a browser and is covered by the scripted checks
+  above, which are not part of `npm test`. Four deliberate breakages were each
+  caught. No Stage 2 test was edited; three test helpers of this stage had import
+  paths changed.
+- Checks: `npm test` 961 passed in 41 files; `npm run test:slow` 32 passed;
+  `npm run validate` exit 0, all 60; `npm run build` passes.
+- Not committed; waiting for approval. Step 1.6 has not been started. It needs two
+  open decisions: K1 (the ratings of the existing 60 problems) and K8 (what
+  "returns" means for cycle problems).

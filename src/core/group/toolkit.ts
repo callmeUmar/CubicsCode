@@ -40,7 +40,8 @@
  */
 import { buildChain, type StabilizerChain } from './chain';
 import { permutationSign, type Permutation } from './permutation';
-import { applyMove, picture, poseTable, rotateWhole, solvedState, type Puzzle, type PuzzleMove, type PuzzleState } from '../model';
+import type { PuzzleMove } from '../frame';
+import { applyMove, picture, poseTable, rotateWhole, solvedState, type Puzzle, type PuzzleState } from '../model';
 import { randomBelow, shuffled } from '../random';
 import { rotate, sameVec, vecKey } from '../vectors';
 

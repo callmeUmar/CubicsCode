@@ -6,6 +6,7 @@
 export * from './vectors';
 export * from './rotations';
 export * from './geometry';
+export * from './frame';
 export * from './model';
 export * from './metric';
 export * from './random';

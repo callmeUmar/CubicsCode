@@ -7,7 +7,7 @@
  * core's kind of move.
  */
 import type { PuzzleMove } from '../core/frame';
-import { cubeFrame } from '../core/puzzles/cubes';
+import { cubeFrame } from '../core/puzzles/cubeFrames';
 import { CUBE_AXES } from '../core/shapes/cube';
 import type { Face, Move } from './types';
 

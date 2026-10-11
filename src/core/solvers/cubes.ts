@@ -31,7 +31,8 @@
 import { buildToolkit, invariantVector, isReachable, packVector, type GroupToolkit } from '../group/toolkit';
 import { turnedMove } from '../frame';
 import { simplifyMoves } from '../metric';
-import { applyMoves, isSolved, picture, rotateWhole, type Puzzle, type PuzzleMove, type PuzzleState } from '../model';
+import type { PuzzleMove } from '../frame';
+import { applyMoves, isSolved, picture, rotateWhole, type Puzzle, type PuzzleState } from '../model';
 import { cubeNotation } from '../notation/cube';
 import { cubePuzzle } from '../puzzles/cubes';
 import { CUBE_FACES, cubeStickerIndex } from '../shapes/cube';

@@ -31,7 +31,8 @@
  */
 import { lookAlikes, type GroupToolkit } from '../group/toolkit';
 import { permutationSign } from '../group/permutation';
-import { poseTable, type PuzzleMove, type PuzzleState } from '../model';
+import type { PuzzleMove } from '../frame';
+import { poseTable, type PuzzleState } from '../model';
 
 type Table = Uint16Array;
 

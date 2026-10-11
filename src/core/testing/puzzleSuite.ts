@@ -9,24 +9,8 @@
  * same way, including pieces that look alike (`sameState`).
  */
 import { describe, expect, it } from 'vitest';
-import {
-  allMoves,
-  applyMove,
-  applyMoves,
-  invertMove,
-  invertMoves,
-  isSolved,
-  isWholeTurn,
-  moveOrder,
-  picture,
-  rotateWhole,
-  sameState,
-  solvedState,
-  stickerTable,
-  type Puzzle,
-  type PuzzleMove,
-  type PuzzleState,
-} from '../model';
+import { allMoves, isWholeTurn, moveOrder, stickerTable, type PuzzleMove } from '../frame';
+import { applyMove, applyMoves, invertMove, invertMoves, isSolved, picture, rotateWhole, sameState, solvedState, type Puzzle, type PuzzleState } from '../model';
 import type { Notation } from '../notation/cube';
 import { seededRandom } from '../random';
 

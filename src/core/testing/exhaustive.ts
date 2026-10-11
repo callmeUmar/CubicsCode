@@ -3,7 +3,8 @@
  * For the slow tests and for scripts; far too slow and too large for the app.
  */
 import type { GroupToolkit } from '../group/toolkit';
-import { poseTable, solvedState, type PuzzleMove, type PuzzleState } from '../model';
+import type { PuzzleMove } from '../frame';
+import { poseTable, solvedState, type PuzzleState } from '../model';
 
 export interface ExhaustiveTable {
   /** How many states are at each distance: `byDistance[0]` is 1, the solved state. */

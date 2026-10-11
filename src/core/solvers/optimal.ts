@@ -28,7 +28,8 @@
  */
 import { isReachable, lookAlikes, stateCounts, type GroupToolkit } from '../group/toolkit';
 import { turnedMove } from '../frame';
-import { poseTable, rotateWhole, type PuzzleMove, type PuzzleState } from '../model';
+import type { PuzzleMove } from '../frame';
+import { poseTable, rotateWhole, type PuzzleState } from '../model';
 import { blockMovesUpToRotation } from './search';
 
 /** The largest tables this solver will build, in entries. */

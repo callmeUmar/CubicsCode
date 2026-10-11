@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import { randomState, type GroupToolkit } from '../group/toolkit';
 import { sameBlock } from '../metric';
-import { applyMoves, checkMove, isSolved, rotateWhole, solvedState } from '../model';
+import { checkMove } from '../frame';
+import { applyMoves, isSolved, rotateWhole, solvedState } from '../model';
 import { seededRandom } from '../random';
 import type { PuzzleSolver } from '../solvers/cubes';
 import { turnedInPlace } from './assemblies';

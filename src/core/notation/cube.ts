@@ -33,7 +33,7 @@
  *   - a two-layer outer block is written without its 2 ("Rw", not "2Rw");
  *   - a turn of every layer is written as a rotation (x, y, z).
  */
-import type { PuzzleMove } from '../model';
+import type { PuzzleMove } from '../frame';
 import { CUBE_AXES } from '../shapes/cube';
 
 export interface Notation {

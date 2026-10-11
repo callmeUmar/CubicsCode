@@ -9,7 +9,8 @@
  *   - every other puzzle in the solver worker (solver.worker.ts), which asks
  *     this file for a 3x3 solution when a solver needs one.
  */
-import type { PuzzleMove, PuzzleState } from '../core/model';
+import type { PuzzleMove } from '../core/frame';
+import type { PuzzleState } from '../core/model';
 import type { CubeState } from '../engine';
 import type { FromWorker, ToWorker } from './protocol';
 import type { Solution } from './service';

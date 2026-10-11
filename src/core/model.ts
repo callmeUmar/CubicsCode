@@ -35,8 +35,6 @@ import {
 import type { PuzzleGeometry, StickerGeometry } from './geometry';
 import { rotate, sameVec, vecKey, type Vec3 } from './vectors';
 
-export * from './frame';
-
 export interface Piece {
   readonly index: number;
   /** Where the piece sits on the solved puzzle. */

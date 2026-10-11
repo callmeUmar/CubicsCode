@@ -828,7 +828,7 @@ and its label; and the identity of the (?) puzzles.
   ("Step 1.1"); it is recorded as
   "Stage 3 – Step 1.1: Core model and NxN descriptions (engine only)".
 
-### 2026-10-10 – Step 1.2: Move the 3x3 track onto the core
+### 2026-10-10 – Step 1.2: Move the 3x3 track onto the core (approved)
 
 - Go-ahead: "Okay, go for next step".
 - `src/engine/layout.ts` and `src/engine/moves.ts` are now a facade. The sticker
@@ -866,4 +866,6 @@ and its label; and the identity of the (?) puzzles.
 - One difference that cannot be seen: `rotateQuarter` used to return "minus zero"
   for some zero coordinates and now returns plain zero. The two are equal in every
   comparison the code makes.
-- Not committed; waiting for approval. Step 1.3 has not been started.
+- Approved ("go for next step"). The owner committed the work as 90088b0
+  ("Step 1.2"); it is recorded as
+  "Stage 3 – Step 1.2: Move the 3x3 track onto the core".

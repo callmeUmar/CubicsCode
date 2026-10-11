@@ -1096,7 +1096,7 @@ and its label; and the identity of the (?) puzzles.
   other than the 3x3 a cycle problem's sequence "returns" when the puzzle is back in
   the identical state.
 
-### 2026-10-11 – Step 1.6: Puzzle registry, ratings and validator
+### 2026-10-11 – Step 1.6: Puzzle registry, ratings and validator (approved)
 
 - Go-ahead: "go for next", with K1 (b) and K8 taken as recommended.
 - `src/puzzles/registry.ts` (new): one entry per puzzle: name, family, the track's
@@ -1156,4 +1156,10 @@ and its label; and the identity of the (?) puzzles.
   two new columns; `npm run build` passes. First load 421.39 kB (+1.50 kB this
   step, the registry; +5.57 kB in the stage). One new lazy chunk, the cube kit,
   8.31 kB, fetched only when a puzzle is loaded; nothing loads it yet.
-- Not committed; waiting for approval. Step 1.7 has not been started.
+- Approved ("go for it"). Recorded as
+  "Stage 3 – Step 1.6: Puzzle registry, ratings and validator".
+- Decided with that reply, as the report had said it would be read: tracks appear as
+  a puzzle filter on the list and the gallery, with the puzzle on each card and no
+  separate tracks page; Mix gets a puzzle picker, with a random state and scramble
+  text on the 2x2, a random state without text on the 4x4, and random-move scrambles
+  of 60, 80 and 100 moves on the 5x5, 6x6 and 7x7 (K10). K8 was left as it is.

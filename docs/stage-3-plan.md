@@ -1,0 +1,550 @@
+# CubeCode – Stage 3 plan: new puzzles
+
+This file is the plan for Stage 3. Sections 1 to 5 are the owner's prompt for the
+spike and Wave 1, kept as written. The architecture summary after them is the
+outcome of the spike (Step 0.1); the full write-up is in
+`docs/stage-3-architecture.md`. The progress log is at the end.
+
+Stage 3 adds about 49 new twisty puzzles in waves. This file covers the spike
+(Step 0.1) and Wave 1 (Steps 1.1–1.9) in detail. The steps of each later wave will be
+added here from that wave's own prompt, which the owner pastes after the previous
+wave's gate passes. Exactly one step is done per go-ahead from the owner.
+
+## 1. Goal
+
+Turn CubeCode from a 3x3 site into a multi-puzzle site:
+
+- One puzzle model shared by most puzzles. Adding a puzzle should mostly mean writing
+  a description (geometry, cuts, colours, notation), not a new engine.
+- Each puzzle is a track with a fixed rating (section 4). Every problem on a track
+  carries that rating.
+- Every new puzzle ships with correct moves and notation, click-and-drag turning, a Mix
+  mode, an honestly labelled solver, and a starter set of 3–5 problems using existing
+  problem kinds.
+- Nothing on the 3x3 track breaks.
+
+Out of scope for the whole stage: mosaic problems (on hold); Wave 7 (1x1, Penguin,
+Fruits, Rubik's Magic); new problem kinds; rewriting the existing 60 problems; backend,
+accounts, community features; restyling.
+
+## 2. Rules for every step
+
+**R1. One step at a time.** Do only the step I name; don't start or scaffold the next
+one. If a step is much bigger than described, or the plan doesn't fit the code, stop
+and say so instead of improvising.
+
+**R2. Nothing from memory.** Notation, move definitions, puzzle geometry (axes, cut
+depths), algorithms, state counts, move orders, invariants and "God's numbers" are
+never typed in as facts. Compute them from the puzzle's description, prove them with
+tests, or check them against an independent source named in the report. A remembered
+value may only serve as a check on a computed one; if they disagree, report it.
+
+**R3. Never make a check pass by changing intent.** Don't edit an expected value, a
+test, a goal or a validator rule to match what the code produces. Report and stop.
+
+**R4. The 3x3 track is frozen.** That covers its 60 problems and their data,
+face-turns-only input, the half-turn metric, its colour scheme, Mix, the Algorithm
+panel, the validate rules, and the 588 existing tests. The one planned exception is the
+difficulty rule, which changes in Step 1.6. You may edit an existing test only to
+update an import path, or for that difficulty-rule change, and you list every edit.
+Stage 2's rules still apply to the 3x3 track.
+
+**R5. One model.** Puzzles are descriptions on the shared model; puzzle-specific engine
+code needs a stated reason. A puzzle that doesn't fit is reported, not forced in. Known
+misfits: Rubik's Clock (dials mod 12, not a permutation puzzle), bandaged puzzles and
+Square-1 (legal moves depend on the state), jumbling puzzles (positions outside the
+normal group), Gear cube (linked moves). The model must leave room for them.
+
+**R6. Identify before building.** Puzzles marked (?) were identified from photos. Before
+any work on one, describe what you believe it is (mechanism, axes, pieces, how it turns,
+closest known name) and ask me to confirm.
+
+**R7. Notation and input.** WCA puzzles use WCA notation as the WCA Regulations define
+it; quote the regulation text you rely on (fetch it, or ask me to paste it). Other
+puzzles use a notation documented in the README. Every puzzle can be turned by
+click-and-drag (mouse and touch). Whole-puzzle rotations and camera moves never count
+as moves.
+
+**R8. Honest solvers.** Label every solver with one of:
+
+- "optimal": exact table or exhaustive proof;
+- "near-optimal": pruned search, not proven;
+- "best known": a method such as reduction;
+- "reference": generic, possibly long.
+
+Nothing is called optimal without proof.
+
+**R9. Size and speed.** First-load JavaScript is about 416 kB; it may grow by at most
+15 kB during this stage without my approval. A puzzle's code, meshes, solver and tables
+load only when that puzzle is used. Large tables are built in a worker or at build
+time, never on page load. Report first-load size and the new chunk sizes whenever a
+step touches them.
+
+**R10. The puzzle suite.** Every puzzle passes:
+
+- each move, repeated its order, returns to the identical state, and no smaller count
+  does; the order comes from the geometry (360° divided by the turn angle), not from
+  memory;
+- each move followed by its inverse returns to the identical state;
+- random-state generation yields only reachable states, checked by the puzzle's
+  reachability checker or invariants;
+- the solver solves random states, verified by applying its solutions;
+- notation round-trips: parsing then formatting gives the canonical text, and
+  formatting then parsing gives the same moves;
+- WCA puzzles: scrambles are checked against an independent reference where one exists;
+- wherever an independent implementation exists (the old 3x3 engine, cubejs, an
+  oracle approved in the spike), random move sequences give identical states in both.
+
+Keep `npm test` under about 2 minutes. Exhaustive checks go in `npm run test:slow`,
+which must pass at every gate and in every report that touches them.
+
+**R11. Layers.** Engine code has no React and imports nothing from UI or problem data.
+Puzzle descriptions are data. The UI imports both.
+
+**R12. Dependencies.** No new runtime dependency without my approval. A dev-only one
+(such as a test oracle) needs my approval too.
+
+**R13. Git.** Work on branch `stage-3`. Commit only after I approve a step, one commit
+per step: "Stage 3 – Step N.k: <name>". Never push, never rewrite history.
+
+**R14. CLAUDE.md is my file.** Don't edit it. If you think it needs a change, propose
+the text in your report.
+
+**R15. Stop report** at the end of every step, written for someone who isn't a puzzle
+expert:
+
+1. Done: one line per file or area.
+2. Deviations, and why.
+3. Checks: npm test (now / before), npm run test:slow if relevant, npm run validate
+   (exit code, summary), npm run build (first-load size, new chunks).
+4. Edited existing tests, with reasons.
+5. Provenance: every definition, constant and notation decision in this step, and
+   where it came from (computed; derived from the description; WCA Regulations,
+   quoted; independent oracle; memory, checked by ...).
+6. Corrections: anything remembered that turned out wrong, and what replaced it.
+7. Needs your eye: what to look at, and where.
+8. Review: what to try in the browser (sandbox, puzzle pages, gallery, Mix).
+9. Next: the next step's name; confirm you haven't started it.
+
+Append a dated entry to the progress log in docs/stage-3-plan.md.
+
+## 3. Terms used below
+
+- **Identical state:** every piece in the same place and orientation, including pieces
+  that look alike.
+- **Solved:** judged by the puzzle's solved rule (for example "up to whole-puzzle
+  rotation"), decided in the spike.
+- **Sandbox:** a dev-only page for trying any puzzle, built in Step 1.5.
+
+## 4. Puzzles, ratings and waves
+
+Ratings:
+
+- **Easy:** a beginner solves it in an afternoon with a short guide.
+- **Medium:** needs a real method or one tricky idea (parity, hidden centre orientation,
+  shape reading). The 3x3 is the Medium baseline.
+- **Hard:** defeats ordinary methods (shape-shifting, bandaging, jumbling) or is huge.
+
+(?) means identified from a photo: confirm before building (R6).
+
+**Wave 0 (built):** 3x3 – Medium – NxN – WCA.
+
+**Wave 1:** 2x2 – Easy – WCA; 4x4, 5x5, 6x6, 7x7 – Medium – WCA. All NxN.
+
+**Wave 2 (cuboids):** 3x3x2 cuboid (?) – Medium; 2x2x4 tower – Medium; 4x4x5 cuboid –
+Hard.
+
+**Wave 3:**
+
+- Pyraminx – Easy – WCA (tetrahedron)
+- Skewb – Easy – WCA (corner-turning cube)
+- Redi cube, Ivy cube, Dino cube – Easy (corner-turning cubes)
+- Pyramorphix – Easy (2x2 shape mod)
+- Master Pyraminx – Medium (tetrahedron)
+- Rex cube (?), corner-turning X cube (?) – Medium (corner-turning cubes)
+
+**Wave 4:**
+
+- Kilominx – Easy
+- Megaminx – Medium – WCA
+- Gigaminx – Medium
+- Pyraminx Crystal (?) – Medium (deep-cut dodecahedron)
+
+**Wave 5:**
+
+- Mirror 2x2 (?) – Easy (2x2 shape mod)
+- Void cube – Medium (3x3 without centres)
+- Supercube 3x3, Supercube/picture 4x4 (?), banded-colour 3x3 (?) – Medium (centre
+  orientation tracked)
+- Pillowed 7x7 (?) – Medium (7x7 shape mod)
+- Mirror cube, Fisher/Windmill (?), Axis cube, Mastermorphix, Mastermorphix variants
+  (?) – Medium (3x3 shape mods)
+- Ghost cube – Hard (3x3 shape mod)
+- Megamorphix (?) – Hard (large shape mod)
+
+**Wave 6:**
+
+- Rubik's Clock – Easy – WCA (dials and pins)
+- Gear cube – Medium (geared 3x3)
+- Bandaged 3x3 (?), twisted/bandaged tower (?) – Hard (bandaged)
+- Square-1 – Hard – WCA (shape-shifting)
+- Helicopter cube (?), Curvy Copter (?), curvy big cube (?) – Hard (jumbling)
+- large multi-coloured sphere (?), fused/Siamese cube (?), odd small cube (?) – Hard
+  (giant / fused / unknown)
+
+**Wave 7:** not built in this stage.
+
+Gates:
+
+- **Wave 1:** every existing 3x3 test passes on the new engine; 2x2 optimal solver
+  verified; drag-to-turn on a 7x7 runs smoothly.
+- **Wave 2:** half-turn-only layers enforced by the engine; shapes render correctly.
+- **Wave 3:** Pyraminx and Skewb share one axis-based model; optimal solvers verified.
+- **Wave 4:** Kilominx and Megaminx on the same model.
+- **Wave 5:** each variant reuses an engine unchanged.
+- **Wave 6:** decided puzzle by puzzle. Jumbling, giant and unidentified puzzles may be
+  deferred or dropped; you propose, I decide.
+
+Every gate also requires the puzzle suite passing for the wave's puzzles, earlier tests
+unchanged, and the size budget kept.
+
+## 5. Steps
+
+### Step 0.1 – Spike (no production code)
+
+Investigate and write docs/stage-3-architecture.md. Experiments are allowed in a
+scratch branch; revert them and report the results.
+
+**A. Puzzle model.** Propose the model for waves 1–5. A likely candidate: pieces grouped
+in orbits, each with a position and an orientation; moves as permutations plus
+orientation changes, derived from axes and cut planes, so that a new puzzle is mostly
+a description. Compare it with a pure sticker-permutation model. Explain how your
+proposal handles:
+
+- pieces that look identical (e.g. centres on the 4x4 and up), when judging goals and
+  reachability;
+- puzzles without fixed centres (2x2, 4x4, Skewb, ...): goals judged up to
+  whole-puzzle rotation, or against a fixed reference piece;
+- orientation that is invisible on the normal puzzle but visible on a variant (centre
+  orientation on Supercubes and many shape mods). It must be tracked from the start,
+  so Wave 5 needs no engine change;
+- shape mods as the same state with a different mesh;
+- room for the R5 misfits without forcing them in;
+- a move metric per family that is fair to drag input (what one gesture does counts
+  as one move), and how a user's consecutive turns of the same layer merge, as on the
+  3x3.
+
+**B. Group toolkit.** Evaluate a generic permutation-group toolkit over the model (for
+example Schreier–Sims). From the move definitions alone it could give:
+
+- exact state counts;
+- a reachability checker;
+- uniform random states;
+- invariants computed from the generators (orientation sums, parity relations), with
+  a completeness check against the computed state count;
+- a generic fallback solver.
+
+Measure its cost on the 7x7 and estimate it for the largest later puzzles.
+
+**C. cubing.js.** Find out:
+
+- what it offers: puzzle-geometry generator and its supported puzzles, state model,
+  notation parsing, random-state scramblers per WCA event, rendering;
+- its licence: quote the licence file and version;
+- its bundle cost, measured in a scratch build;
+- its maintenance status.
+
+Recommend one of: runtime dependency; build-time generator whose output we commit as
+data; dev-only test oracle; not used. Spell out what each option means for licence and
+bundle size.
+
+**D. Migration.** How the 3x3 engine, the six kinds, the validator, Mix and the UI move
+onto the new model without breaking the 588 tests or touching problem data. For
+example: a facade that keeps today's API and sticker numbering, differential tests of
+old against new, and the old engine kept as a test oracle until the Wave 1 gate.
+
+**E. Rendering and input:** one renderer for many shapes, instanced meshes for big
+puzzles, drag-to-turn derived from the geometry, lazy loading per puzzle, and the
+dev-only sandbox.
+
+**F. Solvers per puzzle class:**
+
+- exact tables (sizes computed, not assumed);
+- pruned search;
+- method-based "best known" solvers for big puzzles;
+- the generic fallback.
+
+Say where each runs (worker or build time) and what it costs.
+
+**G. Notation, colours and scrambles.**
+
+- Notation per family; WCA puzzles per R7.
+- One colour scheme across all cube puzzles. The 3x3 track has yellow on U and white
+  on D, while WCA scrambles assume white on top and green in front. Say how Mix and
+  the independent scramble checks handle that.
+- Which WCA events use random-state scrambles and which use random-move scrambles
+  (verify, don't assume).
+
+**H. Fit table.** For every puzzle in section 4: fits as a description; needs extension
+X (added in which wave); needs its own model; or unknown. Include your best
+identification of every (?) puzzle as a question for me.
+
+**I. Data and UI.**
+
+- A puzzle registry: rating, family, WCA flag, notation, metric, loaders.
+- "rating = track rating" in the validator.
+- Which existing kinds work on other puzzles this stage. My proposal: match, possible
+  and cycle; predict, multi and chain stay 3x3-only.
+- Gallery and list filters for every puzzle; a puzzle picker in Mix.
+- How tracks appear in the UI (keep it minimal).
+
+**J. Risks, open questions,** and a revised Wave 1 step list if mine (below) doesn't
+fit.
+
+**K. Questions for me.** Include what happens to the existing 60 problems' ratings
+under "rating = track rating" (they would all become Medium): list the options and
+their consequences, and don't assume.
+
+Then add a one-page summary of the proposal to docs/stage-3-plan.md and stop. I approve
+or change the architecture before Step 1.1.
+
+Acceptance: A–K answered; numbers measured, not guessed; no production code changed;
+scratch work reverted.
+
+### Step 1.1 – Core model and NxN descriptions (engine only)
+
+- Implement the approved core model, and the 2x2 to 7x7 as descriptions on it: every
+  layer turnable on every axis, quarter and half turns, notation per R7, inverses, and
+  the approved solved rule.
+- Compute and report each size's orbit structure (pieces per orbit, orientations per
+  piece).
+- Tests:
+  - the puzzle-suite items that need no solver or random states;
+  - notation round-trips;
+  - for N = 3, a differential test against the existing 3x3 engine: all 18 face turns
+    and 300 seeded random face-turn sequences give identical sticker states in
+    today's sticker numbering.
+- No UI, and no change to existing code paths.
+
+Acceptance: all new tests pass; the 588 existing tests pass untouched; the orbit table
+is in the report.
+
+### Step 1.2 – Move the 3x3 track onto the core
+
+- Today's 3x3 API becomes a facade over the core: same sticker numbering, same
+  face-turns-only input, same metric, same masks, same cubejs bridge.
+- The old 3x3 engine stays only as a test oracle, outside the app bundle, until the
+  Wave 1 gate.
+
+Acceptance:
+
+- all 588 tests pass, with no edits beyond import paths (listed);
+- `npm run validate` passes for all 60 problems with no problem data changed (show
+  that `git diff --stat` lists no files under src/problems);
+- the build passes within R9;
+- by hand, a warm-up, a pattern and a multi problem from Stage 2 play exactly as
+  before.
+
+### Step 1.3 – Group toolkit (as approved in the spike)
+
+- Compute state counts for 2x2–7x7, and explain how identical pieces and whole-puzzle
+  rotations are counted. Where two independent computations exist (e.g. the toolkit
+  and an exhaustive search for the 2x2), they must agree.
+- Reachability checker that handles identical pieces; invariants computed from the
+  generators, with the completeness check; seedable uniform random states.
+- Tests:
+  - the random-state items of the puzzle suite for 2x2–7x7;
+  - the Stage 2 3x3 invariant checker and the new checker agree on 1,000 random
+    states and on the four impossible changes from Stage 2.
+
+Acceptance: the report has a table of counts and how each was computed.
+
+### Step 1.4 – Solvers for 2x2–7x7
+
+- 2x2: an optimal solver, verified against an exhaustive search of the whole state
+  space in test:slow:
+  - the number of positions found equals the toolkit's count;
+  - the distance distribution is reported in the half-turn and quarter-turn metrics;
+  - on 1,000 random states, the solver's length equals the exhaustive distance.
+- 3x3: unchanged (cubejs).
+- 4x4–7x7: the solver approved in the spike, labelled per R8, verified by applying its
+  solutions to at least 20 random states per size (test:slow). Report lengths and
+  times.
+- A generic shortest-solution search for short problems on any puzzle (generalising
+  findShortestSolution), with its depth limit set from measured timings.
+
+Acceptance: the solver item of the puzzle suite passes for 2x2–7x7; any solver that
+takes more than about 50 ms runs off the main thread.
+
+### Step 1.5 – Rendering, drag-to-turn and sandbox
+
+- A renderer for 2x2–7x7 with instanced meshes. Drag-to-turn on any layer of any axis,
+  including inner slices; camera drag on the background; touch support.
+- Lazy loading per puzzle (R9).
+- The dev-only sandbox (/sandbox?puzzle=4x4), not in production builds. It has:
+  - move buttons generated from the description;
+  - a box to apply notation;
+  - random-state scramble, reset and solve;
+  - a readout of the state.
+- On the 7x7, measure frame times while turning and dragging, both normally and with
+  Chrome's 4x CPU throttling. Report median fps and longest frame. Target: smooth, no
+  frame over about 50 ms unthrottled.
+
+Acceptance: 3x3 problem pages look and behave as before (report every visible
+difference); performance numbers and chunk sizes are in the report.
+
+### Step 1.6 – Puzzle registry, ratings and validator
+
+- The puzzle registry as approved in the spike.
+- The difficulty rule becomes "rating = track rating", applied to the existing 3x3
+  problems as I decided after the spike.
+- The validator is generalised:
+  - rules that can apply to any puzzle go through the core (reachability, references,
+    masks, constraints, cycle orders);
+  - the match, possible and cycle kinds work for every puzzle; other kinds stay
+    3x3-only, with a clear message;
+  - bestKnownMoves and provenOptimal use the puzzle's metric and solvers;
+  - a broken-fixture test for every new or changed rule.
+
+Acceptance: validate passes; its summary table shows puzzle and rating.
+
+### Step 1.7 – Puzzles in the UI and Mix
+
+- Problem list and gallery filters cover every puzzle. Problem pages and gallery cards
+  render any puzzle. Tracks appear as approved in the spike.
+- Mix gets a puzzle picker. For 2x2–7x7:
+  - use random-state scrambles where we can generate them, following WCA practice per
+    event as verified in the spike;
+  - show scramble text only where a reasonable-length sequence exists;
+  - keep personal stats per puzzle; Mix stays unranked.
+
+Acceptance: tests that every generated Mix state is reachable and that any shown
+scramble text produces it; first-load size within R9.
+
+### Step 1.8 – Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7
+
+- First, without code, propose 3–5 problems per puzzle, each with its kind, its idea,
+  and how its start and reference will be built. For example: a warm-up, a short
+  scramble, a full solve, and one problem built around what the puzzle teaches, such
+  as parity on the 4x4. Stop for my approval of the list.
+- Then build them under Stage 2's construction rules: fixed seeded starts, verified
+  references, provenance, honest optimality.
+
+Acceptance: validate passes; every new problem appears in the report with provenance.
+
+### Step 1.9 – Wave 1 gate
+
+Report against the gate, with evidence:
+
+- every existing 3x3 test passes on the new core (edits only to import paths and the
+  Step 1.6 difficulty-rule tests);
+- the 2x2 optimal solver is verified (Step 1.4 numbers);
+- 7x7 drag-to-turn is smooth (re-measured);
+- the puzzle suite passes for 2x2–7x7, including test:slow;
+- the size budget holds;
+- the README covers the model, how to add a puzzle, notation per puzzle, metrics, and
+  solvers with their labels.
+
+Propose removing the old 3x3 engine, and remove it only if I approve.
+
+### Later waves
+
+The steps for Waves 2 to 6 are not written yet. Each wave's steps will be added to this
+section from that wave's own prompt, after the previous wave's gate has passed.
+
+## Architecture summary (outcome of Step 0.1)
+
+Status: **proposed, not yet approved.** Full write-up with every measurement:
+`docs/stage-3-architecture.md`. Letters refer to its sections.
+
+**The model (A).** Every piece is a solid object, and its state is its *pose*: the
+rotation that carries it from home to where it is now. A pose is position and
+orientation in one number. A puzzle's state is one pose per piece; a move is a lookup
+table; a puzzle is a description (solid, axes, turn angles, cut depths, notation,
+looks) from which everything else is generated. A prototype generated the 2x2 to 7x7
+this way, and for the 3x3 it reproduced today's 18 move tables exactly and agreed with
+today's engine on 300 random sequences.
+
+- The sticker array stays, as a *view* of the state, used for pictures, masks and
+  goals. For the 3x3 it is today's 54 stickers in today's numbering.
+- Centre orientation is tracked from the start (a sticker model cannot see it: it
+  undercounts the 3x3 by a factor of exactly 2,048). Supercubes and shape mods are the
+  same state with a different look.
+- Look-alike pieces are separate in the state and interchangeable in the view.
+- Solved rule: the picture equals the solved picture after some whole-puzzle rotation.
+  Unchanged on the 3x3 track. Solvers hold a reference piece still instead.
+- Metric for cubes: one block of neighbouring layers turned by any amount is one move
+  (equal to today's half-turn metric on the 3x3 track). Same-block turns merge.
+- Misfits (Clock, Square-1, bandaged, jumbling, Gear cube) get their own
+  implementation of a small puzzle contract in Wave 6. Nothing is built for them now.
+
+**Group toolkit (B).** Schreier–Sims plus invariants computed from the move tables.
+It gave the exact state counts for 2x2 to 7x7 (7x7 in 1.5 s), confirmed three ways:
+two independent computations that bracket the answer, an exhaustive search of the
+2x2's 3,674,160 positions, and the full numbers on Wikipedia. Random states and
+reachability need only the small invariant tables at runtime (0.04 ms per 7x7 state);
+the heavy chain runs in tests only. Largest later puzzle, the Gigaminx: about 24 s.
+
+**cubing.js (C).** Version 0.65.1, licence "MPL-2.0 OR GPL-3.0-or-later", actively
+maintained, below 1.0. Its smallest module is 20.8 kB, more than the whole first-load
+allowance. Recommendation: **dev-only test oracle** (needs approval under R12), not a
+runtime dependency and not a generator.
+
+**Migration (D).** The 3x3 keeps its whole interface; only the source of its 18 move
+tables changes, and the generated tables are identical. No problem data and no kind
+changes. The old table derivation moves to a test-only folder as an oracle. The 3x3
+track and the new tracks run on two code paths until the Wave 1 gate.
+
+**Rendering and input (E).** One renderer that draws each piece at its pose;
+instanced meshes (a 7x7 goes from 512 draw calls to 2; 60 fps either way on this
+machine); drag-to-turn worked out from the axes and cut depths, with no per-puzzle
+input code; per-family lazy chunks; a dev-only sandbox.
+
+**Solvers (F).** 2x2: complete distance table, "optimal" (farthest position 11 moves
+in the half-turn metric, 14 in the quarter-turn metric; matches the published table).
+3x3: cubejs, "near-optimal". 4x4 to 7x7: a generic three-pieces-at-a-time solver
+built from searched macros, "reference" (about 155, 217, 436 and 569 turns for wings
+and centres; verified on 20 random states per size in the prototype). Generic
+shortest-solution search for short problems.
+
+**Notation, colours, scrambles (G).** WCA Regulations (version April 1, 2026) Article
+12 for cube notation, plus one documented extension for single inner slices (`2R`,
+`2-3Rw`). Today's colour scheme for every cube. Regulation 4b3: random state for 2x2,
+3x3, 4x4; random moves for 5x5, 6x6, 7x7 (and Megaminx).
+
+**Fit (H).** Waves 1 to 5 fit the model, with three small generator extensions (turn
+angle per axis in Wave 2, other solids in Wave 3, dodecahedron arithmetic in Wave 4).
+Curved puzzles need hand-made meshes. Five puzzles cannot be assessed until
+identified.
+
+**Data and UI (I).** A small puzzle registry; "rating = track rating" as one validator
+rule; match, possible and cycle on every puzzle; a puzzle filter on the list and
+gallery; a puzzle picker in Mix; no separate tracks page.
+
+**Decisions needed before Step 1.1 (K).** The ratings of the existing 60 problems
+(three options); the metric; the inner-slice notation; cubing.js as a dev-only oracle;
+the solved rule for masked goals; drag-to-turn on the 3x3 pages; the big-cube solver
+and its label; and the identity of the (?) puzzles.
+
+## Progress log
+
+### 2026-10-10 – Step 0.1: Spike
+
+- Created this plan from the owner's Stage 3 prompt (sections 1 to 5 kept as written).
+- Wrote `docs/stage-3-architecture.md`, answering A to K, and the summary above.
+- Experiments were run in a scratch folder outside the repository instead of a
+  scratch branch, so there was nothing to revert: no file under `src`, `scripts` or
+  `package.json` changed, and no dependency was added. cubing.js 0.65.1 was installed
+  only in that scratch folder, to read its licence and measure it.
+- Measured: a cube generator for any size (N = 3 identical to today's engine);
+  Schreier–Sims and invariants on 2x2 to 7x7 with exact counts; an exhaustive search
+  of the 2x2 in both metrics; uniform random states and reachability checked against
+  the chain; a three-cycle solver on 4x4 to 7x7; an instancing benchmark on a 7x7;
+  cubing.js bundle sizes and scramble types.
+- Fetched and quoted: WCA Regulations (version April 1, 2026), Articles 4 and 12; the
+  cubing.js licence files; Wikipedia's state counts and 2x2 distance table.
+- Checks: `npm test` 588 passed (26 files), as before; `npm run validate` exit 0, all
+  60 problems; `npm run build` passes, first load unchanged at 415.82 kB.
+- Not committed; waiting for the owner's decisions (architecture section K) and
+  approval. Step 1.1 has not been started.
+

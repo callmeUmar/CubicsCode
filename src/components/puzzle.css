@@ -1,0 +1,59 @@
+/* Styles for the pages that play a puzzle of the shared core. Loaded with those pages, not with the first page. */
+
+/* One column of buttons per block of layers: the six faces, and any other block a problem names. */
+.puzzle-move-buttons {
+  display: grid;
+}
+
+.notation-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.notation-form label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.notation-form input {
+  flex: 1 1 12em;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 1rem;
+}
+
+.notation-help {
+  margin-top: 0;
+}
+
+/* A long scramble or solution: let it wrap, and keep it from taking over the page. */
+.moves.long {
+  max-height: 11.5em;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+/* On a cube with an even number of layers the face letter sits where four stickers meet. */
+.cube-net-letter {
+  paint-order: stroke;
+  stroke: rgb(255 255 255 / 0.55);
+  stroke-width: 2.2px;
+}
+
+.track-note {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+}

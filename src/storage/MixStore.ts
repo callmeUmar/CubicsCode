@@ -1,10 +1,15 @@
 /**
- * MIX practice: personal stats per difficulty. MIX is unranked, so nothing
- * here is part of problem progress, and the two are stored apart.
+ * MIX practice: personal stats per puzzle and difficulty. MIX is unranked, so
+ * nothing here is part of problem progress, and the two are stored apart.
  */
+
+/** The puzzle MIX began with. An attempt that names no puzzle is for this one. */
+export const FIRST_MIX_PUZZLE = '3x3';
 
 /** One go at a MIX puzzle, as the page hands it over. The store adds the time. */
 export interface NewMixAttempt {
+  /** Which puzzle, by its id in the puzzle registry ("4x4"). Left out for the 3x3. */
+  readonly puzzle?: string;
   /** The difficulty: "Easy", "Medium" or "Hard". */
   readonly level: string;
   /** True if the cube was solved; false if the puzzle was left or replaced unfinished. */
@@ -42,10 +47,10 @@ export const MAX_RECENT_MIX = 10;
 export const EMPTY_MIX_STATS: MixStats = { solves: 0, bestMoves: null, bestTimeMs: null, recent: [] };
 
 export interface MixStore {
-  /** Record one go at a MIX puzzle and return the updated stats for its difficulty. */
+  /** Record one go at a MIX puzzle and return the updated stats for its puzzle and difficulty. */
   recordMix(attempt: NewMixAttempt): Promise<MixStats>;
-  /** Stats for every difficulty that has been tried, keyed by difficulty. */
-  getMixStats(): Promise<MixStatsMap>;
+  /** Stats of one puzzle (the 3x3 if none is named) for every difficulty that has been tried, keyed by difficulty. */
+  getMixStats(puzzle?: string): Promise<MixStatsMap>;
 }
 
 const least = (a: number | null, b: number) => (a === null ? b : Math.min(a, b));

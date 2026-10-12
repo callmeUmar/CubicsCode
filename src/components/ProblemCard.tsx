@@ -1,24 +1,17 @@
 import { Fragment, Suspense, lazy, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { formatMoves } from '../engine';
-import {
-  resolveChain,
-  resolveCycle,
-  resolveMulti,
-  resolvePossible,
-  resolvePredict,
-  resolveProblem,
-  singleFaces,
-  type ChainProblem,
-  type CycleProblem,
-  type MatchProblem,
-  type MultiProblem,
-  type PossibleProblem,
-  type PredictProblem,
-  type Problem,
-} from '../problems';
+import { resolveChain, resolveCycle, resolveMulti, resolvePossible, resolvePredict, resolveProblem, singleFaces } from '../problems/resolve';
+import type { ChainProblem, CycleProblem, MatchProblem, MultiProblem, PossibleProblem, PredictProblem, Problem } from '../problems/types';
+import { CardMeta as Meta } from './CardMeta';
 import { CubePictures } from './CubePictures';
 import { FaceMosaic } from './FaceMosaic';
+
+/**
+ * The card of a problem on a puzzle of the shared core (every puzzle but the
+ * 3x3). It brings in the core, so it is fetched only when such a card is shown.
+ */
+const PuzzleCardBody = lazy(() => import('./PuzzleCardBody'));
 
 /**
  * Review mode adds, to every card, what a reviewer needs to check a problem.
@@ -57,29 +50,21 @@ export function ProblemCard(props: Props) {
           {problem.number}. {problem.title}
         </Link>
       </h2>
-      {problem.kind === 'match' && <MatchCard {...props} problem={problem} />}
-      {problem.kind === 'predict' && <PredictCard {...props} problem={problem} />}
-      {problem.kind === 'possible' && <PossibleCard {...props} problem={problem} />}
-      {problem.kind === 'cycle' && <CycleCard {...props} problem={problem} />}
-      {problem.kind === 'multi' && <MultiCard {...props} problem={problem} />}
-      {problem.kind === 'chain' && <ChainCard {...props} problem={problem} />}
+      {problem.puzzle !== '3x3' ? (
+        <Suspense fallback={<p className="muted">Loading the picture…</p>}>
+          <PuzzleCardBody problem={problem} reviewing={props.reviewing} />
+        </Suspense>
+      ) : (
+        <>
+          {problem.kind === 'match' && <MatchCard {...props} problem={problem} />}
+          {problem.kind === 'predict' && <PredictCard {...props} problem={problem} />}
+          {problem.kind === 'possible' && <PossibleCard {...props} problem={problem} />}
+          {problem.kind === 'cycle' && <CycleCard {...props} problem={problem} />}
+          {problem.kind === 'multi' && <MultiCard {...props} problem={problem} />}
+          {problem.kind === 'chain' && <ChainCard {...props} problem={problem} />}
+        </>
+      )}
     </li>
-  );
-}
-
-function Meta({ problem, summary }: { problem: Problem; summary: string }) {
-  return (
-    <p className="meta">
-      <span className={`difficulty ${problem.difficulty.toLowerCase()}`}>{problem.difficulty}</span>
-      <span className="muted">{summary}</span>
-      <span className="tags">
-        {problem.tags.map((tag) => (
-          <span key={tag} className="tag">
-            {tag}
-          </span>
-        ))}
-      </span>
-    </p>
   );
 }
 

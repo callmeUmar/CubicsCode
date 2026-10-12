@@ -7,12 +7,18 @@
  */
 import type { Effect, EffectShapeId, PatternId } from '../cube3x3';
 import type { Constraints, Face, Mask } from '../engine';
+import { CUBE_IDS, type CubeId } from '../puzzles/kits';
+import { puzzleEntry, type Rating } from '../puzzles/registry';
 
 // --- Common vocabulary ------------------------------------------------------
 
-/** Which puzzle a problem is for. Only the 3x3 cube exists for now. */
-export const PUZZLES = ['3x3'] as const;
-export type Puzzle = (typeof PUZZLES)[number];
+/**
+ * Which puzzle a problem is for: the id of a track in the puzzle registry
+ * (src/puzzles/registry.ts). Validation rejects any other.
+ */
+export type Puzzle = CubeId;
+/** Every puzzle a problem can be for. The problem list and the gallery take their puzzle filter from the registry itself. */
+export const PUZZLES: readonly Puzzle[] = CUBE_IDS;
 
 export const KINDS = ['match', 'predict', 'possible', 'cycle', 'multi', 'chain'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -99,6 +105,11 @@ interface ProblemBase {
   readonly title: string;
   readonly puzzle: Puzzle;
   readonly kind: Kind;
+  /**
+   * The problem's level inside its track: how hard it is next to the other
+   * problems for the same puzzle. (The track's own rating is the puzzle's, from
+   * the registry; see `ratingOf`.)
+   */
   readonly difficulty: Difficulty;
   /**
    * Required when `difficulty` departs from the rule for the problem's kind
@@ -120,6 +131,12 @@ export interface MatchProblem extends ProblemBase {
   readonly goal: GoalSpec;
   /** Which goal stickers count. Omit it and every sticker counts. */
   readonly mask?: Mask;
+  /**
+   * Puzzles other than the 3x3 only (on the 3x3 the centres fix how the cube is
+   * held). 'any', the default: the goal is reached whichever way round the
+   * puzzle is held. 'asShown': only the way round in the goal picture counts.
+   */
+  readonly held?: 'any' | 'asShown';
   /** Moves that take the start to the goal. */
   readonly referenceSolution: string;
   /**
@@ -132,6 +149,16 @@ export interface MatchProblem extends ProblemBase {
    * solution exists. `npm run validate` re-checks every problem that claims it.
    */
   readonly provenOptimal?: boolean;
+  /**
+   * Puzzles other than the 3x3 only. 'none': the reference solution is only
+   * proof that the start can be solved, and nothing to aim for. It is the
+   * start's own scramble played backwards, or the long answer of a solver that
+   * makes no attempt to be short. Such a problem shows no move target, and its
+   * reference is never called the best known solution anywhere a user sees it.
+   * Validation refuses it for a reference short enough to be compared with the
+   * shortest there is.
+   */
+  readonly target?: 'none';
   readonly constraints?: Constraints;
   /**
    * Set when the description shows the scramble that made the start, as it does
@@ -228,6 +255,14 @@ export interface PossibleProblem extends ProblemBase {
   readonly explanation: string;
   /** Required when the answer is "possible", and not allowed otherwise: moves that solve the position. */
   readonly referenceSolution?: string;
+  /**
+   * Puzzles other than the 3x3 only, and only when the answer is "impossible":
+   * the rule of the puzzle that the position breaks, in the checker's own words
+   * (brokenRuleName in resolvePuzzle.ts). Validation works the rule out from
+   * the position and refuses a problem whose words are not the checker's, so
+   * this says what the problem is about and cannot be wrong about it.
+   */
+  readonly breaks?: string;
 }
 
 /**
@@ -314,6 +349,17 @@ export type AnswerProblem = PredictProblem | PossibleProblem | CycleProblem;
 
 export function isAnswerProblem(problem: Problem): problem is AnswerProblem {
   return problem.kind === 'predict' || problem.kind === 'possible' || problem.kind === 'cycle';
+}
+
+// --- Ratings ----------------------------------------------------------------
+
+/**
+ * The rating a problem carries: its track's. Rating = track rating, for every
+ * problem, with no exceptions and nothing stored per problem. Null for a puzzle
+ * that is not in the registry (validation rejects such a problem).
+ */
+export function ratingOf(problem: { readonly puzzle: unknown }): Rating | null {
+  return puzzleEntry(problem.puzzle)?.rating ?? null;
 }
 
 // --- Difficulty rules -------------------------------------------------------

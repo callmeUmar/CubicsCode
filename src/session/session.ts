@@ -24,7 +24,7 @@ import {
   type Face,
   type Move,
 } from '../engine';
-import type { PlaySetup, ResolvedProblem } from '../problems';
+import type { PlaySetup, ResolvedProblem } from '../problems/resolve';
 
 /** The general form of what a session runs: cubes turned together through stages. */
 export type SessionSetup = PlaySetup;

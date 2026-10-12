@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ALL_TAGS, DIFFICULTIES, PROBLEMS, PUZZLES, toPlayable, type Problem } from '../problems';
+import { TrackHeader } from '../components/TrackHeader';
+import { PROBLEM_INDEX as PROBLEMS, TAGS_IN_USE as ALL_TAGS, type ProblemSummary as Problem } from '../problems/catalog';
+import { DIFFICULTIES } from '../problems/types';
+import { PUZZLE_IDS, puzzleEntry } from '../puzzles/registry';
 import { wrongAnswersText } from '../session/answers';
 import type { AnswerProgress } from '../storage';
 import { useProgress } from '../storage/useProgress';
@@ -8,12 +11,18 @@ import { useProgress } from '../storage/useProgress';
 const ANY = 'all';
 
 /**
+ * Everything on this page comes from the problem index (problems/catalog.ts):
+ * one small summary per problem, which is part of the first load. So the list,
+ * the filters and the search are complete as soon as the page is drawn, and
+ * no problem's full data is fetched here.
+ *
  * The filters, in display order. They combine: a problem is listed only if it
- * passes all of them and the title search. Each one reads its options from the
- * problem data, so a new puzzle or tag shows up here without changes.
+ * passes all of them and the title search. The puzzles come from the puzzle
+ * registry and the tags from the problems, so a new puzzle or tag shows up
+ * here without changes. A puzzle is a track: picking one shows that track.
  */
 const FILTERS = [
-  { key: 'puzzle', label: 'Puzzle', anyLabel: 'All puzzles', options: PUZZLES as readonly string[] },
+  { key: 'puzzle', label: 'Puzzle', anyLabel: 'All puzzles', options: PUZZLE_IDS },
   { key: 'difficulty', label: 'Difficulty', anyLabel: 'All difficulties', options: DIFFICULTIES as readonly string[] },
   { key: 'tag', label: 'Tag', anyLabel: 'All tags', options: ALL_TAGS as readonly string[] },
   { key: 'status', label: 'Status', anyLabel: 'All', options: ['Solved', 'Unsolved'] },
@@ -34,17 +43,6 @@ function matches(problem: Problem, key: FilterKey, value: string, isSolved: (pro
       return isSolved(problem.id) === (value === 'Solved');
   }
 }
-
-/**
- * For every problem that is played: the length of its reference, which is the
- * number a solve is compared with. Worked out once, when the page is first loaded.
- */
-const BEST_KNOWN: ReadonlyMap<string, number> = new Map(
-  PROBLEMS.flatMap((problem) => {
-    const play = toPlayable(problem);
-    return play ? [[problem.id, play.bestKnownMoves] as const] : [];
-  }),
-);
 
 const SEARCH_KEY = 'q';
 
@@ -95,6 +93,9 @@ export function ProblemListPage() {
   );
   const solvedCount = PROBLEMS.filter((p) => isSolved(p.id)).length;
   const filtered = search !== '' || FILTERS.some((f) => valueOf(f.key) !== ANY);
+  /** The track on show, when the puzzle filter is set to a puzzle there is. */
+  const track = puzzleEntry(valueOf('puzzle'));
+  const inTrack = track ? PROBLEMS.filter((p) => p.puzzle === track.id) : [];
 
   return (
     <div className="page">
@@ -136,6 +137,8 @@ export function ProblemListPage() {
         )}
       </form>
 
+      {track && <TrackHeader entry={track} problems={inTrack.length} solved={inTrack.filter((p) => isSolved(p.id)).length} />}
+
       <div className="table-wrap">
         <table className="problem-table">
           <thead>
@@ -144,6 +147,9 @@ export function ProblemListPage() {
                 Status
               </th>
               <th scope="col">Title</th>
+              <th scope="col" className="col-puzzle">
+                Puzzle
+              </th>
               <th scope="col">Difficulty</th>
               <th scope="col" className="col-tags">
                 Tags
@@ -173,6 +179,9 @@ export function ProblemListPage() {
                       {problem.number}. {problem.title}
                     </Link>
                   </td>
+                  <td className="col-puzzle">
+                    <span className="puzzle-tag">{problem.puzzle}</span>
+                  </td>
                   <td>
                     <span className={`difficulty ${problem.difficulty.toLowerCase()}`}>{problem.difficulty}</span>
                   </td>
@@ -189,7 +198,7 @@ export function ProblemListPage() {
                     {done ? (
                       <>
                         {done.bestMoves}{' '}
-                        {BEST_KNOWN.has(problem.id) && <span className="muted">/ {BEST_KNOWN.get(problem.id)}</span>}
+                        {problem.bestKnownMoves !== undefined && <span className="muted">/ {problem.bestKnownMoves}</span>}
                       </>
                     ) : answered ? (
                       <span className="muted">{answerSummary(answered)}</span>
@@ -204,7 +213,14 @@ export function ProblemListPage() {
             })}
           </tbody>
         </table>
-        {visible.length === 0 && <p className="empty">No problems match the search and filters.</p>}
+        {visible.length === 0 &&
+          (track && inTrack.length === 0 ? (
+            <p className="empty">
+              There are no problems for the {track.name} yet. You can practise on it in <Link to={`/mix?puzzle=${track.id}`}>Mix</Link>.
+            </p>
+          ) : (
+            <p className="empty">No problems match the search and filters.</p>
+          ))}
       </div>
       <p className="muted footnote">
         Best shows your fewest moves next to the best known solution. For a problem that is answered and not played, it

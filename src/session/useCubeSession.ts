@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Move } from '../engine';
-import type { Problem } from '../problems';
+import type { Problem } from '../problems/types';
 import { store } from '../storage';
 import { buildAttempt } from './attempt';
 import {

@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsx scripts/problem-index.ts && tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:slow": "vitest run --config vitest.slow.config.ts",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "find-references": "tsx scripts/find-references.ts",
@@ -17,7 +18,13 @@
     "tool-problems": "tsx scripts/tool-problems.ts",
     "answer-problems": "tsx scripts/answer-problems.ts",
     "hard-problems": "tsx scripts/hard-problems.ts",
-    "mosaic-problem": "tsx scripts/mosaic-problem.ts"
+    "mosaic-problem": "tsx scripts/mosaic-problem.ts",
+    "orbits": "tsx scripts/orbit-table.ts",
+    "counts": "tsx scripts/state-counts.ts",
+    "solver-report": "tsx scripts/solver-report.ts",
+    "bundle-report": "tsx scripts/bundle-report.ts",
+    "problem-index": "tsx scripts/problem-index.ts",
+    "starter-problems": "tsx scripts/starter-problems.ts"
   },
   "dependencies": {
     "cubejs": "^1.3.2",

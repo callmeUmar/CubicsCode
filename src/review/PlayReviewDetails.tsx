@@ -9,16 +9,9 @@ import { Cube3D } from '../components/Cube3D';
 import { CubePictures } from '../components/CubePictures';
 import { FaceMosaic } from '../components/FaceMosaic';
 import { formatMove } from '../engine';
-import {
-  describeConstraints,
-  referenceLines,
-  resolveChain,
-  resolveMulti,
-  toPlayable,
-  type ChainProblem,
-  type MultiProblem,
-  type Playable,
-} from '../problems';
+import { referenceLines, resolveChain, resolveMulti, toPlayable, type Playable } from '../problems/resolve';
+import type { ChainProblem, MultiProblem } from '../problems/types';
+import { describeConstraints } from '../problems/validate';
 import { useCubeSession } from '../session/useCubeSession';
 import { ProvenanceList, ValidatorResult, useValidatorFailures } from './shared';
 import './review.css';

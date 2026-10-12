@@ -1307,7 +1307,7 @@ No code was written. The report given to the owner, in short:
 - Commits: the owner committed the work as 71cc499 ("Step 14 done"); the approval was
   then recorded as "Stage 2 – Step 14: Mosaic (boss)".
 
-### 2026-10-09 – Step 15: Wrap-up and Phase 2 gate
+### 2026-10-09 – Step 15: Wrap-up and Phase 2 gate (approved)
 
 - README brought up to the finished state and checked against the code: a new
   "The problems: data model and kinds" section (common fields, the six kinds with
@@ -1337,4 +1337,6 @@ No code was written. The report given to the owner, in short:
   says Stage 2 is in progress.
 - Checks: `npm test` 588 passed (585 before), about 21 s; `npm run validate` exit 0,
   60 of 60 and 6 samples, 0.3 s; `npm run build` succeeds.
-- Not committed; waiting for approval. This was the last step of Stage 2.
+- Commits: the owner committed the work as 9b85ca5 ("Last commit of Stage 1") and
+  went on to Stage 3, which this log takes as approval; it was then recorded as
+  "Stage 2 – Step 15: Wrap-up and Phase 2 gate". This was the last step of Stage 2.

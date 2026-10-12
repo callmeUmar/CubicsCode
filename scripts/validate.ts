@@ -3,32 +3,40 @@
  * with an error if any problem fails. See src/problems/validate.ts for the
  * list of checks.
  *
- * The dev-only samples (src/dev/samples.ts) are checked too and listed under
- * their own heading. They are not problems and are not counted, but a broken
+ * The dev-only samples (src/dev/samples.ts, and src/dev/puzzleSamples.ts for
+ * the other puzzles) are checked too and listed under their own heading. They are not problems and are not counted, but a broken
  * sample fails the run like a broken problem.
  */
-import { SAMPLE_PROBLEMS } from '../src/dev/samples';
+import { PUZZLE_SAMPLES } from '../src/dev/puzzleSamples';
+import { SAMPLE_PROBLEMS as CUBE_SAMPLES } from '../src/dev/samples';
+// The rules for puzzles other than the 3x3 install themselves when imported.
+import '../src/problems/validatePuzzle';
 import {
-  PROBLEMS,
+  ALL_PROBLEMS as PROBLEMS,
   describePatternVerification,
   summaryRow,
   validateProblem,
   validateProblems,
   validateSet,
+  validateTitles,
   type Problem,
   type SummaryRow,
   type ValidationFailure,
 } from '../src/problems';
 
 const started = Date.now();
-const failures = validateProblems(PROBLEMS);
+// Each problem by itself, the set as a whole, and (across every track) no title used twice.
+const failures = [...validateProblems(PROBLEMS), ...validateTitles(PROBLEMS)];
 const failedIds = new Set(failures.map((f) => f.problemId));
 
 const COLUMNS: readonly { key: keyof SummaryRow; title: string }[] = [
   { key: 'number', title: '#' },
   { key: 'id', title: 'id' },
+  // Rating = track rating: every problem carries its puzzle's. Its own Easy, Medium or Hard is its level in the track.
+  { key: 'puzzle', title: 'puzzle' },
+  { key: 'rating', title: 'rating' },
   { key: 'kind', title: 'kind' },
-  { key: 'difficulty', title: 'difficulty' },
+  { key: 'difficulty', title: 'level' },
   { key: 'tags', title: 'tags' },
   { key: 'bestKnownMoves', title: 'moves' },
   { key: 'provenOptimal', title: 'optimal' },
@@ -75,10 +83,11 @@ if (patterns.length > 0) {
 
 // The samples are checked on their own and then together with the problems,
 // so that a sample can never take a problem's id or number.
+const SAMPLE_PROBLEMS: readonly Problem[] = [...CUBE_SAMPLES, ...PUZZLE_SAMPLES];
 const sampleIds = SAMPLE_PROBLEMS.map((sample) => sample.id);
 const sampleFailures = [
   ...SAMPLE_PROBLEMS.flatMap((sample) => validateProblem(sample).map((reason) => ({ problemId: sample.id, reason }))),
-  ...validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS]).filter(
+  ...[...validateSet([...PROBLEMS, ...SAMPLE_PROBLEMS]), ...validateTitles([...PROBLEMS, ...SAMPLE_PROBLEMS])].filter(
     (f) => sampleIds.includes(f.problemId) || sampleIds.some((id) => f.reason.includes(id)),
   ),
 ];

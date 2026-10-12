@@ -353,7 +353,7 @@ describe('validation: data model v2 checks', () => {
   const reasonsFor = (changes: Partial<MatchProblem>) => validateProblem({ ...good, ...changes });
 
   it('a puzzle that does not exist', () => {
-    expect(reasonsFor({ puzzle: '4x4' as Puzzle })).toEqual(['puzzle must be one of 3x3 (got "4x4")']);
+    expect(reasonsFor({ puzzle: 'megaminx' as Puzzle })).toEqual(['puzzle must be one of 2x2, 3x3, 4x4, 5x5, 6x6, 7x7 (got "megaminx")']);
   });
 
   it('a tag from outside the closed set', () => {
@@ -677,6 +677,8 @@ describe('validation: data model v2 checks', () => {
     expect(summaryRow(good)).toEqual({
       number: 2,
       id: 'undo-the-trigger',
+      puzzle: '3x3',
+      rating: 'Medium',
       kind: 'match',
       difficulty: 'Easy',
       tags: 'Warm-up',
@@ -936,6 +938,8 @@ describe('validation: predict, possible and cycle', () => {
     expect(summaryRow(sampleCycle)).toEqual({
       number: 904,
       id: 'sample-cycle',
+      puzzle: '3x3',
+      rating: 'Medium',
       kind: 'cycle',
       difficulty: 'Easy',
       tags: 'Cycles',

@@ -1,4 +1,4 @@
-import { PROBLEMS, type Problem } from '../problems';
+import { PROBLEM_INDEX } from '../problems/catalog';
 
 /** Where the links around a problem lead. */
 export interface ProblemNav {
@@ -8,12 +8,12 @@ export interface ProblemNav {
 }
 
 /** The links around a problem of the problem list: back to the list, and to its neighbours by number. */
-export function navFor(problem: Problem): ProblemNav {
-  const index = PROBLEMS.indexOf(problem);
-  const link = (other: Problem | undefined) => (other ? `/problems/${other.id}` : undefined);
+export function navFor(problem: { readonly id: string }): ProblemNav {
+  const index = PROBLEM_INDEX.findIndex((summary) => summary.id === problem.id);
+  const link = (other: { readonly id: string } | undefined) => (other ? `/problems/${other.id}` : undefined);
   return {
     back: { to: '/', label: '← All problems' },
-    previous: index > 0 ? link(PROBLEMS[index - 1]) : undefined,
-    next: index >= 0 ? link(PROBLEMS[index + 1]) : undefined,
+    previous: index > 0 ? link(PROBLEM_INDEX[index - 1]) : undefined,
+    next: index >= 0 ? link(PROBLEM_INDEX[index + 1]) : undefined,
   };
 }

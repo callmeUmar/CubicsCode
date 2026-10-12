@@ -1,9 +1,14 @@
 /**
  * MIX: practice puzzles made on the spot, at three difficulties. It is not
  * ranked: nothing here is a problem, and nothing here changes problem progress.
- * The only thing kept is a small set of personal stats per difficulty.
+ * The only thing kept is a small set of personal stats per puzzle and difficulty.
+ *
+ * The page has a puzzle picker. The 3x3 is played here, as it always was
+ * (CubeMix below). Every other puzzle is played by mix/PuzzleMixView.tsx,
+ * which is fetched when one is first picked.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { KeyMap } from '../components/KeyMap';
 import { MoveButtons } from '../components/MoveButtons';
@@ -17,10 +22,11 @@ import {
   type MixLevel,
   type MixPuzzle,
 } from '../mix/generate';
+import { PUZZLE_REGISTRY, puzzleEntry } from '../puzzles/registry';
 import { canMove, moveCount } from '../session/session';
 import { formatTime, useCubeSession, useElapsed } from '../session/useCubeSession';
 import { useMoveKeys } from '../session/useMoveKeys';
-import { EMPTY_MIX_STATS, type MixAttempt, type NewMixAttempt } from '../storage';
+import { EMPTY_MIX_STATS, FIRST_MIX_PUZZLE, type MixAttempt, type NewMixAttempt } from '../storage';
 import { useMixStats } from '../storage/useMixStats';
 
 const LEVEL_SAYS: Record<MixLevel, string> = {
@@ -37,7 +43,46 @@ type Phase =
 
 const moves = (count: number) => `${count} ${count === 1 ? 'move' : 'moves'}`;
 
+/** MIX on the puzzles of the shared core. It brings in the core, so it is loaded only when one of them is picked. */
+const PuzzleMixView = lazy(() => import('../mix/PuzzleMixView'));
+
+/** Where the picked puzzle is kept in the address, so that a puzzle's MIX can be linked to. The 3x3 is the page without it. */
+const PUZZLE_KEY = 'puzzle';
+
 export function MixPage() {
+  const [params, setParams] = useSearchParams();
+  const entry = puzzleEntry(params.get(PUZZLE_KEY)) ?? puzzleEntry(FIRST_MIX_PUZZLE)!;
+  const pick = (id: string) => {
+    const next = new URLSearchParams(params);
+    if (id === FIRST_MIX_PUZZLE) next.delete(PUZZLE_KEY);
+    else next.set(PUZZLE_KEY, id);
+    setParams(next, { replace: true });
+  };
+
+  const picker = (
+    <>
+      <h2 id="mix-puzzle">Puzzle</h2>
+      <div className="chips mix-puzzles" role="radiogroup" aria-labelledby="mix-puzzle">
+        {PUZZLE_REGISTRY.map((option) => (
+          <button key={option.id} type="button" role="radio" aria-checked={option.id === entry.id} aria-label={option.name} className="chip" onClick={() => pick(option.id)}>
+            {option.id}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+
+  if (entry.id === FIRST_MIX_PUZZLE) return <CubeMix picker={picker} />;
+  return (
+    <Suspense fallback={<p className="page muted">Loading the {entry.name}…</p>}>
+      {/* Keyed so that another puzzle starts from scratch. */}
+      <PuzzleMixView key={entry.id} entry={entry} picker={picker} />
+    </Suspense>
+  );
+}
+
+/** MIX on the 3x3: exactly the page it was before there was a picker. */
+function CubeMix({ picker }: { picker: ReactNode }) {
   const [level, setLevel] = useState<MixLevel>('Easy');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const { stats, record } = useMixStats();
@@ -75,6 +120,7 @@ export function MixPage() {
             Practice puzzles, made fresh each time. Mix is not ranked: nothing you do here changes your progress on the
             problems.
           </p>
+          {picker}
 
           <h2 id="mix-level">Difficulty</h2>
           <div className="mix-levels" role="radiogroup" aria-labelledby="mix-level">

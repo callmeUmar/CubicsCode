@@ -1,11 +1,14 @@
 # CubeCode
 
-A LeetCode-style practice site for the Rubik's cube. Pick a problem, look at the
-goal picture, and turn a virtual 3x3 cube until it matches. Some problems ask
-for an answer instead of a solve, and Mix makes fresh practice puzzles.
+A LeetCode-style practice site for the Rubik's cube and its smaller and bigger
+relatives. Pick a problem, look at the goal picture, and turn a virtual cube
+until it matches. Some problems ask for an answer instead of a solve, and Mix
+makes fresh practice puzzles.
 
-There are 60 problems (see "The problems: data model and kinds"). There is no
-login and no backend; progress is saved in the browser.
+There are six puzzles, the cubes from 2x2 to 7x7, and 83 problems: 60 on the
+3x3 and a starter set of four or five on each of the others (see "The problems:
+data model and kinds"). There is no login and no backend; progress is saved in
+the browser.
 
 ## Run it
 
@@ -14,25 +17,40 @@ Requires Node 20 or newer.
 ```bash
 npm install
 npm run dev        # start the site at http://localhost:5173
-npm test           # run all tests once
+npm test           # run all tests once (about half a minute)
+npm run test:slow  # the exhaustive checks kept out of npm test (a little over a minute)
 npm run validate   # check every problem (see "How solutions are verified")
-npm run build      # type-check and build into dist/
+npm run build      # rebuild the problem index, type-check, and build into dist/
 ```
 
-Other scripts: `npm run test:watch`, `npm run typecheck`, `npm run preview`
-(serve the built site), and `npm run find-references`,
-`npm run pattern-references`, `npm run decompose-problems`,
-`npm run tool-problems`, `npm run answer-problems`,
-`npm run hard-problems` and `npm run mosaic-problem` (see
-[Reference solutions](#reference-solutions-found-by-computer)).
+Other scripts:
+
+- `npm run test:watch`, `npm run typecheck`, `npm run preview` (serve the built
+  site).
+- About the puzzles: `npm run orbits` (the pieces of each cube),
+  `npm run counts` (how many positions each cube has, counted two ways) and
+  `npm run solver-report` (every solver measured). See "The puzzles: one model".
+- About the build: `npm run problem-index` (see "The problem index, and what the
+  first page loads") and `npm run bundle-report` (what is in the build, file by
+  file).
+- About the problems: `npm run find-references`, `npm run pattern-references`,
+  `npm run decompose-problems`, `npm run tool-problems`,
+  `npm run answer-problems`, `npm run hard-problems`, `npm run mosaic-problem`
+  and `npm run starter-problems` (see
+  [Reference solutions](#reference-solutions-found-by-computer)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
 shows every problem's picture at once, and `/mix` makes practice puzzles on the
-spot. With `npm run dev` only, `/gallery?review=1` adds everything needed to
-check a problem (see "Review mode"), and `/samples` has a small example of each
-kind of problem other than the usual one.
+spot (`/mix?puzzle=4x4` for a puzzle other than the 3x3). With `npm run dev`
+only, `/gallery?review=1` adds everything needed to check a problem (see "Review
+mode"), `/samples` has a small example of each kind of problem other than the
+usual one, and `/sandbox` lets any puzzle be turned, scrambled and solved by
+hand.
 
 ## How to play
+
+This section describes the 3x3, where most of the problems are. "The other
+cubes" below says what is different on the rest.
 
 - Drag the cube (or swipe on a touch screen) to look around it. This only moves
   the camera; it never counts as a move. **Reset view** returns to the default
@@ -71,10 +89,40 @@ kind of problem other than the usual one.
   may be turned (the other buttons are dimmed and nothing turns), or there is a
   move limit (going one move over ends the attempt, and Reset starts again).
 
+### The other cubes
+
+The 2x2 and the 4x4 to 7x7 are played on the same kind of page, with these
+differences:
+
+- **Drag a piece to turn the layer it is in.** Which layer turns follows the
+  direction of the drag, and the layer comes to rest on the nearest quarter
+  turn. Any single layer can be turned this way, inner ones included. Dragging
+  the background still only looks around.
+- **Buttons** turn the six faces, as on the 3x3. A problem whose rules name
+  other blocks of layers gets buttons for those too.
+- **A box for typing turns** takes any turn of the puzzle in notation, several
+  at a time: `Rw U' 2F2`. The notation is described under "Notation, puzzle by
+  puzzle".
+- **The keyboard** works as on the 3x3, for the six faces.
+- **Turning the whole cube** can be typed (`x`, `y`, `z`) and never counts as a
+  move.
+- **Solved means every face is one colour, however the cube is held.** A goal
+  picture other than the solved cube is also met by the same picture turned
+  over as a whole, unless the problem says the cube must end up held as shown.
+- **After a solve**, **Your moves** lists the turns you made, the same with
+  cancelling turns removed, and can replay them on the puzzle. There is no Copy
+  or Save: the Saved algorithms list exists on the 3x3 only.
+- **No move target** is shown for a problem whose reference solution is only
+  proof that the start can be solved, such as a full solve of a big cube.
+  Nobody knows the fewest moves for such a position, the page says so, and the
+  button reads **View a solution**.
+
 ### How moves are counted
 
-This is the one definition used everywhere: by the counter on the page, by the
-move limit, by "best known" and by the difficulty rule.
+This is the one definition used everywhere on the 3x3: by the counter on the
+page, by the move limit, by "best known" and by the difficulty rule. The other
+cubes count the same way, with a wider meaning of "one turn"; see the end of
+this section.
 
 - R, R' and R2 each count 1 (the half-turn metric).
 - Turning the same face several times in a row counts 1 in total, however many
@@ -92,7 +140,16 @@ move limit, by "best known" and by the difficulty rule.
   cube: R on one cube and R on another are two moves.
 - In a problem with stages, the count runs on across the stages.
 
-`countMoves` in the engine is the definition in code.
+`countMoves` in the engine (`src/engine`) is the definition in code.
+
+**On the other cubes** one move is one block of neighbouring layers turned
+together, by any amount (the block turn metric). A face (`R`), a wide turn
+(`Rw`, `3Rw`), a single inner layer (`2R`) and a block of inner layers
+(`2-3Rw`) each count 1. A run of turns of the same block counts 1 in total, as
+above. Turning the whole cube counts 0, and it ends a run, because after it the
+same layers hold different pieces. On a 2x2, and on a 3x3 turned by its faces
+only, this gives the same number as the half-turn metric. `countMoves` in
+`src/core/metric.ts` is this definition in code.
 
 ### Problems that are answered
 
@@ -112,6 +169,11 @@ Three kinds of problem have no cube to turn. You look, think and answer:
 
 Such a problem counts as solved once it has been answered correctly. Wrong
 answers given before that are counted and shown in the problem list.
+
+Possible and Cycle problems exist on the other cubes too; Predict problems are
+on the 3x3 only so far. On another cube, the explanation of an impossible
+position is followed by the rule of the puzzle that the position breaks, as the
+checker worked it out.
 
 ### Several cubes, and stages
 
@@ -138,8 +200,8 @@ problems 58 and 60 have several cubes, and problem 59 has five stages.
 
 ### Mix
 
-`/mix` makes a practice puzzle each time you press **Mix**, at one of three
-difficulties:
+`/mix` makes a practice puzzle each time you press **Mix**. Pick the puzzle at
+the top of the page (the 3x3 to begin with) and one of three difficulties:
 
 - **Easy**: a cube 2 or 3 moves from solved. **Medium**: 4 or 5 moves. The page
   tells you the number ("Solvable in 4 moves, and not in fewer"), and it is
@@ -149,43 +211,353 @@ difficulties:
   set up on a real one. The first Hard puzzle takes a second or so, because the
   solver is fetched and started only then.
 
+That is the 3x3. What the three difficulties mean on the other cubes
+(`src/mix/puzzleMixPlan.ts`):
+
+| Puzzle        | Easy   | Medium | Hard                                                                 |
+| ------------- | ------ | ------ | -------------------------------------------------------------------- |
+| 2x2           | 2 or 3 | 4 or 5 | A random position that needs at least 4 moves; its scramble is shown |
+| 4x4           | 2 or 3 | 4 or 5 | A random position; no scramble is shown                              |
+| 5x5, 6x6, 7x7 | 2 or 3 | 4      | 60, 80 and 100 random moves; the scramble is shown                   |
+
+- Easy and Medium are proven every time, on the 2x2 by its exact solver and on
+  the others by trying every shorter sequence. How long that proof takes is
+  what limits Medium to 4 moves on the three biggest cubes.
+- Hard follows what the WCA does for each event (Regulations, Article 4b3,
+  quoted in `puzzleMixPlan.ts`): a random position for the 2x2 and the 4x4,
+  random moves for the 5x5 to 7x7. The Regulations do not say how many random
+  moves; 60, 80 and 100 are the lengths the cubing.js scrambler was measured to
+  give.
+- The 4x4's random position has no scramble to show, because the shortest
+  sequence we can produce for it is about 160 moves long.
+- These puzzles are made in a Web Worker, so the page never freezes while one
+  is being made.
+
 Mix is not ranked. It never changes your progress on the problems, and its
-puzzles are not saved. The page keeps a few personal figures per difficulty:
-how many you have solved, your fewest moves, your best time, and your last ten
-puzzles. **Give up and show a solution** plays a solution on the cube; a solve
-made after that is listed as not solved. The Algorithm panel works as on a
-problem, without Save.
+puzzles are not saved. The page keeps a few personal figures per puzzle and
+difficulty: how many you have solved, your fewest moves, your best time, and
+your last ten puzzles. **Give up and show a solution** plays a solution on the
+cube; a solve made after that is listed as not solved. On the 3x3 the Algorithm
+panel works as on a problem, without Save.
+
+What "a solution" is depends on what is known, and the page says which it is:
+the shortest way (Easy, Medium, and Hard on the 2x2), the scramble played
+backwards (Hard on the 5x5 to 7x7), or a solution found by the puzzle's solver
+(Hard on the 3x3 and the 4x4). The 4x4's is long; the page says that it is
+nowhere near the shortest and how it was found (see "Solvers and their
+labels").
 
 ## Project layout
 
 ```
 src/
-  engine/      The cube itself. Pure TypeScript, no React or three.js.
+  core/        The puzzle model every puzzle shares: pieces, moves, pictures, notation,
+               move counting, what can be reached, solvers, and the puzzle suite of tests.
+               Pure TypeScript, no React or three.js. See "The puzzles: one model".
+  puzzles/     The puzzle registry (one entry per puzzle: rating, metric, notation, solver
+               label) and what the app loads to show and turn a puzzle.
+  solvers/     Solving a puzzle by its id: in a Web Worker for the app, directly for tests
+               and scripts.
+  engine/      The 3x3 as 54 stickers, as the 3x3 track uses it. Pure TypeScript.
   cube3x3/     Code that only makes sense for the 3x3 cube: the cube as pieces, the rules
                a real cube obeys, random states, the pattern checks, the solver bridge.
-  problems/    The problem format, the problems, and the checks that validate them.
+  problems/    The problem format, the problems (data/, listed per puzzle in tracks/), the
+               generated problem index, loading, and the checks that validate problems.
   mix/         Practice puzzles made at run time: the one place where anything is random.
   storage/     Progress, attempts and saved algorithms, behind interfaces.
   session/     One attempt at a problem: recorded moves, undo, timer, solved check.
-  render/      The three.js 3D cube, and the still 3D pictures used in the gallery.
+  render/      The three.js 3D views, drag-to-turn, and the still pictures of the gallery.
   components/  React components.
-  pages/       The problem list, the problem page, the gallery and Mix.
+  pages/       The problem list, the problem pages, the gallery and Mix.
   review/      Review mode for the gallery. Development builds only.
   dev/         A small example of each kind of problem other than the usual one, used by the
-               tests and shown at /samples. Development builds only.
+               tests and shown at /samples, and the sandbox. Development builds only.
 scripts/       Dev-only helpers. Nothing here ships to the browser.
 ```
 
-The layers are kept apart. `engine` knows nothing about anything else. `cube3x3`
-uses only `engine`. `problems` and `mix` use those two. The UI (`session`,
-`storage`, `render`, `components`, `pages`) uses all of them, and nothing below
-it imports React.
+The layers are kept apart. `core` imports nothing outside itself. `engine` uses
+only the part of `core` that describes layers and sticker places, and `cube3x3`
+uses only `engine`. `problems` uses those and the puzzle registry. `solvers`
+and the generators in `mix` use the core, the 3x3 solver bridge and each other
+(the solver worker also makes Mix puzzles). The UI (`session`, `storage`,
+`render`, `components`, `pages`) uses everything, and nothing below it imports
+React. Two files below the UI belong to it by nature: `puzzles/cubeKit.ts`
+reads the colours and sizes a cube is drawn with from `render`, and
+`mix/PuzzleMixView.tsx` is the Mix page of the cubes other than the 3x3.
+
+There are two paths through the code, on purpose. The 3x3 track is played on
+the code it was built with (`engine`, `cube3x3`, its own session and 3D view),
+so that its 60 problems behave exactly as they did. Every other puzzle is played
+on the shared core. The two meet in one place: the 3x3 engine no longer has move
+tables of its own, it takes them from the core's description of a 3x3.
+
+## The puzzles: one model
+
+Every puzzle on the site is the same model with a different description. This
+section covers the model, the notation and the move count of each puzzle, the
+solvers and what each is called, the tests every puzzle must pass, and how to
+add a puzzle.
+
+| Puzzle | Rating | Problems | Moves are counted by | Solver       |
+| ------ | ------ | -------- | -------------------- | ------------ |
+| 2x2    | Easy   | 5        | block turn           | optimal      |
+| 3x3    | Medium | 60       | half turn            | near-optimal |
+| 4x4    | Medium | 5        | block turn           | reference    |
+| 5x5    | Medium | 5        | block turn           | reference    |
+| 6x6    | Medium | 4        | block turn           | reference    |
+| 7x7    | Medium | 4        | block turn           | reference    |
+
+Apart from the number of problems, this table is the puzzle registry,
+`src/puzzles/registry.ts`, and the site reads it from there. Each puzzle is a
+**track**: its own list of problems. A puzzle's **rating** says how hard the
+puzzle itself is, and every problem on it carries that rating. A problem's own
+Easy, Medium or Hard is its **level** among the problems of the same puzzle.
+
+### The model
+
+A piece is a solid object, and all that ever happens to it is that it is turned
+along with a layer. So everything there is to know about a piece is one thing:
+the rotation that carries it from its home to where it is now. That rotation is
+the piece's **pose**. It says both where the piece is and which way round it is.
+
+- A **state** is one pose per piece.
+- A **move** is a block of neighbouring layers of one axis, turned together by
+  some number of steps. To apply it, look at each piece: if it is in the
+  turning layers, follow its pose by the turn's rotation; otherwise leave it.
+  A block of every layer of an axis is a turn of the whole puzzle.
+- The **picture** of a state is the colour showing at every sticker place. Two
+  states can have the same picture: the four centre pieces of one colour on a
+  4x4 face look alike, and a face centre of a 3x3 turned in its place looks no
+  different. The model tracks these differences anyway.
+
+`src/core/model.ts` and `src/core/frame.ts` are the whole of it, and neither
+knows what a cube is. A puzzle is handed to them as a description
+(`PuzzleGeometry` in `src/core/geometry.ts`): where each piece sits and what
+colours it carries, the directions the puzzle is cut along with the positions
+of the cuts and the angle of one step, the sticker places in the order pictures
+use, and which pieces to hold still when the puzzle is studied. A cube is
+described by one number, its size (`src/core/shapes/cube.ts`); its pieces,
+layers and moves are all worked out from that.
+
+`npm run orbits` prints what the model makes of each cube. Pieces that can
+change places with each other form an orbit:
+
+| Puzzle | Pieces | Stickers | Kinds of piece (orbits) |
+| ------ | ------ | -------- | ----------------------- |
+| 2x2    | 8      | 24       | 1                       |
+| 3x3    | 26     | 54       | 3                       |
+| 4x4    | 56     | 96       | 3                       |
+| 5x5    | 98     | 150      | 6                       |
+| 6x6    | 152    | 216      | 7                       |
+| 7x7    | 218    | 294      | 11                      |
+
+The main functions, exported from `src/core` (the solvers and the search from
+`src/core/solvers`):
+
+| Function                                    | What it does                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| `cubePuzzle(size)`                          | The cube of that size, built once and reused                       |
+| `solvedState(puzzle)`                       | Every piece at home                                                |
+| `applyMove`, `applyMoves`                   | Apply moves, returning a new state                                 |
+| `invertMove`, `invertMoves`                 | The move or sequence that undoes another                           |
+| `rotateWhole(puzzle, state, rotation)`      | Turn the whole puzzle in space                                     |
+| `picture(puzzle, state)`                    | The colours showing, in sticker order                              |
+| `isSolved(puzzle, state)`                   | The solved rule (below)                                            |
+| `pictureGoalTest(puzzle, goal, mask, held)` | A test for "does this state show the goal picture where it counts" |
+| `sequenceOrder(puzzle, moves)`              | How many repeats of a sequence bring every piece back              |
+| `countMoves`, `simplifyMoves`               | The block turn metric (below)                                      |
+| `cubeNotation(size)`                        | Parse and format moves (below)                                     |
+| `buildToolkit(puzzle)`                      | What the puzzle can reach, and random positions (below)            |
+| `findShortestSolution(puzzle, start, isGoal, options)` | The shortest way to a goal, by trying every sequence    |
+| `createCubeSolver(size, options)`           | The cube's solver, with its label (below)                          |
+
+**Solved, and goals.** A puzzle is solved when its picture is the solved
+picture after some turn of the whole puzzle in space. For a cube that is "every
+face is one colour". How the puzzle is held never matters, and pieces that look
+alike may stand in for each other. A problem's goal is a picture with a mask
+that says which sticker places count; a state meets it if it shows that picture
+held some way round, or, for a problem that says `held: 'asShown'`, only the
+way round in the picture. The same test judges a solve on the page and proves
+"shortest possible" in validation, so the two cannot disagree.
+
+**What can be reached.** `src/core/group/toolkit.ts` works out, from a puzzle's
+own moves and nothing typed in, which positions turning can reach. For each kind
+of piece it records two numbers that every move changes in a fixed way: whether
+the pieces have been shuffled by an even or an odd number of swaps, and how far
+they are turned in their places, added up. A position whose numbers no sequence
+of moves can produce is unreachable, and `brokenInvariants` names which of the
+numbers is wrong; that is what an "impossible" problem's answer is checked
+against. The toolkit does not assume that these numbers are the whole story:
+`npm run counts` counts the positions they allow, counts the positions really
+reachable by an independent method (Schreier-Sims), and reports whether the two
+agree. They do for all six cubes. The same toolkit draws random positions,
+every reachable one being equally likely.
+
+### Notation, puzzle by puzzle
+
+Moves are written as the WCA Regulations write them (Article 12a, version of
+April 1, 2026, quoted at the top of `src/core/notation/cube.ts`):
+
+| Written       | Means                                                                    | On               |
+| ------------- | ------------------------------------------------------------------------ | ---------------- |
+| `R`           | The right face, a quarter turn clockwise as seen looking at that face. Likewise `U D L F B` | every cube |
+| `R'`, `R2`    | Counter-clockwise; a half turn                                           | every cube       |
+| `Rw`          | A wide turn: the right face and the layer behind it, as one              | 3x3 and up       |
+| `3Rw`         | The right face and the two layers behind it. The number is how many layers move; it must leave at least one still | 4x4 and up |
+| `x`, `y`, `z` | The whole cube turned, the way `R`, `U` and `F` turn. Never a move       | every cube       |
+
+The Regulations have no way to write one inner layer by itself, which is what
+dragging an inner layer does. For that there is one extension, the spelling the
+cubing.js library uses:
+
+| Written | Means                                             | On         |
+| ------- | ------------------------------------------------- | ---------- |
+| `2R`    | The second layer in from the right, alone         | 3x3 and up |
+| `2-3Rw` | Layers 2 to 3 counted in from the right, together | 4x4 and up |
+
+- **The 3x3 track** takes face turns only: `U D L R F B` with `'` and `2`. Its
+  60 problems were written that way and stay that way.
+- **The 2x2** has faces only: a wide turn would be the whole cube.
+- Several spellings can mean the same move (`2Rw` and `Rw`; on a 4x4, `3R` and
+  `2L'`). All are accepted when typed. What the site writes is always one
+  spelling: a block that touches a face is named from that face, an inner layer
+  from the face it is nearer to (from R, U or F when it is exactly in the
+  middle), and a turn of every layer as a rotation.
+
+### Metrics
+
+| Metric     | One move is                                                     | Used by         |
+| ---------- | --------------------------------------------------------------- | --------------- |
+| half turn  | One face, by any amount                                         | the 3x3 track   |
+| block turn | One block of neighbouring layers turned together, by any amount | the other cubes |
+
+In both, a run of turns of the same face or block counts 1, and turning the
+whole puzzle counts 0. "How moves are counted" above has the details. On a
+puzzle turned by its faces only the two metrics give the same number.
+
+### Solvers and their labels
+
+No solver is called optimal without proof. Each has one of four labels:
+**optimal** (proven shortest), **near-optimal** (short, not proven shortest),
+**best known**, and **reference** (correct, with no attempt to be short). What
+the site says about an answer follows from the label: only the 2x2's is ever
+called the shortest, and a reference solver's is said to be nowhere near it.
+
+| Puzzle | Label        | How it solves                                                                            | A random position takes |
+| ------ | ------------ | ---------------------------------------------------------------------------------------- | ----------------------- |
+| 2x2    | optimal      | Exact: every shorter sequence is ruled out before a solution is accepted                 | 6 to 10 moves           |
+| 3x3    | near-optimal | Kociemba's two-phase method, from the `cubejs` package                                   | 20 to 22                |
+| 4x4    | reference    | Corners by the exact 2x2 solver, then every other piece three at a time                  | 148 to 175              |
+| 5x5    | reference    | Corners and middle edges by the 3x3 solver, then every other piece three at a time       | 227 to 265              |
+| 6x6    | reference    | As the 4x4                                                                               | 400 to 475              |
+| 7x7    | reference    | As the 5x5                                                                               | 544 to 610              |
+
+The last column is what `npm run solver-report` measured on 20 random positions
+of each cube; it also prints the times.
+
+- **The 2x2 solver is exact, and that is checked in full.** `npm run test:slow`
+  lists every one of the 3,674,160 positions of a 2x2 with its distance from
+  solved and compares the solver's answer with the list. No position needs more
+  than 11 moves.
+- **The big-cube solvers use no remembered algorithm.** The sequences that move
+  three pieces round a loop are found by search when the solver is first used
+  (`src/core/solvers/threeCycles.ts`).
+- **Every solver checks its own answer** by applying it before handing it back,
+  and refuses a position that turning cannot reach.
+- **Shortest by search.** `findShortestSolution` tries every sequence, shortest
+  first, so what it returns is proven shortest. It is practical only for a few
+  moves; how many, on each cube, is recorded with the timings behind it in
+  `CUBE_SEARCH_DEPTH` (`src/core/puzzles/cubes.ts`). For a goal that does not
+  depend on how the cube is held, the longest solution it can prove shortest is
+  11 moves on the 2x2, 7 on the 3x3, 5 on the 4x4 and 5x5, and 4 on the 6x6 and
+  7x7.
+
+In the app the solvers run in a Web Worker (`src/solvers/solver.worker.ts`), so
+the page stays responsive, and they are fetched only when first needed.
+
+### The puzzle suite
+
+Every puzzle on the model must pass the same tests, which are written once and
+run for each puzzle (`src/core/testing/`):
+
+- **Moves, notation and pictures** (`puzzleSuite.ts`, 13 tests a puzzle): each
+  move repeated as often as its angle says comes back to the identical state
+  and no sooner; a sequence followed by its inverse comes back; notation
+  survives being written and read; the picture worked out from the pieces
+  agrees with shuffling the stickers directly; turning the whole puzzle keeps
+  it solved.
+- **Random positions** (`randomStateSuite.ts`, 10 tests a puzzle): the numbers
+  that decide reachability allow exactly as many positions as the moves reach;
+  random positions are reachable, repeatable from a seed, and spread over every
+  class; the reachability checker agrees with the exact count on positions made
+  by turning and on puzzles put back together at random.
+- **The solver** (`solverSuite.ts`, 4 tests a puzzle): it has one of the four
+  labels, solves random positions (checked by applying its answers), needs no
+  moves for a solved puzzle, and refuses an unreachable one.
+
+For the 3x3 there is also an independent implementation to compare against:
+the `cubejs` package. A Stage 2 test (`src/cube3x3/crossCheck.test.ts`) checks
+that the 3x3 engine, whose move tables come from the core, turns the cube
+exactly as cubejs does, on all 18 face turns and on 300 random sequences.
+
+One thing the suite does not have for the cubes other than the 3x3 is an
+independent implementation to compare against. Their moves are checked two
+ways inside this code (through the pieces, and by shuffling stickers directly),
+and their position counts against Schreier-Sims, but no outside library is
+installed to check them.
+
+### Add a puzzle
+
+**Another cube size** should need no new model code, because a cube is
+described by its size, though no size beyond 7 has been run through the suites.
+Add the size to `CUBE_SIZES` (`src/core/puzzles/cubeFrames.ts`) and `CUBE_IDS`
+(`src/puzzles/kits.ts`), measure and record its search depth in
+`CUBE_SEARCH_DEPTH`, give it an entry in the registry and a Mix plan, and run
+the three suites on it. Puzzle ids are read as one digit for the size in two
+places (`src/puzzles/kits.ts`, `src/problems/resolvePuzzle.ts`), so sizes of 10
+and above need those changed first.
+
+**A puzzle of another shape** is the same model with a new description. As the
+code stands, it needs:
+
+1. **A shape** in `src/core/shapes/`: a function that returns the puzzle's
+   `PuzzleGeometry`. The model checks a description as it builds from it (a
+   piece on a cut, two pieces sharing a home, stickers that do not add up, a
+   turn that never comes back round all throw).
+2. **A notation** in `src/core/notation/`, implementing `Notation` (parse,
+   format one move, format a sequence), with the WCA's definition quoted from
+   the Regulations where the WCA has one.
+3. **The puzzle suite**, called from a test file with the puzzle and its
+   notation, and `npm run orbits` and `npm run counts` extended to print it.
+   The counts must agree before anything is built on the puzzle.
+4. **A solver with an honest label**, added to `src/solvers/service.ts`, which
+   is the one place that knows which solver each puzzle has.
+5. **A registry entry** in `src/puzzles/registry.ts` (rating, metric, notation
+   in a sentence, kinds of problem, solver label) and a kit in `src/puzzles/`
+   (the puzzle, its notation and how it is drawn).
+6. **Drawing.** The 3D view (`src/render/PuzzleScene.ts`) takes its layers and
+   drag-to-turn from the puzzle's own axes, but it draws every piece as a small
+   cube with square stickers, and the flat pictures (`CubeNet`) are a cube's
+   net. A puzzle of another shape needs its own piece shapes and its own flat
+   picture.
+7. **Problems.** A track file in `src/problems/tracks/` with its loader in
+   `src/problems/load.ts`, and a Mix plan in `src/mix/puzzleMixPlan.ts`.
+
+Every puzzle so far is a cube, and steps 4 to 7 have places that say so
+outright: the solver service, the kit loader, reading a problem
+(`puzzleContext` in `src/problems/resolvePuzzle.ts`), the proof limits in the
+validator, and Mix all take the cube's size from its id. Those are the places to
+open up when the first puzzle of another shape is added.
+
+## The 3x3 track's own code
 
 ### The engine
 
-A cube state is an array of 54 stickers, 9 per face, in the face order
-U R F D L B. `src/engine/layout.ts` has a diagram of which index is where.
-The main functions, all exported from `src/engine`:
+This is the 3x3 as its 60 problems use it. A cube state is an array of 54
+stickers, 9 per face, in the face order U R F D L B. `src/engine/layout.ts` has
+a diagram of which index is where. The move tables are not written out here:
+they are the sticker shuffles the shared core works out for a 3x3
+(`src/engine/core3x3.ts`). The main functions, all exported from `src/engine`:
 
 | Function                          | What it does                                             |
 | --------------------------------- | -------------------------------------------------------- |
@@ -245,39 +617,57 @@ and scripts load it with `getSolver()` from `solverNode.ts`. The app must load
 `solverBrowser.ts` with a dynamic import at the moment it is first needed; there
 cubejs runs in a Web Worker, because preparing it takes about a second and would
 otherwise freeze the page. cubejs is therefore never part of what the page loads
-at start. The one place in the app that uses the solver is Mix, for its Hard
-puzzles; a build shows cubejs as two separate files (22 kB and 29 kB) that only
-the worker fetches.
+at start. The one page that uses it is Mix, for the Hard puzzles of the 3x3.
+The 5x5 and 7x7 solvers start with a 3x3 solve too (see "Solvers and their
+labels"); they run in the solver worker, which asks the page for that part. So
+far only the sandbox, the scripts and validation ask those two for a solution.
 
 ## The problems: data model and kinds
 
-A problem is plain data: one file in `src/problems/data/`, listed in
-`src/problems/index.ts`. The types are in `src/problems/types.ts`.
+A problem is plain data: one file under `src/problems/data/`, listed in its
+puzzle's track file in `src/problems/tracks/`. The types are in
+`src/problems/types.ts`.
 
 **Every problem has** an `id` (lowercase, used in the URL, never changed), a
-`number` (its place in the list, never reused), a `title`, a `puzzle` (only
-`'3x3'` exists), a `kind`, a `difficulty` (Easy, Medium or Hard) with an
-optional `difficultyNote`, one or more `tags` from a closed set, a
+`number` (its place in the list, never reused), a `title` (no two problems on
+the site share one), a `puzzle` (one of the six in the registry), a `kind`, a
+`difficulty` (Easy, Medium or Hard: its level among the problems of its puzzle)
+with an optional `difficultyNote`, one or more `tags` from a closed set, a
 `description`, three `hints`, and `provenance`.
 
 **The six kinds:**
 
 | Kind       | What you do                                          | Its own fields                                                       |
 | ---------- | ---------------------------------------------------- | -------------------------------------------------------------------- |
-| `match`    | Turn the cube until it matches the goal picture      | `start`, `goal`, `mask?`, `referenceSolution`, `bestKnownMoves`, `provenOptimal?`, `constraints?`, and the optional checks `scrambleShown`, `pattern`, `alreadySolved`, `effect`, `commutator` |
+| `match`    | Turn the cube until it matches the goal picture      | `start`, `goal`, `mask?`, `referenceSolution`, `bestKnownMoves`, `provenOptimal?`, `constraints?`, and the optional checks `scrambleShown`, `pattern`, `alreadySolved`, `effect`, `commutator`. On the other cubes also `held?` and `target?` |
 | `predict`  | Pick the picture a sequence makes, out of four       | `start`, `sequence`, `options` (four sequences). No answer is stored |
-| `possible` | Say whether turning could reach a position           | `position`, `answer`, `explanation`, `referenceSolution?`            |
+| `possible` | Say whether turning could reach a position           | `position`, `answer`, `explanation`, `referenceSolution?`. On the other cubes also `breaks` |
 | `cycle`    | Say how many repeats of a sequence bring the cube back | `sequence`. No answer is stored                                    |
 | `multi`    | Solve several cubes, turned together or one by one   | `cubes` (each: `start`, `goal`, `mask?`, `viewFace?`, `provenOptimal?`), `moveMode`, `referenceSolutions`, `constraints?` |
 | `chain`    | Take one cube through several goals in order         | `start`, `stages` (each: `title`, `goal`, `mask?`), `referenceSolutions`, `constraints?` |
 
-A **start** is face turns applied to a solved cube, or 54 stickers written out.
-A **goal** is the solved cube, what some moves make, or 54 stickers written
-out. A **mask** says which goal stickers count. **Constraints** limit the faces
-that may be turned and the number of moves. All of these are described under
-"Add a new problem".
+`match`, `possible` and `cycle` exist on every puzzle. `predict`, `multi` and
+`chain` are on the 3x3 only so far, and so are the checks `pattern`, `effect`
+and `commutator`.
 
-**The set as it stands**, 60 problems:
+A **start** is moves applied to a solved cube, or the stickers written out (54
+on a 3x3, 96 on a 4x4, and so on). A **goal** is the solved cube, what some
+moves make, or the stickers written out. A **mask** says which goal stickers
+count. **Constraints** limit what may be turned and the number of moves. All of
+these are described under "Add a new problem".
+
+**The set as it stands**, 83 problems in six tracks:
+
+| Puzzle | Rating | Problems | Numbers  | match | possible | cycle | Other kinds                 |
+| ------ | ------ | -------- | -------- | ----- | -------- | ----- | --------------------------- |
+| 2x2    | Easy   | 5        | 61 to 65 | 3     | 1        | 1     |                             |
+| 3x3    | Medium | 60       | 1 to 60  | 47    | 3        | 3     | predict 4, multi 2, chain 1 |
+| 4x4    | Medium | 5        | 66 to 70 | 3     | 1        | 1     |                             |
+| 5x5    | Medium | 5        | 71 to 75 | 3     | 2        | 0     |                             |
+| 6x6    | Medium | 4        | 76 to 79 | 3     | 1        | 0     |                             |
+| 7x7    | Medium | 4        | 80 to 83 | 3     | 1        | 0     |                             |
+
+The 3x3 track by kind, tag and level:
 
 | By kind    |    | By tag             |    | By difficulty |    |
 | ---------- | -- | ------------------ | -- | ------------- | -- |
@@ -291,8 +681,13 @@ that may be turned and the number of moves. All of these are described under
 |            |    | Work backwards     |  2 |               |    |
 |            |    | Shortest path      |  2 |               |    |
 
-Two problems carry two tags (16 and 60), so the tags add up to 62. A test pins
-these counts.
+Two problems carry two tags (16 and 60), so the tags add up to 62. Tests pin
+these counts, and the number of problems on each of the other tracks.
+
+Each of the other tracks is a starter set built to one plan: a three-move
+warm-up, a short solve that is proven shortest, one or two problems to answer
+(how often a sequence must be repeated, or whether a position can be reached),
+and one full solve.
 
 ## Add a new problem
 
@@ -311,7 +706,7 @@ stages" below.
      id: 'my-problem',            // unique, lowercase, used in the URL
      number: 11,                  // position in the list; never reused
      title: 'My Problem',
-     puzzle: '3x3',               // the only puzzle for now
+     puzzle: '3x3',               // the track it is on; see "A problem on another cube" below
      kind: 'match',
      difficulty: 'Easy',          // must follow the difficulty rule, or give a difficultyNote
      tags: ['Warm-up'],           // one or more skill tags, from the closed set below
@@ -336,16 +731,86 @@ stages" below.
    export default problem;
    ```
 
-2. Import it in `src/problems/index.ts` and add it to the `PROBLEMS` list.
+2. Import it in the puzzle's track file, here `src/problems/tracks/3x3.ts`, and
+   add it to the list there.
 
-3. Run `npm run validate` and fix anything it reports.
+3. Run `npm run problem-index`. It rewrites the generated index that the
+   problem list reads (see "The problem index, and what the first page loads").
+   `npm run build` does this too, and a test fails while the index is stale.
 
-4. Open `/gallery?review=1` (see "Review mode") and look at the goal picture, the
+4. Run `npm run validate` and fix anything it reports.
+
+5. Open `/gallery?review=1` (see "Review mode") and look at the goal picture, the
    start picture and the checks. The goal should be something a person wants to
    make, and for a partial goal the grey stickers should make it obvious what is
    not required.
 
 No other code needs to change.
+
+**A problem on another cube** is the same data with that cube's sizes and
+notation. Its file goes in `src/problems/data/<puzzle>/` and is listed in
+`src/problems/tracks/<puzzle>.ts`. Problem 66, shortened:
+
+```ts
+import type { MatchProblem } from '../../types';
+
+const problem: MatchProblem = {
+  id: '4x4-wide-and-inner-layers',
+  number: 66,
+  title: 'Wide and Inner Layers',
+  puzzle: '4x4',
+  kind: 'match',
+  difficulty: 'Easy',
+  tags: ['Warm-up'],
+  description: '...',
+  start: { kind: 'scramble', moves: "Rw U2 2F'" },   // the 4x4's notation
+  goal: { kind: 'solved' },
+  referenceSolution: "2F U2 Rw'",
+  bestKnownMoves: 3,            // counted in the block turn metric
+  provenOptimal: true,          // validation proves it, up to this cube's limit
+  // held: 'asShown',           // only the way round in the goal picture counts
+  // target: 'none',            // the reference is only proof that the start can be solved
+  provenance: { /* start, goal, reference */ },
+  hints: { /* nudge, firstSteps, explanation */ },
+};
+
+export default problem;
+```
+
+What is different from a 3x3 problem:
+
+- Moves are written in the puzzle's notation and counted in its metric. A
+  reference may not turn the whole puzzle (`x`, `y`, `z`) or the same block
+  twice in a row.
+- A state written out has as many stickers as the puzzle has (96 on a 4x4), in
+  the same order: the faces U R F D L B, each row by row.
+- `held`. By default the goal is met however the cube is held. `'asShown'`
+  asks for the way round in the picture.
+- `target: 'none'` says the reference is nothing to aim for: it is the start's
+  own scramble played backwards, or the long answer of a reference solver. The
+  problem then shows no move target and is never called "best known".
+  Validation refuses it wherever the reference could be compared with the
+  shortest solution.
+- `provenOptimal` is checked by the puzzle's exact solver where it has one (the
+  2x2), and otherwise by the search, up to the limit recorded for that cube.
+- A `possible` problem whose answer is "impossible" names the rule of the
+  puzzle that the position breaks, in `breaks`, in the checker's own words.
+  Validation works the rule out from the position, and if the field is missing
+  or says something else, prints the words to use.
+- A `cycle` problem must have one answer however it is judged. Validation
+  refuses a sequence after which the puzzle looks solved before every piece is
+  back in its own place.
+- `constraints.allowedMoves` is read as names of blocks of layers (`R`, `Rw`,
+  `2L`) by the validator and the page, but the field is still typed as the six
+  faces, so only face names can be written without a cast today.
+- A mask is one true or false per sticker. The mask helpers (`piecesMask` and
+  the rest) are for the 3x3 only.
+- The kinds predict, multi and chain, and the checks `pattern`, `effect` and
+  `commutator`, are for the 3x3 only so far. Validation says so.
+
+The starter problems of these tracks (61 to 83) were built from the recipes in
+`scripts/starter-recipes.ts`; `npm run starter-problems` rebuilds each one and
+compares it with its file, and a test does the same.
 
 **Skill tags** are a closed set; validation rejects any other string: Warm-up,
 Visualize, Patterns, Decompose, Build a tool, Impossible or not?, Cycles, Work
@@ -576,7 +1041,8 @@ four options) and `cubeShowingFace` (a whole cube around one given face). Their
 output is written into the problem file, and the script and seed are recorded
 in the provenance and in a recipe under `scripts/`, which a test re-runs. Where
 a seed had to be chosen, the rule is written down and tested, usually "the
-first seed, counting from 1, that gives what is wanted". Mix is the one place
+first seed, counting from 1, that gives what is wanted" (the starter problems
+of the other cubes count from the problem's own number). Mix is the one place
 that draws fresh random numbers at run time.
 
 **Three ways of building a problem**, then, besides typing it in:
@@ -605,7 +1071,12 @@ one) for possible; `sequence` for cycle; `cubes` and `reference` for multi;
 A `verifiedBy` line says which check stands behind the item; it is required for
 `memory`. No problem uses `legacy` any more.
 
-## Difficulty rule
+## Rating and difficulty
+
+A problem shows two things. Its **rating** is its puzzle's, from the registry
+(the 2x2 is Easy, the others Medium), and nothing is stored per problem. Its
+**difficulty** is its level among the problems of the same puzzle, and that is
+what the rule below is about. The rule is the same on every puzzle.
 
 Difficulty follows a measure that depends on the problem's kind
 (`expectedDifficulty` in `src/problems/types.ts`):
@@ -635,8 +1106,9 @@ the expected message.
 
 - the id is lowercase letters, digits and hyphens; there is a title, a
   description and all three hints;
-- the puzzle is a known one, the kind exists, the difficulty is Easy, Medium or
-  Hard, and there is at least one tag, each from the closed set of skill tags;
+- the puzzle is one of the six in the registry, the kind exists and is one its
+  track can have, the difficulty is Easy, Medium or Hard, and there is at least
+  one tag, each from the closed set of skill tags;
 - every item of the problem has a provenance entry with a known source; an item
   from memory says how it was verified, and a constructed one names its script
   and seed;
@@ -729,6 +1201,52 @@ the expected message.
   counter would show;
 - the references keep to the constraints, the move limit applying to the total.
 
+The rules above are the 3x3 track's, asked of the 3x3 engine. **On the other
+cubes** the same questions are asked of the shared core
+(`src/problems/validatePuzzle.ts`), with these differences.
+
+**match, on another cube**
+
+- the start, goal and reference are read in the puzzle's notation, and the mask
+  counts at least one sticker;
+- the reference takes the start to the goal as the page would judge it: the
+  goal picture on the stickers that count, pieces that look alike standing in
+  for each other, and the cube held any way round unless the problem says "as
+  shown";
+- the reference never turns the whole puzzle, and never turns the same block of
+  layers twice in a row;
+- `bestKnownMoves` equals the length of the reference in the puzzle's metric;
+- `allowedMoves` names blocks of layers this puzzle has;
+- "shortest possible" is proven with that same judge: by the puzzle's exact
+  solver where it has one and the goal is the solved cube with every move
+  allowed (the 2x2), and otherwise by trying every shorter sequence, up to the
+  limit recorded for the cube. A reference that can be checked must be the
+  shortest and say so; a longer one may not claim it;
+- `target` is `'none'` or left out. A problem with no target cannot claim
+  `provenOptimal`, and is refused if its reference is one that can be checked:
+  hiding the target is only for references that cannot be compared with the
+  shortest solution;
+- `pattern`, `effect` and `commutator` are refused: they are for the 3x3 only.
+
+**possible, on another cube**
+
+- the position is the puzzle put together from its real pieces, and is not
+  solved;
+- the answer is what the checker says;
+- a possible position has a reference that solves it, with no turn of the whole
+  puzzle and no block turned twice in a row, and names no broken rule;
+- an impossible position has no reference, and `breaks` names the rule it
+  breaks in exactly the words the checker gives for that position.
+
+**cycle, on another cube**
+
+- the sequence has at least one move, never turns the whole puzzle or the same
+  block twice in a row, and does change the puzzle;
+- no answer is stored;
+- the puzzle looks solved again exactly when every piece is back in its own
+  place, and not sooner. A sequence for which the two differ has no single
+  answer and is refused.
+
 **The set as a whole**
 
 - ids are unique, and so are numbers;
@@ -736,13 +1254,17 @@ the expected message.
   goal and mask; two predict problems asking for the same picture from the same
   start; two possible problems showing the same position; two cycle problems
   whose sequences do the same to the cube; two multi problems with the same
-  cubes and move mode; two chain problems with the same start and stages.
+  cubes and move mode; two chain problems with the same start and stages;
+- no two problems on the site have the same title, whatever their puzzles;
+  capitals and spacing do not make two titles different.
 
-It ends with a summary table of every problem: number, id, kind, difficulty,
-tags, moves, whether optimality is proven, constraints, and for the answered
-kinds the answer the engine computes (which option, possible or impossible, or
-how many repeats). Below the table it lists every pattern goal with the check it
-passed, or "visual check only", and then the dev-only samples.
+It ends with a summary table of every problem: number, id, puzzle, rating,
+kind, level, tags, moves (marked "no target" where the problem has none),
+whether optimality is proven, constraints, and for the answered kinds the answer
+that is computed (which option, possible or impossible with the rule that is
+broken, or how many repeats). Below the table it lists every pattern goal with
+the check it passed, or "visual check only", and then the dev-only samples. The
+whole run takes about five seconds.
 
 **How many repeats, computed two ways.** `orderByRepeating` in the engine does
 the sequence over and over and counts. `cycleStructure` and `orderFromCycles`
@@ -752,6 +1274,12 @@ or flipped (then it takes three or two trips round), and take the least common
 multiple. The two share no code, and tests require them to agree on 500 seeded
 sequences and 40 random cubes. The answer shown to the user comes from the
 first; the explanation shown after a right answer comes from the second.
+
+On the other cubes the number is also found two ways. `sequenceOrder` in
+`src/core/goals.ts` reads off the loops the sequence sends the pieces round and
+takes the least common multiple of their lengths; that is when every piece is
+back. Separately the sequence is really repeated on a solved puzzle until the
+solved rule says it is solved. Validation requires the two to be equal.
 
 **Best known and proven optimal.** `bestKnownMoves` is the shortest solution we
 know, not a promise that nothing shorter exists. For reference solutions of 7
@@ -763,6 +1291,19 @@ sequence is printed. If it finds none, the problem must be marked
 "Best known". Longer solutions cannot be checked this way in reasonable time, so
 they may not claim it. When a problem restricts the allowed faces, the search is
 restricted the same way.
+
+On the other cubes the rule is the same and the limit is the cube's own. Each
+extra move multiplies the work by about the number of moves the puzzle has, and
+a 7x7 has 189 where a 2x2 has 9, so the search reaches less far on a big cube.
+When the goal does not depend on how the cube is held, solutions of up to 5
+moves can be proven shortest on the 4x4 and 5x5, and up to 4 on the 6x6 and 7x7
+(`CUBE_SEARCH_DEPTH`; a goal that must be held as shown has more moves to try,
+and one move less on the 5x5). A full solve of the 2x2 has no such limit,
+because its solver is exact. The proof always uses the test the page judges a solve
+with, so a cube that is solved but held another way round, or one that only
+looks solved because look-alike pieces have changed places, counts in the proof
+exactly as it counts on the page. A third state exists between "Optimal" and
+"Best known": a problem with `target: 'none'` shows no number at all.
 
 The search skips sequences that only repeat others ("R R'", or "D U" when "U D"
 is tried). A test checks that this loses nothing: with and without the skipping,
@@ -782,6 +1323,20 @@ exactly the same cube states are reached for every depth up to 4.
 
 Algorithms usually written with whole-cube rotations (x, y, z) are rewritten as
 face turns only, because the cube here never rotates.
+
+On the other cubes:
+
+| Kind of problem                         | Source                                                                 |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| Warm-up (61, 66, 71, 76, 80)            | Three moves chosen by hand, taken back last one first; proven shortest |
+| Short solve (62, 67, 72, 77, 81)        | The first seeded scramble that cannot be undone in fewer moves; proven shortest |
+| Full solve of the 2x2 (65)              | The exact solver: 8 moves, proven shortest                             |
+| Full solve of the 4x4 (70)              | The reference solver: 175 moves, shown with no move target             |
+| Full solves of the 5x5, 6x6, 7x7 (75, 79, 83) | The scramble of 60, 80 or 100 random moves played backwards, shown with no move target |
+| Possible position (64, 74, 78)          | The puzzle's solver, and only when the checker says the position can be reached |
+| Possible position (69)                  | A remembered sequence, checked against a position built from stickers and never from the sequence |
+| Impossible position (73, 82)            | No solution; the rule that is broken is computed                       |
+| Cycle (63, 68)                          | Nothing to find: the number of repeats is computed                     |
 
 ### Reference solutions found by computer
 
@@ -848,6 +1403,52 @@ this picture the search finds a 6-move way for every cube, so every reference
 is proven shortest and the solver is not used. The script also prints what the
 solver would have given (20 or 21 moves a cube), for comparison.
 
+`npm run starter-problems` covers the starter sets of the other cubes (61 to
+83), built from the recipes in `scripts/starter-recipes.ts`. It rebuilds every
+start, position and reference from its recipe, prints them, and exits with an
+error if any differs from what the problem file holds. Where a recipe had to
+choose a seed, the rule is "the first seed, counting from the problem's number,
+that gives what is wanted". The proofs that are too slow for the ordinary tests
+(each "proven shortest" claim checked again with every move of the puzzle, not
+only the moves the validator needs) are in `npm run test:slow`.
+
+## The problem index, and what the first page loads
+
+The first page is the problem list, and it should open as quickly with 83
+problems on six puzzles as it did with 60 on one. So it does not load the
+problems. It loads a small index of them, and everything else when it is wanted.
+
+- **The index** is `src/problems/problemIndex.ts`. It is generated from the
+  problem files by `npm run problem-index`, and by every `npm run build`, and is
+  never edited by hand. It has one short row per problem, about 50 bytes, with
+  what the list, its filters and its search need: number, id, title, puzzle,
+  kind, level, tags and the move target. A test fails when the file is not
+  exactly what the problem files give; `npm run problem-index -- --check` does
+  the same without writing. Pages read it through `src/problems/catalog.ts`.
+- **A problem's full data** (start, goal, hints, reference, provenance) is
+  fetched when it is first wanted, one file per track (`src/problems/load.ts`),
+  and then kept. One file per track and not per problem, by measurement: per
+  problem, the first load was 5.5 kB larger, and the gallery made 60 requests
+  where it now makes one. Which track a problem is on comes from the index and
+  never from how its id is written.
+- **A puzzle's code** (the model with its pieces, the notation, the 3D view) is
+  fetched when that puzzle is first opened, and **a solver** when one is first
+  asked for. three.js, about 590 kB, is fetched with the first page that shows a
+  3D cube.
+- `src/problems/index.ts` still gives every problem in one list, to the
+  validator, the scripts and the tests. No page imports it, and a test
+  (`src/firstLoad.test.ts`) follows the imports of the first page to make sure
+  that problem data, three.js and the solvers cannot be reached from it.
+
+The first page loads 314 kB of JavaScript (101 kB gzipped), of which React is
+219 kB, the router 38 kB and the problem index 4 kB. `npm run bundle-report`
+prints this, source file by source file. The budget for the stage is the figure
+after the index was introduced, 312.54 kB, plus at most 15 kB.
+
+While a problem's data is on its way, its page shows the title and "Loading the
+problem…". If a fetch fails, the page says so and offers to reload, because a
+browser does not fetch a failed script a second time for the same page.
+
 ## Review mode
 
 `/gallery?review=1` exists in development only (`npm run dev`); it is not part of
@@ -870,18 +1471,37 @@ backwards, its mirror image, and so on); the checker's verdict with the rule
 that is broken; or the number of repeats computed both ways, with the
 explanation. The ordinary gallery never shows an answer.
 
+For a problem on another cube, the card shows the start, the reference or the
+computed answer (for an impossible position, the rule the checker finds
+broken), the validator's result and the provenance. The gallery has a filter by
+puzzle next to the filter by tag.
+
 `/samples`, also development only, shows the dev-only samples the same way and
 lets each be tried. Answers given there are stored like any others, under the
-samples' own ids.
+samples' own ids. Two of the samples are on other cubes and show what no
+problem of those tracks uses yet: a goal that must be reached held as shown,
+and a goal with a mask.
+
+`/sandbox`, development only as well, is a page for trying any puzzle by hand:
+`/sandbox?puzzle=7x7`. Every layer can be turned by a button or by dragging,
+moves can be typed, and the puzzle can be scrambled to a random position and
+solved by its solver, which is shown with its label and the time it took. The
+page can also measure frame times while the puzzle moves, which is how the
+speed of the 3D view is checked.
 
 ## How the set was built, and adding more
 
-The 60 problems were added in Stage 2, one step at a time with a review between
-steps. The steps, the rules they followed and a progress log, with every
-correction that was made on the way, are in `docs/stage-2-plan.md`; so are the
-notes for a later large mosaic ("Phase 5"). To add a batch of problems:
+The 60 problems of the 3x3 were added in Stage 2, one step at a time with a
+review between steps. The steps, the rules they followed and a progress log,
+with every correction that was made on the way, are in `docs/stage-2-plan.md`;
+so are the notes for a later large mosaic ("Phase 5"). The other five cubes,
+the shared model under them and their starter problems were added in Stage 3,
+the same way; its plan and log are in `docs/stage-3-plan.md`, and the design
+that was chosen, with the alternatives, in `docs/stage-3-architecture.md`. To
+add a batch of problems:
 
-1. Add the batch's problem files and list them in `src/problems/index.ts`.
+1. Add the batch's problem files, list them in their puzzle's track file, and
+   run `npm run problem-index`.
 2. Run `npm run validate`. Every problem must pass.
 3. Record in each problem's provenance whether a sequence was written from
    memory (and how it was then verified) or produced by the solver, the search
@@ -905,7 +1525,7 @@ localStorage (a test enforces this).
 | `AttemptStore`   | One record per attempt (below), and which reference solutions were shown |
 | `AlgorithmStore` | The algorithms saved from the Algorithm panel                          |
 | `AnswerStore`    | For problems that are answered: each answer given, and per problem whether it is solved and how many wrong answers came first |
-| `MixStore`       | For Mix, per difficulty: solves, fewest moves, best time and the last ten puzzles. Kept apart from problem progress, which Mix never touches (a test checks) |
+| `MixStore`       | For Mix, per puzzle and difficulty: solves, fewest moves, best time and the last ten puzzles. Kept apart from problem progress, which Mix never touches (a test checks) |
 
 An **attempt** begins with its first move and ends when the goal is reached
 (`solved: true`) or when it is reset or the page is left (`solved: false`). It is
@@ -928,8 +1548,6 @@ your API and change the one line in `src/storage/index.ts` that picks the store.
 
 ## Adding other puzzles
 
-Every problem declares its `puzzle`, and the list filter reads the choices from
-`PUZZLES` in `src/problems/types.ts`. Adding `'2x2'` there makes it appear in
-the filter, but the engine and the 3D view are 3x3 only, so problems for other
-puzzles need engine and rendering work first.
-# CubicsCode
+See "Add a puzzle" under "The puzzles: one model". Every problem declares its
+`puzzle`, and the problem list, the gallery and Mix take their choice of
+puzzles from the registry in `src/puzzles/registry.ts`.

@@ -115,6 +115,12 @@ const LAZY_ONLY = [
   'render/staticCube.ts',
   // Only the gallery and the problem pages fetch problem data; the list needs the index alone.
   'problems/load.ts',
+  // Hand mode, a prototype: only its own page fetches it.
+  'handmode/LabHandsPage.tsx',
+  'handmode/tracker.ts',
+  'handmode/camera.ts',
+  'handmode/clutch.ts',
+  'handmode/drawHands.ts',
 ];
 
 describe('what the first page loads', () => {
@@ -137,6 +143,11 @@ describe('what the first page loads', () => {
 
   it('does not include three.js or the 3x3 solver', () => {
     expect([...first.packages].filter((name) => name === 'three' || name === 'cubejs')).toEqual([]);
+  });
+
+  it('does not include the hand tracker or anything of hand mode', () => {
+    expect(first.packages.has('@mediapipe/tasks-vision')).toBe(false);
+    expect([...first.files].filter((file) => file.startsWith('handmode/'))).toEqual([]);
   });
 
   it('the walk does see such code where it really is imported', () => {

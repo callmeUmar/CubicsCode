@@ -1,0 +1,107 @@
+/* Hand mode's lab page. Loaded only with that page. */
+
+.hands-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.hands-privacy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  max-width: 34rem;
+}
+
+.hands-mirror {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-bottom: 0.75rem;
+}
+
+.hands-stage {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  aspect-ratio: 4 / 3;
+  background: var(--stage);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.hands-stage video,
+.hands-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hands-stage video {
+  visibility: hidden;
+}
+
+.hands-stage.live video {
+  visibility: visible;
+}
+
+/* The video and the drawing are mirrored together, so they line up; the tracker always sees the camera's own picture. */
+.hands-stage.mirrored video,
+.hands-stage.mirrored canvas {
+  transform: scaleX(-1);
+}
+
+.hands-stage-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+}
+
+.hands-hold {
+  max-width: 960px;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.hands-hold.holding {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.hands-readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.5rem 1.25rem;
+  max-width: 960px;
+  margin: 0;
+}
+
+.hands-readout div {
+  min-width: 0;
+}
+
+.hands-readout dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.hands-readout dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}

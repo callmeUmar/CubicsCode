@@ -14,7 +14,7 @@
  * It brings in the core, so ProblemPage fetches it only when such a problem is opened.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router';
 import { CubeNet } from '../components/CubeNet';
 import { Hints } from '../components/Hints';
 import { KeyMap } from '../components/KeyMap';

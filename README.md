@@ -267,6 +267,7 @@ src/
   storage/     Progress, attempts and saved algorithms, behind interfaces.
   session/     One attempt at a problem: recorded moves, undo, timer, solved check.
   render/      The three.js 3D views, drag-to-turn, and the still pictures of the gallery.
+  router/      The site's own small router: which page the address shows, and links.
   components/  React components.
   pages/       The problem list, the problem pages, the gallery and Mix.
   review/      Review mode for the gallery. Development builds only.
@@ -280,8 +281,8 @@ only the part of `core` that describes layers and sticker places, and `cube3x3`
 uses only `engine`. `problems` uses those and the puzzle registry. `solvers`
 and the generators in `mix` use the core, the 3x3 solver bridge and each other
 (the solver worker also makes Mix puzzles). The UI (`session`, `storage`,
-`render`, `components`, `pages`) uses everything, and nothing below it imports
-React. Two files below the UI belong to it by nature: `puzzles/cubeKit.ts`
+`render`, `router`, `components`, `pages`) uses everything, and nothing below it
+imports React. Two files below the UI belong to it by nature: `puzzles/cubeKit.ts`
 reads the colours and sizes a cube is drawn with from `render`, and
 `mix/PuzzleMixView.tsx` is the Mix page of the cubes other than the 3x3.
 
@@ -1431,23 +1432,40 @@ problems. It loads a small index of them, and everything else when it is wanted.
   problem, the first load was 5.5 kB larger, and the gallery made 60 requests
   where it now makes one. Which track a problem is on comes from the index and
   never from how its id is written.
+- **The gallery** is not part of the first load. Its still pictures and the
+  code that draws them are over 30 kB that the problem list does not need, so
+  they are fetched once the list is on screen and the browser is idle. Opening
+  the gallery is then as quick as before.
 - **A puzzle's code** (the model with its pieces, the notation, the 3D view) is
   fetched when that puzzle is first opened, and **a solver** when one is first
-  asked for. three.js, about 590 kB, is fetched with the first page that shows a
-  3D cube.
+  asked for. three.js, about 570 kB, is fetched with the first page that shows a
+  3D cube. It is a file of its own (set in `vite.config.ts`), so a browser keeps
+  it when only the site's own code changes.
 - `src/problems/index.ts` still gives every problem in one list, to the
   validator, the scripts and the tests. No page imports it, and a test
   (`src/firstLoad.test.ts`) follows the imports of the first page to make sure
   that problem data, three.js and the solvers cannot be reached from it.
 
-The first page loads 314 kB of JavaScript (101 kB gzipped), of which React is
-219 kB, the router 38 kB and the problem index 4 kB. `npm run bundle-report`
-prints this, source file by source file. The budget for the stage is the figure
-after the index was introduced, 312.54 kB, plus at most 15 kB.
+The first page loads 245 kB of JavaScript (77 kB gzipped) in two files, of
+which React is 219 kB and the problem index 4 kB. `npm run bundle-report` prints
+this, source file by source file. The budget for the stage is the figure after
+the index was introduced, 312.54 kB, plus at most 15 kB.
+
+**The router** is the site's own (`src/router/`): about 3 kB, where react-router
+added 38 kB to the first page. It has only what the site uses (`BrowserRouter`,
+`Routes` and `Route`, `Link`, `NavLink`, `useParams`, `useSearchParams`), and it
+keeps react-router's rules: every change of page is a React transition, so a page
+still being fetched leaves the current one on screen; a link to the page already
+shown does not add a history entry; only a plain left click is taken over; a
+navigation link is active at its own path and below. Its path rules are tested
+in `src/router/paths.test.ts`, and were checked once against react-router itself.
 
 While a problem's data is on its way, its page shows the title and "Loading the
 problem…". If a fetch fails, the page says so and offers to reload, because a
-browser does not fetch a failed script a second time for the same page.
+browser does not fetch a failed script a second time for the same page. The
+same goes for a page whose own code does not arrive: the header stays, the page
+says it could not be shown and offers to reload, and the other pages still work
+(`PageBoundary` in `src/App.tsx`).
 
 ## Review mode
 

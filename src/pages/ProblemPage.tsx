@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams } from '../router';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { FaceMosaic } from '../components/FaceMosaic';
 import { GoalNet } from '../components/GoalNet';

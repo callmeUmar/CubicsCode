@@ -4,7 +4,7 @@
  * import that a production build drops.
  */
 import { Suspense, lazy, useState } from 'react';
-import { Link, Route, Routes, useParams } from 'react-router-dom';
+import { Link, Route, Routes, useParams } from '../router';
 import { ProblemCard } from '../components/ProblemCard';
 import { AnswerProblemView } from '../pages/AnswerProblemView';
 import { PlayablePage } from '../pages/ProblemPage';

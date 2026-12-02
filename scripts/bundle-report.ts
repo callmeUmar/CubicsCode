@@ -37,7 +37,7 @@ const AREAS: readonly (readonly [string, RegExp])[] = [
   ['3D renderer: three.js', /^node_modules\/three\//],
   ['3D renderer and still pictures (our code)', /^src\/render\//],
   ['React', /^node_modules\/(react|react-dom|scheduler)\//],
-  ['Router', /^node_modules\/(react-router|react-router-dom|@remix-run\/router|cookie|set-cookie-parser)\//],
+  ['Router', /^(node_modules\/(react-router|react-router-dom|@remix-run\/router|cookie|set-cookie-parser)|src\/router)\//],
   ['cubejs (the 3x3 solver)', /^node_modules\/cubejs\//],
   ['Other packages', /^node_modules\//],
   ['Pages', /^src\/pages\//],

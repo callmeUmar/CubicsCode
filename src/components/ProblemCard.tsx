@@ -1,5 +1,5 @@
 import { Fragment, Suspense, lazy, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router';
 import { formatMoves } from '../engine';
 import { resolveChain, resolveCycle, resolveMulti, resolvePossible, resolvePredict, resolveProblem, singleFaces } from '../problems/resolve';
 import type { ChainProblem, CycleProblem, MatchProblem, MultiProblem, PossibleProblem, PredictProblem, Problem } from '../problems/types';

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../router';
 import { ProblemCard } from '../components/ProblemCard';
 import { ReloadNotice } from '../components/ReloadNotice';
 import { TrackHeader } from '../components/TrackHeader';

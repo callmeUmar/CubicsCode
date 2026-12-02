@@ -109,13 +109,19 @@ const LAZY_ONLY = [
   'dev/SamplesPage.tsx',
   'dev/SandboxPage.tsx',
   'dev/puzzleSamples.ts',
+  // The gallery and the still pictures of its cards: fetched when the gallery is first opened.
+  'pages/GalleryPage.tsx',
+  'components/ProblemCard.tsx',
+  'render/staticCube.ts',
+  // Only the gallery and the problem pages fetch problem data; the list needs the index alone.
+  'problems/load.ts',
 ];
 
 describe('what the first page loads', () => {
   const first = reachableFrom('main.tsx');
 
   it('includes the pages that open first, the problem index and the puzzle registry', () => {
-    for (const expected of ['App.tsx', 'pages/ProblemListPage.tsx', 'pages/GalleryPage.tsx', 'components/ProblemCard.tsx', 'problems/catalog.ts', 'problems/problemIndex.ts', 'problems/load.ts', 'puzzles/registry.ts', 'puzzles/kits.ts']) {
+    for (const expected of ['App.tsx', 'router/index.tsx', 'pages/ProblemListPage.tsx', 'problems/catalog.ts', 'problems/problemIndex.ts', 'puzzles/registry.ts', 'puzzles/kits.ts']) {
       expect(first.files, expected).toContain(expected);
     }
   });

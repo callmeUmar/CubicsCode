@@ -8,7 +8,7 @@
  * which is fetched when one is first picked.
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../router';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { KeyMap } from '../components/KeyMap';
 import { MoveButtons } from '../components/MoveButtons';

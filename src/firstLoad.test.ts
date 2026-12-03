@@ -118,6 +118,8 @@ const LAZY_ONLY = [
   // Hand mode, a prototype: only its own page fetches it.
   'handmode/LabHandsPage.tsx',
   'handmode/tracker.ts',
+  'handmode/trackerClient.ts',
+  'handmode/tracker.worker.ts',
   'handmode/camera.ts',
   'handmode/clutch.ts',
   'handmode/drawHands.ts',

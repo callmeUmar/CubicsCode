@@ -1,25 +1,33 @@
 /**
- * /lab/hands: hand mode's first spike (milestone M0, docs/hand-mode-plan.md).
- * The webcam, the tracked hands drawn over it, whether the user is holding the
- * imaginary cube, and how fast it all runs. Development builds only, or a build
- * made with VITE_HANDMODE=1.
+ * /lab/hands: hand mode's lab (docs/hand-mode-plan.md). The webcam, the
+ * tracked hands drawn over it, whether the user is holding the imaginary cube,
+ * the cube itself, and how fast it all runs. Development builds only, or a
+ * build made with VITE_HANDMODE=1.
  *
- * The tracker (the library, its runtime and the model: about 10 MB to fetch the
- * first time from a server that compresses, 23 MB from one that does not) is
- * loaded only when the camera is turned on.
+ * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
+ * runtime and the model: about 10 MB to fetch the first time from a server
+ * that compresses, 23 MB from one that does not) is loaded only when the
+ * camera is turned on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Cube3D } from '../components/Cube3D';
+import { applyMove, parseMoves, solvedState, type CubeState } from '../engine';
+import type { Transition } from '../session/session';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
 import { NOT_HOLDING, measureHold, stepClutch, type ClutchState, type HoldMeasure } from './clutch';
 import { CLUTCH } from './config';
 import { drawHands } from './drawHands';
 import { DurationMeter, RateMeter } from './rate';
-import type { Tracker } from './tracker';
+import type { TrackedFrame, TrackerClient } from './trackerClient';
 import './handmode.css';
 
 const PRIVACY = 'Hand tracking runs entirely in this browser: no camera image or video is ever stored or sent anywhere.';
-/** How often the numbers on the page are refreshed. The drawing follows every frame. */
+/** How often the numbers on the page are refreshed. The drawing follows every tracked frame. */
 const READOUT_MS = 250;
+/** What the cube turns through when asked to keep turning (six times round brings it back). */
+const TURNING = parseMoves("R U R' U'");
+/** A new turn as each one ends (the renderer takes 180 ms for a turn), so the cube is redrawn about every screen frame. */
+const TURN_EVERY_MS = 180;
 
 type Phase = 'off' | 'starting' | 'running' | 'failed';
 
@@ -27,18 +35,33 @@ interface Loaded {
   readonly delegate: 'GPU' | 'CPU';
   /** From the click to a tracker ready to use. */
   readonly totalMs: number;
-  /** Of that, starting the runtime and the model (the rest is fetching the library). */
+  /** Of that, the worker starting the runtime and the model (the rest is starting the worker and fetching the library). */
   readonly runtimeAndModelMs: number;
+}
+
+interface Summary {
+  readonly mean: number;
+  readonly max: number;
 }
 
 interface Readout {
   readonly resolution: string;
   readonly cameraFps: number | null;
   readonly trackedFps: number;
-  readonly trackMs: { readonly mean: number; readonly max: number };
+  readonly trackMs: Summary;
+  readonly roundTripMs: Summary;
+  readonly pageFps: number;
+  readonly pageMs: Summary;
   readonly hands: string;
   readonly clutch: ClutchState;
   readonly measure: HoldMeasure | null;
+}
+
+/** One time the camera is on. Everything started for it is stopped through `stops`. */
+interface Run {
+  stopped: boolean;
+  stream: MediaStream | null;
+  readonly stops: (() => void)[];
 }
 
 /** The part of a video element that requestVideoFrameCallback adds, where the browser has it. */
@@ -48,56 +71,93 @@ type FrameCallbackVideo = HTMLVideoElement & {
 };
 
 const fixed = (n: number, digits = 1) => (Number.isFinite(n) ? n.toFixed(digits) : '–');
+const times = ({ mean, max }: Summary) => `${fixed(mean)} ms on average, ${fixed(max)} ms at most`;
+
+/** The cube, solved, turning a layer every TURN_EVERY_MS while `on`. */
+function useTurningCube(on: boolean): { readonly state: CubeState; readonly transition: Transition } {
+  const [cube, setCube] = useState<{ readonly state: CubeState; readonly transition: Transition }>(() => ({
+    state: solvedState(),
+    transition: { seq: 0, kind: 'jump' },
+  }));
+  useEffect(() => {
+    if (!on) return;
+    let next = 0;
+    const timer = window.setInterval(() => {
+      const move = TURNING[next++ % TURNING.length];
+      setCube(({ state, transition }) => ({ state: applyMove(state, move), transition: { seq: transition.seq + 1, kind: 'turn', move } }));
+    }, TURN_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [on]);
+  return cube;
+}
 
 export default function LabHandsPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const trackerRef = useRef<Tracker | null>(null);
-  const runRef = useRef<{ stream: MediaStream | null; handle: number | null; stopped: boolean }>({ stream: null, handle: null, stopped: true });
+  const trackerRef = useRef<Promise<TrackerClient> | null>(null);
+  const leftRef = useRef(false);
+  const runRef = useRef<Run | null>(null);
   const [phase, setPhase] = useState<Phase>('off');
   const [problem, setProblem] = useState<string | null>(null);
   const [mirrored, setMirrored] = useState(true);
   const mirroredRef = useRef(mirrored);
   mirroredRef.current = mirrored;
+  const [turning, setTurning] = useState(false);
+  const cube = useTurningCube(turning);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [readout, setReadout] = useState<Readout | null>(null);
 
   const stop = useCallback(() => {
     const run = runRef.current;
-    run.stopped = true;
-    const video = videoRef.current as FrameCallbackVideo | null;
-    if (run.handle !== null) {
-      if (video?.cancelVideoFrameCallback) video.cancelVideoFrameCallback(run.handle);
-      else cancelAnimationFrame(run.handle);
+    runRef.current = null;
+    if (run) {
+      run.stopped = true;
+      for (const stopping of run.stops) stopping();
+      stopCamera(run.stream, videoRef.current);
+      run.stream = null;
     }
-    run.handle = null;
-    stopCamera(run.stream, video);
-    run.stream = null;
     const canvas = canvasRef.current;
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     setPhase((phase) => (phase === 'failed' ? phase : 'off'));
     setReadout(null);
   }, []);
 
-  // Leaving the page turns the camera off and frees the tracker.
+  /** Close the tracker's worker; the next start makes a new one. */
+  const dropTracker = () => {
+    const tracker = trackerRef.current;
+    trackerRef.current = null;
+    tracker?.then((client) => client.close(), () => undefined);
+  };
+
+  // Leaving the page turns the camera off and stops the tracker's worker.
   useEffect(() => {
+    leftRef.current = false;
     window.addEventListener('pagehide', stop);
     return () => {
+      leftRef.current = true;
       window.removeEventListener('pagehide', stop);
       stop();
-      trackerRef.current?.close();
-      trackerRef.current = null;
+      dropTracker();
     };
   }, [stop]);
 
-  const loadTracker = async (): Promise<Tracker> => {
+  /** The tracker, started on first use and kept while the page is open. */
+  const loadTracker = (): Promise<TrackerClient> => {
     if (trackerRef.current) return trackerRef.current;
     const started = performance.now();
-    const { createTracker } = await import('./tracker');
-    const tracker = await createTracker();
-    trackerRef.current = tracker;
-    setLoaded({ delegate: tracker.delegate, totalMs: performance.now() - started, runtimeAndModelMs: tracker.loadMs });
-    return tracker;
+    const loading = import('./trackerClient')
+      .then(({ startTracker }) => startTracker())
+      .then((tracker) => {
+        if (leftRef.current) tracker.close();
+        else setLoaded({ delegate: tracker.delegate, totalMs: performance.now() - started, runtimeAndModelMs: tracker.loadMs });
+        return tracker;
+      });
+    trackerRef.current = loading;
+    // A tracker that failed to load is tried again on the next start.
+    loading.catch(() => {
+      if (trackerRef.current === loading) trackerRef.current = null;
+    });
+    return loading;
   };
 
   const start = async () => {
@@ -111,8 +171,13 @@ export default function LabHandsPage() {
     }
     setProblem(null);
     setPhase('starting');
-    const run = runRef.current;
-    run.stopped = false;
+    const run: Run = { stopped: false, stream: null, stops: [] };
+    runRef.current = run;
+    const fail = (message: string) => {
+      setProblem(message);
+      setPhase('failed');
+      if (runRef.current === run) stop();
+    };
 
     // The tracker loads while the browser asks for the camera.
     const trackerReady = loadTracker();
@@ -120,67 +185,119 @@ export default function LabHandsPage() {
     try {
       run.stream = await startCamera(video);
     } catch (error) {
-      setProblem(describeCameraError(error).message);
-      setPhase('failed');
-      run.stopped = true;
+      fail(describeCameraError(error).message);
       return;
     }
-    let tracker: Tracker;
+    if (run.stopped) {
+      // Turned off, or the page was left, while the camera was starting.
+      stopCamera(run.stream, videoRef.current);
+      return;
+    }
+    let tracker: TrackerClient;
     try {
       tracker = await trackerReady;
     } catch (error) {
-      stopCamera(run.stream, video);
-      run.stream = null;
-      run.stopped = true;
-      setProblem(`The hand tracker could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
-      setPhase('failed');
+      fail(`The hand tracker could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
-    if (run.stopped) return; // turned off, or the page was left, while loading
+    if (run.stopped) return;
     setPhase('running');
 
     const ctx = canvas.getContext('2d')!;
     const tracked = new RateMeter();
-    const presented: { t: number; frames: number }[] = [];
     const trackTime = new DurationMeter();
+    const roundTrip = new DurationMeter();
+    const pageFrames = new RateMeter();
+    const pageWork = new DurationMeter();
+    const presented: { t: number; frames: number }[] = [];
     let clutch: ClutchState = NOT_HOLDING;
     let measure: HoldMeasure | null = null;
-    let lastReadout = 0;
+    let hands = '–';
     let lastVideoTime = -1;
+    /** A camera frame came while the tracker was busy: the newest one goes over as soon as it is free. */
+    let skipped = false;
 
+    const handOver = (t: number) => {
+      const before = performance.now();
+      const tracking = tracker.track(video, t);
+      const handOffMs = performance.now() - before;
+      tracking?.then((result) => onTracked(result, handOffMs), onTrackFailed);
+    };
+
+    const onTracked = (result: TrackedFrame, handOffMs: number) => {
+      if (run.stopped) return;
+      const before = performance.now();
+      tracked.tick(before);
+      trackTime.add(result.trackMs, before);
+      roundTrip.add(result.roundTripMs, before);
+      const { frame } = result;
+      const measured = measureHold(frame);
+      clutch = stepClutch(clutch, measured, frame.t);
+      measure = 'reason' in measured ? null : measured;
+      hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
+      drawHands(ctx, frame, tracker.bones, mirroredRef.current);
+      pageWork.add(handOffMs + performance.now() - before, before);
+      if (skipped) {
+        // Without this, the tracker would sit idle until the camera's next frame (up to 33 ms).
+        skipped = false;
+        handOver(performance.now());
+      }
+    };
+
+    const onTrackFailed = (error: unknown) => {
+      if (run.stopped) return;
+      dropTracker();
+      fail(`Hand tracking stopped: ${error instanceof Error ? error.message : String(error)}`);
+    };
+
+    // Each new camera frame goes to the tracker; one that comes while it is busy waits for it, and only the newest.
     const onFrame = (now: number, metadata?: { presentedFrames: number }) => {
       if (run.stopped) return;
-      if (metadata || video.currentTime !== lastVideoTime) {
-        lastVideoTime = video.currentTime;
-        const { frame, ms } = tracker.track(video, now);
-        tracked.tick(now);
-        trackTime.add(ms, now);
-        if (metadata) {
-          presented.push({ t: now, frames: metadata.presentedFrames });
-          while (presented.length > 1 && now - presented[0].t > 1000) presented.shift();
-        }
-        const measured = measureHold(frame);
-        clutch = stepClutch(clutch, measured, frame.t);
-        measure = 'reason' in measured ? null : measured;
-        drawHands(ctx, frame, tracker.bones, mirroredRef.current);
-        if (now - lastReadout >= READOUT_MS) {
-          lastReadout = now;
-          const first = presented[0];
-          const last = presented[presented.length - 1];
-          setReadout({
-            resolution: `${video.videoWidth} × ${video.videoHeight}`,
-            cameraFps: first && last && last.t > first.t ? ((last.frames - first.frames) * 1000) / (last.t - first.t) : null,
-            trackedFps: tracked.perSecond(now),
-            trackMs: trackTime.summary(now),
-            hands: frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', '),
-            clutch,
-            measure,
-          });
-        }
+      requestFrame();
+      if (metadata) {
+        presented.push({ t: now, frames: metadata.presentedFrames });
+        while (presented.length > 1 && now - presented[0].t > 1000) presented.shift();
+      } else if (video.currentTime === lastVideoTime) {
+        return; // no new frame since the last screen frame
       }
-      run.handle = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(onFrame) : requestAnimationFrame((t) => onFrame(t));
+      lastVideoTime = video.currentTime;
+      if (tracker.busy) skipped = true;
+      else handOver(now);
     };
-    run.handle = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(onFrame) : requestAnimationFrame((t) => onFrame(t));
+    let frameHandle = 0;
+    const requestFrame = () => {
+      frameHandle = video.requestVideoFrameCallback ? video.requestVideoFrameCallback(onFrame) : requestAnimationFrame((t) => onFrame(t));
+    };
+    requestFrame();
+    run.stops.push(() => (video.cancelVideoFrameCallback ? video.cancelVideoFrameCallback(frameHandle) : cancelAnimationFrame(frameHandle)));
+
+    // How often the page itself gets to draw: anything holding up the page shows here first.
+    let pageHandle = 0;
+    const onPageFrame = (t: number) => {
+      pageFrames.tick(t);
+      pageHandle = requestAnimationFrame(onPageFrame);
+    };
+    pageHandle = requestAnimationFrame(onPageFrame);
+    run.stops.push(() => cancelAnimationFrame(pageHandle));
+
+    const readouts = window.setInterval(() => {
+      const now = performance.now();
+      const first = presented[0];
+      const last = presented[presented.length - 1];
+      setReadout({
+        resolution: `${video.videoWidth} × ${video.videoHeight}`,
+        cameraFps: first && last && last.t > first.t ? ((last.frames - first.frames) * 1000) / (last.t - first.t) : null,
+        trackedFps: tracked.perSecond(now),
+        trackMs: trackTime.summary(now),
+        roundTripMs: roundTrip.summary(now),
+        pageFps: pageFrames.perSecond(now),
+        pageMs: pageWork.summary(now),
+        hands,
+        clutch,
+        measure,
+      });
+    }, READOUT_MS);
+    run.stops.push(() => window.clearInterval(readouts));
   };
 
   const running = phase === 'running';
@@ -191,7 +308,8 @@ export default function LabHandsPage() {
     <div className="page hands-lab">
       <h1>Hands lab</h1>
       <p className="muted">
-        Hand mode prototype, milestone M0: the camera, the tracked hands, and whether you are holding the cube. Development builds only.
+        Hand mode prototype, milestone M1 in progress: hand tracking runs in a background thread. The cube is here to measure tracking while it is
+        drawn; it does not follow your hands yet. Development builds only.
       </p>
 
       <div className="hands-controls">
@@ -206,9 +324,15 @@ export default function LabHandsPage() {
         )}
         <p className="hands-privacy">{PRIVACY}</p>
       </div>
-      <label className="hands-mirror">
-        <input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} /> Show the picture mirrored, like a mirror
-      </label>
+      <div className="hands-options">
+        <label>
+          <input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} /> Show the picture mirrored, like a mirror
+        </label>
+        <label>
+          <input type="checkbox" checked={turning} onChange={(event) => setTurning(event.target.checked)} /> Keep the cube turning, so that it is
+          redrawn every frame (for measuring)
+        </label>
+      </div>
 
       {phase === 'starting' && <p className="muted" role="status">Starting the camera and loading the hand tracker…</p>}
       {problem && (
@@ -217,10 +341,15 @@ export default function LabHandsPage() {
         </p>
       )}
 
-      <div className={`hands-stage${mirrored ? ' mirrored' : ''}${running ? ' live' : ''}`}>
-        <video ref={videoRef} muted playsInline />
-        <canvas ref={canvasRef} />
-        {!running && <p className="hands-stage-empty">The camera is off.</p>}
+      <div className="hands-views">
+        <div className={`hands-stage${mirrored ? ' mirrored' : ''}${running ? ' live' : ''}`}>
+          <video ref={videoRef} muted playsInline />
+          <canvas ref={canvasRef} />
+          {!running && <p className="hands-stage-empty">The camera is off.</p>}
+        </div>
+        <div className="hands-cube">
+          <Cube3D state={cube.state} transition={cube.transition} />
+        </div>
       </div>
 
       <div className={`hands-hold ${holding ? 'holding' : 'not-holding'}`} role="status" data-stat="holding">
@@ -237,13 +366,27 @@ export default function LabHandsPage() {
           <dd data-stat="tracked-fps">{readout ? `${fixed(readout.trackedFps)} /s` : '–'}</dd>
         </div>
         <div>
-          <dt>Tracking time per frame</dt>
-          <dd data-stat="track-ms">{readout ? `${fixed(readout.trackMs.mean)} ms on average, ${fixed(readout.trackMs.max)} ms at most (last second)` : '–'}</dd>
+          <dt>Tracking time per frame (in the background thread)</dt>
+          <dd data-stat="track-ms">{readout ? `${times(readout.trackMs)} (last second)` : '–'}</dd>
+        </div>
+        <div>
+          <dt>From camera frame to its hands</dt>
+          <dd data-stat="round-trip">{readout ? `${times(readout.roundTripMs)} (last second)` : '–'}</dd>
+        </div>
+        <div>
+          <dt>Page frames</dt>
+          <dd data-stat="page-fps">{readout ? `${fixed(readout.pageFps)} /s (the screen's own rate is the most it can be)` : '–'}</dd>
+        </div>
+        <div>
+          <dt>Hand mode's work on the page, per tracked frame</dt>
+          <dd data-stat="page-ms">{readout ? `${times(readout.pageMs)} (last second)` : '–'}</dd>
         </div>
         <div>
           <dt>Tracker</dt>
           <dd data-stat="tracker">
-            {loaded ? `runs on the ${loaded.delegate === 'GPU' ? 'graphics card' : 'processor'}; ready ${fixed(loaded.totalMs / 1000, 2)} s after the click (runtime and model ${fixed(loaded.runtimeAndModelMs / 1000, 2)} s)` : 'not loaded yet'}
+            {loaded
+              ? `runs in a background thread, on the ${loaded.delegate === 'GPU' ? 'graphics card' : 'processor'}; ready ${fixed(loaded.totalMs / 1000, 2)} s after the click (runtime and model ${fixed(loaded.runtimeAndModelMs / 1000, 2)} s)`
+              : 'not loaded yet'}
           </dd>
         </div>
         <div>

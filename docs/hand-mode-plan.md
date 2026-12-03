@@ -205,6 +205,35 @@ The owner's answers to the M0 plan (2026-12-01), as written:
 > In the M0 report, give me a short checklist of what to test with my own
 > hands and camera, and where to read each number on the page. Go ahead with M0.
 
+The owner's answer to the M0 report (2026-12-02), as written (the results form
+arrived with its blanks unfilled):
+
+> M0 approved; commit it. All deviations accepted, keep the 20-byte version.
+>
+> For M1: start by moving tracking into a Web Worker and measure again with
+> the 3D cube running. Then propose the smallest setView change to the 3x3
+> renderer before making it. If the hold only works well in the angled pose,
+> propose how to change the hold rule. Stop after the Web Worker measurement.
+
+The owner's answer to the report on the worker (2026-12-02), as written:
+
+> Real-camera results, with my own hands (no real cube yet):
+> - Speed: camera 29.5/s, frames tracked 29.2/s, page 60/s, hand mode's work
+>   0.1 ms, tracker on the graphics card, ready 0.26 s after the click.
+> - Hand names are correct: my left hand reads "left".
+> - The hold works: palms facing each other turns the bar to "Holding".
+> - Over 10 seconds of holding still, the bar stayed green without flickering.
+>
+> The tracking question from M0 is answered: it works. Keep the current hold
+> rule (palms facing each other); we can revisit the angled pose later.
+>
+> The worker step is approved; commit it. The setView change is approved as
+> proposed, including the pixel-for-pixel screenshot check. Go ahead with the
+> rest of M1: the cube follows my hands while I hold it.
+>
+> From now on, start every report with 3 sentences in plain language: what
+> changed, what I can try right now, and what you need from me.
+
 ## 2. Decisions
 
 - **Branch.** `hand-mode`, from `stage-3` after the optimization commit
@@ -227,6 +256,16 @@ The owner's answers to the M0 plan (2026-12-01), as written:
   7.8 MB into builds without hand mode.
 - **Flag.** `/lab/hands` exists in development builds, or in a build made with
   `VITE_HANDMODE=1`.
+- **The tracker runs in a worker** (M1), its own thread, so that tracking never
+  holds up the page. The page hands it one camera frame at a time as a
+  `VideoFrame` (transferred, not copied; a copy as an `ImageBitmap` where a
+  browser has no `VideoFrame`); camera frames that arrive while it is busy are
+  skipped, not queued, so the hands that come back are always of a recent frame.
+  The worker is a module worker (as the solver's is), so it loads the library's
+  ES-module runtime loader (`vision_wasm_module_internal.js` and its `.wasm`);
+  the library's other loader is for a page's main thread.
+- **The hold rule** stays "palms facing each other" (the owner, after testing
+  it, 2026-12-02); the angled pose may be revisited later.
 - **Handedness.** The tracker is given the camera's own (unmirrored) picture;
   the library's documentation says it then names each hand as its owner would.
   The screen shows the picture mirrored, like a mirror, unless switched off.
@@ -239,6 +278,10 @@ src/handmode/
   types.ts           a tracked hand, a frame, the landmark numbers
   camera.ts          the webcam on and off; its errors in plain words
   tracker.ts         MediaPipe's Hand Landmarker: load, track one frame, timings
+                     (used in the worker only)
+  tracker.worker.ts  the tracker's own thread
+  trackerProtocol.ts the messages between the page and the worker
+  trackerClient.ts   the page's side: start the worker, hand over frames, get hands
   frames.ts          the tracker's result in our own terms (pure)
   palm.ts            which way a palm faces, where it is, the hand's size (pure)
   clutch.ts          holding or not, with hysteresis (pure)
@@ -304,3 +347,62 @@ arrived with its blanks unfilled, so no real-camera numbers are recorded yet.
 - Checks: `npm test` 1,383 passed in 62 files; the 26 Stage 2 test files 588
   passed; `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83;
   `npm run build` passes.
+
+### 2026-12-02 – M1, first part: tracking in a Web Worker (approved 2026-12-02)
+
+The owner asked for this part first, then a measurement with the cube running,
+then a proposal (not a change) for the renderer's setView, and to stop there.
+Approved, and the setView change approved as proposed. The owner's own camera
+and hands (section 1): camera 29.5 frames/s, 29.2 tracked, page 60, hand mode's
+work 0.1 ms, graphics card, ready 0.26 s after the click; hand names right; the
+hold (palms facing each other) steady over 10 seconds. The hold rule stays as
+it is.
+
+- The tracker runs in a worker (`tracker.worker.ts`; the page's side is
+  `trackerClient.ts`, the messages `trackerProtocol.ts`). `tracker.ts` is now
+  for the worker only and loads the library's ES-module runtime.
+- `/lab/hands` shows the cube beside the camera (solved; it does not follow the
+  hands yet). "Keep the cube turning" turns a layer every 0.18 s, the time the
+  renderer takes for one turn, so the cube is redrawn about every screen frame,
+  as it will be when it follows the hands. New numbers: time from a camera
+  frame to its hands, page frames per second, and hand mode's own work on the
+  page per tracked frame.
+- A camera frame that comes while the tracker is busy is handed over as soon as
+  the tracker is free. The first version waited for the camera's next frame
+  instead, and tracked 22-26 frames/s where the camera gave 30.
+- Fixed a bug from M0: turning the camera off, or leaving the page, while the
+  camera was still starting left it on. Checked on the M0 build (its track
+  stayed live, also after moving to another page) and on the new one (ended).
+- Measured on the hand-mode production build, Apple M2, headless Chrome, fake
+  camera playing the two-hands photo at 30 frames/s; two rounds of four runs,
+  15 one-second samples each, alternating, machine load average 3-7 (iCloud
+  file sync was busy). "Main thread" is a throwaway copy of the same page with
+  the tracker run on the page's main thread, as in M0:
+
+  | Tracker | Cube | Frames tracked /s (lowest) | Tracking ms (longest) | Frame to hands ms | Page frames /s (lowest) | Hand mode's page work ms (longest) |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | worker | still | 30.0 (27.4) | 27.2-27.5 (73.9) | 27.4-27.7 | 60 (60) | 0.1 (2.9) |
+  | worker | turning | 29.8-29.9 (28.0) | 28.2-29.9 (72.6) | 28.5-30.1 | 60 (60) | 0.1 (1.8) |
+  | main thread | still | 30.0-30.1 (29.0) | 26.5-27.6 (44.3) | same | 42-46 (31.6) | 26.9-27.7 (44.4) |
+  | main thread | turning | 29.9-30.1 (22.4) | 27.6-28.5 (169.5) | same | 44-46 (33.2) | 27.7-28.7 (187.0) |
+
+  With six processes keeping the processor busy (load average 8-10), the
+  worker still tracked 30 frames/s with the page at 60; the main-thread version
+  had a second at 16 frames/s, one frame of 197 ms, and the page fell to 38.
+- Not explained: in the very first worker run (before the frame hand-over fix,
+  load average 7.4), tracking nearly stopped (under 2 frames/s for the whole
+  measurement, hands still shown from earlier frames) while the camera ran at
+  21 frames/s. Not seen again in 14 worker runs (3 before the fix, 11 after),
+  three of them under heavy load.
+- Ready 0.59-0.72 s after the click, served from this machine.
+- Size: the first page of a normal build is unchanged (245.09 kB). A hand-mode
+  build: lab page 14.1 kB (was 12.3), the worker 154.6 kB, the page's side of it
+  1.2 kB; the runtime is now the library's ES-module one, the same size.
+- Tests: 13 new (11 for the page's side of the worker, with a stand-in worker;
+  2 first-load checks). Checks: `npm test` 1,396 passed in 63 files (a first
+  run while the machine was very busy had one Stage 2 test time out, problem
+  59's search, 151 s against its 60 s; it passed alone in 22 s and in a full
+  rerun); the 26 Stage 2 test files 588 passed; `npm run test:slow` 60 passed;
+  `npm run validate` exit 0, all
+  83; `npm run build` passes. The dev server runs the worker too.
+- Proposed, not made: the setView change to the 3x3 renderer (in the report).

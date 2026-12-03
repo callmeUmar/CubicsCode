@@ -50,7 +50,18 @@ export function aboutY(degrees: number): Matrix {
   ];
 }
 
-/** Turn about the camera's viewing (z) axis. */
+/** Turn about the camera's across (x) axis: y' = y cos - z sin, z' = y sin + z cos. (-90 turns -y, up, to +z, away from the camera.) */
+export function aboutX(degrees: number): Matrix {
+  const c = Math.cos(rad(degrees));
+  const s = Math.sin(rad(degrees));
+  return [
+    [1, 0, 0],
+    [0, c, -s],
+    [0, s, c],
+  ];
+}
+
+/** Turn about the camera's viewing (z) axis. (-90 turns +x to -y: the image's right side up.) */
 export function aboutZ(degrees: number): Matrix {
   const c = Math.cos(rad(degrees));
   const s = Math.sin(rad(degrees));
@@ -66,6 +77,8 @@ export function compose(then: Matrix, first: Matrix): Matrix {
   const row = (i: number) => [0, 1, 2].map((j) => then[i][0] * first[0][j] + then[i][1] * first[1][j] + then[i][2] * first[2][j]) as [number, number, number];
   return [row(0), row(1), row(2)];
 }
+
+export type { Matrix };
 
 export const NO_TURN: Matrix = [
   [1, 0, 0],

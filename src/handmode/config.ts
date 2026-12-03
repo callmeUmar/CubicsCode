@@ -47,3 +47,56 @@ export const CLUTCH: { readonly enter: HoldLimits; readonly exit: HoldLimits; re
 
 /** Which landmarks give a palm's direction: the metric 3D ones ('world') or those of the image. */
 export const PALM_SOURCE: 'world' | 'image' = 'world';
+
+/** A One Euro filter (smoothing.ts): how hard it smooths at rest and how fast it lets go when the hand moves. */
+export interface OneEuroSettings {
+  /** Cut-off at rest, in hertz: lower smooths more (less shake) and lags more. */
+  readonly minCutoff: number;
+  /** How much the cut-off rises per unit of speed (per second): higher lags less when moving. */
+  readonly beta: number;
+  /** Cut-off for the speed estimate, in hertz. */
+  readonly dCutoff: number;
+}
+
+export interface SmoothingSettings {
+  /** Image landmarks: positions in image widths and heights. */
+  readonly image: OneEuroSettings;
+  /** World landmarks: metres around the hand's centre. */
+  readonly world: OneEuroSettings;
+}
+
+/**
+ * Landmark smoothing, applied before any logic. The world landmarks give the
+ * hold's turn; chosen on recordings of the real tracker (a photo of two hands
+ * with camera-like noise added; docs/hand-mode-plan.md, M1), to be tuned on the
+ * owner's own.
+ */
+export const SMOOTHING: SmoothingSettings = {
+  image: { minCutoff: 1, beta: 10, dCutoff: 1 },
+  world: { minCutoff: 0.5, beta: 30, dCutoff: 1 },
+};
+
+/** The cube following the hold (view.ts). */
+export const VIEW = {
+  /**
+   * A frame whose hands turned more than this since the last frame is taken
+   * as a tracking glitch, not a movement: the cube stays where it is and goes
+   * on from the new position. (90 degrees in a fifth of a second, fast for a
+   * person, is 15 degrees a frame at 30 frames a second.)
+   */
+  maxStepDegrees: 40,
+  /**
+   * The cube trails the hands by up to this much, so that hands held still,
+   * whose tracked turn still shakes by a degree or so after smoothing, leave
+   * it still. A turn of the hands ends this much short (90 degrees turns the
+   * cube about 87). Chosen with smoothing on the same recordings (M1).
+   */
+  deadZoneDegrees: 3,
+  /**
+   * The fingers (wrist to middle knuckle, both hands together) give the hold's
+   * "up". When they point nearly along the line between the palms, that is
+   * unreliable and the frame is not used: the part of them at right angles to
+   * that line must be at least this share of their length.
+   */
+  minFingerSpread: 0.3,
+} as const;

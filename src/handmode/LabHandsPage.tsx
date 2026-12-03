@@ -1,8 +1,12 @@
 /**
  * /lab/hands: hand mode's lab (docs/hand-mode-plan.md). The webcam, the
  * tracked hands drawn over it, whether the user is holding the imaginary cube,
- * the cube itself, and how fast it all runs. Development builds only, or a
- * build made with VITE_HANDMODE=1.
+ * the cube itself, which turns with the hold, and how fast it all runs.
+ * Development builds only, or a build made with VITE_HANDMODE=1.
+ *
+ * Each tracked frame: smoothing (smoothing.ts), then the hold (clutch.ts), then
+ * the cube following it (view.ts). Turning the cube this way is display only:
+ * it is never a move.
  *
  * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
  * runtime and the model: about 10 MB to fetch the first time from a server
@@ -10,15 +14,18 @@
  * camera is turned on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Cube3D } from '../components/Cube3D';
+import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { applyMove, parseMoves, solvedState, type CubeState } from '../engine';
 import type { Transition } from '../session/session';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
 import { NOT_HOLDING, measureHold, stepClutch, type ClutchState, type HoldMeasure } from './clutch';
-import { CLUTCH } from './config';
+import { CLUTCH, SMOOTHING } from './config';
 import { drawHands } from './drawHands';
+import { IDENTITY, angleBetween } from './quat';
 import { DurationMeter, RateMeter } from './rate';
+import { smoothHands, type SmoothingState } from './smoothing';
 import type { TrackedFrame, TrackerClient } from './trackerClient';
+import { STRAIGHT, describeAxis, handsRotation, stepView, turnSinceHold, type ViewState } from './view';
 import './handmode.css';
 
 const PRIVACY = 'Hand tracking runs entirely in this browser: no camera image or video is ever stored or sent anywhere.';
@@ -44,6 +51,9 @@ interface Summary {
   readonly max: number;
 }
 
+/** What the cube is doing. */
+type Following = 'following' | 'unsteady' | 'not-holding';
+
 interface Readout {
   readonly resolution: string;
   readonly cameraFps: number | null;
@@ -55,6 +65,11 @@ interface Readout {
   readonly hands: string;
   readonly clutch: ClutchState;
   readonly measure: HoldMeasure | null;
+  readonly following: Following;
+  /** Since the hold began, on screen. */
+  readonly turned: { readonly degrees: number; readonly how: string } | null;
+  /** How far the cube turned from one tracked frame to the next while following, in degrees. */
+  readonly wobble: Summary & { readonly count: number };
 }
 
 /** One time the camera is on. Everything started for it is stopped through `stops`. */
@@ -70,6 +85,7 @@ type FrameCallbackVideo = HTMLVideoElement & {
   cancelVideoFrameCallback?(handle: number): void;
 };
 
+const DEGREE = Math.PI / 180;
 const fixed = (n: number, digits = 1) => (Number.isFinite(n) ? n.toFixed(digits) : '–');
 const times = ({ mean, max }: Summary) => `${fixed(mean)} ms on average, ${fixed(max)} ms at most`;
 
@@ -102,8 +118,14 @@ export default function LabHandsPage() {
   const [mirrored, setMirrored] = useState(true);
   const mirroredRef = useRef(mirrored);
   mirroredRef.current = mirrored;
+  const [smooth, setSmooth] = useState(true);
+  const smoothRef = useRef(smooth);
+  smoothRef.current = smooth;
   const [turning, setTurning] = useState(false);
   const cube = useTurningCube(turning);
+  const cubeRef = useRef<Cube3DHandle>(null);
+  /** The cube's rotation and the hold it follows. Kept while the camera is off, so the cube stays where it was left. */
+  const viewRef = useRef<ViewState>(STRAIGHT);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [readout, setReadout] = useState<Readout | null>(null);
 
@@ -116,6 +138,8 @@ export default function LabHandsPage() {
       stopCamera(run.stream, videoRef.current);
       run.stream = null;
     }
+    // The cube stays where it is; the next hold starts afresh.
+    viewRef.current = { cube: viewRef.current.cube, hold: null, grip: null };
     const canvas = canvasRef.current;
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     setPhase((phase) => (phase === 'failed' ? phase : 'off'));
@@ -210,6 +234,8 @@ export default function LabHandsPage() {
     const pageFrames = new RateMeter();
     const pageWork = new DurationMeter();
     const presented: { t: number; frames: number }[] = [];
+    const wobble = new DurationMeter();
+    let smoothing: SmoothingState = {};
     let clutch: ClutchState = NOT_HOLDING;
     let measure: HoldMeasure | null = null;
     let hands = '–';
@@ -230,10 +256,13 @@ export default function LabHandsPage() {
       tracked.tick(before);
       trackTime.add(result.trackMs, before);
       roundTrip.add(result.roundTripMs, before);
-      const { frame } = result;
+      let { frame } = result;
+      if (smoothRef.current) ({ frame, state: smoothing } = smoothHands(smoothing, frame, SMOOTHING));
+      else smoothing = {};
       const measured = measureHold(frame);
       clutch = stepClutch(clutch, measured, frame.t);
       measure = 'reason' in measured ? null : measured;
+      followHands(frame, before);
       hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
       drawHands(ctx, frame, tracker.bones, mirroredRef.current);
       pageWork.add(handOffMs + performance.now() - before, before);
@@ -242,6 +271,22 @@ export default function LabHandsPage() {
         skipped = false;
         handOver(performance.now());
       }
+    };
+
+    /** The cube follows the hold: only while holding, and only on a frame with no sign of letting go. */
+    const followHands = (frame: TrackedFrame['frame'], now: number) => {
+      const steady = clutch.holding && clutch.changingSince === null;
+      const previous = viewRef.current;
+      const next = stepView(previous, {
+        holding: clutch.holding,
+        steady,
+        hands: steady ? handsRotation(frame) : null,
+        camera: cubeRef.current?.cameraRotation() ?? IDENTITY,
+      });
+      viewRef.current = next;
+      if (next.cube !== previous.cube) cubeRef.current?.setView(next.cube);
+      // A step of following (the same anchor as before): how far the cube moved, which at rest is its wobble.
+      if (previous.grip && next.grip && next.grip.hands === previous.grip.hands) wobble.add(angleBetween(previous.cube, next.cube) / DEGREE, now);
     };
 
     const onTrackFailed = (error: unknown) => {
@@ -282,6 +327,8 @@ export default function LabHandsPage() {
 
     const readouts = window.setInterval(() => {
       const now = performance.now();
+      const view = viewRef.current;
+      const turned = turnSinceHold(view);
       const first = presented[0];
       const last = presented[presented.length - 1];
       setReadout({
@@ -295,9 +342,18 @@ export default function LabHandsPage() {
         hands,
         clutch,
         measure,
+        following: view.grip ? 'following' : clutch.holding ? 'unsteady' : 'not-holding',
+        turned: turned ? { degrees: turned.degrees, how: turned.axis ? describeAxis(turned.axis) : '' } : null,
+        wobble: wobble.summary(now),
       });
     }, READOUT_MS);
     run.stops.push(() => window.clearInterval(readouts));
+  };
+
+  const straighten = () => {
+    viewRef.current = STRAIGHT;
+    cubeRef.current?.setView(IDENTITY);
+    cubeRef.current?.resetView();
   };
 
   const running = phase === 'running';
@@ -308,8 +364,8 @@ export default function LabHandsPage() {
     <div className="page hands-lab">
       <h1>Hands lab</h1>
       <p className="muted">
-        Hand mode prototype, milestone M1 in progress: hand tracking runs in a background thread. The cube is here to measure tracking while it is
-        drawn; it does not follow your hands yet. Development builds only.
+        Hand mode prototype, milestone M1. Hold the imaginary cube (both hands up, palms facing each other, a cube's width apart) and the 3D cube
+        turns with your hands; let go and it stays where it is. Turning it this way is never a move. Development builds only.
       </p>
 
       <div className="hands-controls">
@@ -329,8 +385,12 @@ export default function LabHandsPage() {
           <input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} /> Show the picture mirrored, like a mirror
         </label>
         <label>
-          <input type="checkbox" checked={turning} onChange={(event) => setTurning(event.target.checked)} /> Keep the cube turning, so that it is
-          redrawn every frame (for measuring)
+          <input type="checkbox" checked={smooth} onChange={(event) => setSmooth(event.target.checked)} /> Smooth the hands before using them (a One
+          Euro filter; switch off to compare)
+        </label>
+        <label>
+          <input type="checkbox" checked={turning} onChange={(event) => setTurning(event.target.checked)} /> Keep the cube's layers turning, so that
+          it is redrawn every frame (for measuring)
         </label>
       </div>
 
@@ -347,8 +407,13 @@ export default function LabHandsPage() {
           <canvas ref={canvasRef} />
           {!running && <p className="hands-stage-empty">The camera is off.</p>}
         </div>
-        <div className="hands-cube">
-          <Cube3D state={cube.state} transition={cube.transition} />
+        <div className="hands-cube-column">
+          <div className="hands-cube">
+            <Cube3D ref={cubeRef} state={cube.state} transition={cube.transition} />
+          </div>
+          <button type="button" className="button small" onClick={straighten}>
+            Straighten the cube
+          </button>
         </div>
       </div>
 
@@ -357,6 +422,28 @@ export default function LabHandsPage() {
       </div>
 
       <dl className="hands-readout">
+        <div>
+          <dt>Cube</dt>
+          <dd data-stat="cube">
+            {!readout
+              ? '–'
+              : readout.following === 'following'
+                ? 'follows your hands'
+                : readout.following === 'unsteady'
+                  ? 'still: the hold is unsteady, or the hands cannot be read'
+                  : 'still until you hold it'}
+          </dd>
+        </div>
+        <div>
+          <dt>Turned since you took hold</dt>
+          <dd data-stat="turned">{readout?.turned ? `${fixed(readout.turned.degrees, 0)}°${readout.turned.how ? `, mostly ${readout.turned.how}` : ''}` : '–'}</dd>
+        </div>
+        <div>
+          <dt>Wobble: the cube's turn per tracked frame while it follows (hold still to read it)</dt>
+          <dd data-stat="wobble">
+            {readout && readout.wobble.count > 0 ? `${fixed(readout.wobble.mean, 2)}° on average, ${fixed(readout.wobble.max, 2)}° at most (last second)` : '–'}
+          </dd>
+        </div>
         <div>
           <dt>Camera</dt>
           <dd data-stat="camera">{readout ? `${readout.resolution}, ${readout.cameraFps === null ? '–' : fixed(readout.cameraFps)} frames/s` : '–'}</dd>

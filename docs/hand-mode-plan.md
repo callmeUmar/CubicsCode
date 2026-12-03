@@ -234,6 +234,74 @@ The owner's answer to the report on the worker (2026-12-02), as written:
 > From now on, start every report with 3 sentences in plain language: what
 > changed, what I can try right now, and what you need from me.
 
+The owner's answer to the M1 report (2026-12-02), as written:
+
+> M1 approved: everything works on my camera. Commit it as "Hand mode – M1,
+> part 2: The cube follows the hands".
+>
+> My checklist results (fill in or delete):
+> - Steering wheel: right direction yes; turned ___°
+> - Tip and turn: right direction yes; let go at about ___°
+> - Still for 10 s: wobble ___° average / ___° at most; visible movement no
+> - Let go and retake: no jump
+> - After a mouse drag: still clockwise yes
+> - Lag: noticeable ___
+>
+> Decisions:
+> - Tipping proposal: yes, make it (gap measured against hand size at the
+>   start of the hold).
+> - package-lock.json: discard the unintended "dev": true change unless the
+>   app needs it. Tell me which you did and why.
+>
+> ## Next step: M1.5, sensitivity (before M2)
+>
+> Goal: the cube should feel like a real cube in my hands. Add a sensitivity
+> setting so users can choose between realism and comfort.
+>
+> 1. A "Sensitivity" slider on /lab/hands, from 1x to 10x.
+>    - 1x = the current behaviour (about 1:1, the most realistic).
+>    - 10x = a hand turn rotates the cube 10 times as far.
+>    - Use a logarithmic scale so the low end (1x to 3x) has fine control.
+>    - Remember the setting in localStorage (wrapped in try/catch).
+> 2. Keep the cube steady at every setting: the dead zone and smoothing must
+>    scale with sensitivity so hand shake is not amplified into visible
+>    wobble. Report the trade-off you chose (steadiness vs lag).
+> 3. Two options next to the slider, each with an on/off switch:
+>    - Acceleration: slow hand movement stays close to 1:1 for precision,
+>      fast movement is amplified up to the slider's value (like mouse
+>      acceleration).
+>    - Snap on release: when I let go, the cube eases to the nearest
+>      straight orientation (face-aligned) in about 150 ms.
+> 4. Sensitivity only changes how the VIEW rotates. It must never create a
+>    move and must not change the hold rule.
+> 5. Tests for the gain math, the scaled dead zone, acceleration and snapping.
+> 6. Measure with the stand-in hands at 1x, 2x, 5x and 10x: wobble while
+>    holding still, lag on a fast 90° turn, and how far a hand turn goes
+>    before the hold lets go. Put the results in a table.
+> 7. Give me a checklist for my camera to compare the settings, and suggest a
+>    default based on the numbers.
+>
+> Stop after M1.5 with the report.
+>
+> ## Add to the plan (do not build yet): Experiment F, finger rotation
+>
+> Write this into docs/hand-mode-plan.md as an experiment scheduled after M3:
+>
+> Real cubers rotate the cube with their fingers, not by swinging both arms.
+> The tracker already gives all fingertips, so the idea is:
+> - If all fingertips of the holding hands move together like one rigid
+>   object, the whole cube rotates by that rigid rotation (e.g. computed with
+>   the Kabsch algorithm from the fingertip positions between frames).
+> - If one or two fingers move on their own while the rest stay put, that is
+>   a layer turn (e.g. the index finger flicking the top layer = U), not a
+>   cube rotation.
+> - Rules first; a trained model only if the rules are not reliable enough,
+>   using the M5 recorder for labeled data.
+> - Success test: compare fingertip rotation with the palm method on wobble,
+>   lag and how natural it feels. Keep whichever wins, or combine them.
+> Note the main risk: fingertips are noisier than palms (small, often
+> hidden behind each other, small movements).
+
 ## 2. Decisions
 
 - **Branch.** `hand-mode`, from `stage-3` after the optimization commit
@@ -243,8 +311,27 @@ The owner's answer to the report on the worker (2026-12-02), as written:
   dispatches the session reducer's `'move'` action, which the buttons
   (`MoveButtons`) and the keyboard (`useMoveKeys`) already use. Hand mode will
   call the same functions.
-- **The renderer.** M1 needs one method on the 3x3 renderer (`CubeScene`) to set
-  the view from outside; the owner will approve the smallest change at M1.
+- **The renderer** (approved at M1, as proposed). The whole cube sits in a group
+  of its own, and `setView(rotation)` turns that group; the camera, and so the
+  mouse's orbiting, is left alone. `cameraRotation()` says which way the camera
+  looks, so that hand mode can turn the cube about the screen's own directions
+  whatever the mouse has done. `Cube3D`'s handle passes both through. With no
+  rotation set, every page draws exactly as before (checked pixel for pixel).
+  Later: "Reset view" should also undo the hands' rotation (M4).
+- **The cube follows the hold** (M1). From both hands together: across from the
+  right palm to the left (the two palm directions), up along the fingers, and a
+  third direction from those; only directions, never the hands' depth. Relative:
+  only the change since the cube started following counts. The webcam faces the
+  user, so a turn of the hands is turned into the screen's terms (their right
+  is the camera picture's left, their up is its up), and the cube turns as the
+  hands do, seen from where the user sits. It follows only while holding and
+  only on frames with no sign of letting go; otherwise it stays still, and picks
+  up again from wherever the hands then are, without a jump.
+- **Smoothing, and a dead zone** (M1). Every landmark goes through a One Euro
+  filter first. The tracked turn of a hand still shakes a degree or so after
+  that, so the cube trails the hands by up to 3 degrees and ignores anything
+  smaller: a 90-degree turn turns it about 87. Both chosen on recordings of the
+  real tracker (progress log, M1), to be tuned on the owner's.
 - **Dependency.** `@mediapipe/tasks-vision` 1.2.3, pinned exactly (the "latest"
   release, published 2026-11-11; daily release candidates exist and are not used).
 - **SignFlow.** The answer arrived as the unfilled template, with no path, so M0
@@ -274,7 +361,8 @@ The owner's answer to the report on the worker (2026-12-02), as written:
 
 ```
 src/handmode/
-  config.ts          every setting and threshold (camera, tracker, clutch)
+  config.ts          every setting and threshold (camera, tracker, clutch,
+                     smoothing, the cube following the hold)
   types.ts           a tracked hand, a frame, the landmark numbers
   camera.ts          the webcam on and off; its errors in plain words
   tracker.ts         MediaPipe's Hand Landmarker: load, track one frame, timings
@@ -285,6 +373,9 @@ src/handmode/
   frames.ts          the tracker's result in our own terms (pure)
   palm.ts            which way a palm faces, where it is, the hand's size (pure)
   clutch.ts          holding or not, with hysteresis (pure)
+  smoothing.ts       the One Euro filter on every landmark (pure)
+  quat.ts            rotations as quaternions (pure)
+  view.ts            the hold's frame, and the cube following it (pure)
   rate.ts            frames per second and durations (pure)
   drawHands.ts       landmarks, bones and palm arrows over the video
   LabHandsPage.tsx   /lab/hands
@@ -406,3 +497,86 @@ it is.
   `npm run validate` exit 0, all
   83; `npm run build` passes. The dev server runs the worker too.
 - Proposed, not made: the setView change to the 3x3 renderer (in the report).
+- Committed as `20e9874` ("Hand mode – M1, part 1: Tracking in a Web Worker").
+  Left out of it: a change to `package-lock.json` that this work did not make
+  on purpose (npm dropped `"dev": true` from the entries of its own bundled
+  packages); it is left for the owner.
+
+### 2026-12-02 – M1: the cube follows the hands (approved 2026-12-02)
+
+Approved: on the owner's camera the steering wheel, tipping and turning go
+the right way, there is no visible movement when held still, no jump on
+taking hold again, and the steering wheel still turns clockwise after a mouse
+drag (the form's numbers were left blank). The tipping proposal was accepted
+for the next step (M1.5).
+
+- `/lab/hands`: hold the imaginary cube and the cube beside the camera turns
+  with the hands; let go and it stays. New on the page: what the cube is doing
+  (follows your hands / still), how far it has turned since the hold began and
+  which way ("like a steering wheel", "turning left or right", "tipping towards
+  you or away"), its wobble (its turn per tracked frame, which at rest is
+  shake), "Straighten the cube", and a switch to compare without smoothing.
+- New, pure and tested: `smoothing.ts` (the One Euro filter), `quat.ts`
+  (rotations), `view.ts` (the hold's frame; the cube following it). Settings in
+  `config.ts` (`SMOOTHING`, `VIEW`).
+- The renderer: `setView` and `cameraRotation` on `CubeScene`, passed through
+  `Cube3D`'s handle, as proposed and approved (section 2).
+- Pixel check of the renderer change: every 3D cube on two problem pages (The
+  Sune, Checkerboard), as loaded, after three moves by keyboard, after a mouse
+  drag and after "Reset view", photographed in a build from before the change
+  and one from after: identical files in all eight. A second photograph of the
+  build from before was identical too: the drawing repeats exactly, so any
+  change would have shown.
+  The lab page's cube differed in 40 of 108,585 pixels: that page's longer
+  introduction moves its canvas down 26.4 pixels, to another fraction of a
+  pixel.
+- The real tracker (on the dev server, a real photo of two hands, Wikimedia
+  Commons, CC BY 4.0):
+  - the picture turned in its own plane: a hand's frame (as hand mode builds
+    it from the world landmarks) turned 30.2 degrees for 30, 46.3 for 45, 53.4
+    for 60 and 52.5 for -45, about the camera's line of sight. The hands were
+    not always found in the turned pictures, which had to be shrunk to fit.
+  - held still, with camera-like noise added to each frame (3 grey levels, 10
+    seconds): a hand's frame shakes 2.6 to 6.1 degrees from one frame to the
+    next unsmoothed (11.6 for a hand cut by the picture's edge), 0.4 to 1.3
+    after smoothing. That is visible on the cube, hence the dead zone.
+- Settings chosen on the two-hand hold (`view.ts` as the page uses it) with
+  synthetic shake matched to that recording (2 mm on each landmark gives a
+  hand's frame 4.9 degrees a frame): smoothing at rest 0.5 Hz, beta 30; dead
+  zone 3 degrees. Held still for 20 seconds, the cube did not move at all; a
+  90-degree turn in half a second ended at 87.6 and was about 10 degrees (about
+  35 ms) behind at its fastest. With half as much shake again: the cube moved
+  in 2.5% of frames, by 1.3 degrees at most. With a 2-degree dead zone: 1.7%
+  and 15%.
+- The page end to end (dev server; a stand-in for the tracker's worker answers
+  each camera frame with synthetic hands): turning like a steering wheel to the
+  right by 90 degrees, the cube's picture became the earlier one turned 87
+  degrees clockwise (the best match from -100 to 100 in 1-degree steps), and
+  the page said "87°, mostly like a steering wheel". Letting go and taking hold
+  again with the hands 90 degrees from where they let go: no jump (3 isolated
+  pixels changed, most likely the smoothing settling by thousandths of a degree
+  after the turn; not confirmed).
+  Shaking hands at the recorded level, held still: not one pixel changed over
+  1.5 seconds; wobble 0.00 degrees. Half as much shake again: 0.01 on average,
+  0.24 at most. Smoothing switched off: 0.26-0.36 on average, 3.4 at most.
+- How far one hold can turn, by the hold rule (synthetic hands): like a steering
+  wheel, any amount; turning left or right, about 70 degrees ("Hands are too
+  close together": seen from the camera they come in line); tipping, about 70
+  towards the user and 60 away ("Hands are too far apart": the gap is measured
+  in hand lengths in the picture, and a tipped hand looks shorter). Further
+  needs letting go and taking hold again. Not changed (the hold rule is the
+  owner's); a proposal is in the report.
+- Tests: 33 new (7 for rotations, 9 for smoothing, 17 for the hold's frame and
+  the cube following it, with the turns checked as the user sees them: a
+  steering wheel turned right turns the cube clockwise, and so on). 17
+  deliberate breakages of the new logic were each caught.
+- Checks: `npm test` has 1,429 tests in 66 files. This machine's disk is 97-98%
+  full and macOS keeps moving the project's files to iCloud and back, so
+  reading files can stall: one full run passed 1,428, with one 5-second timeout
+  in a test that reads every file in `src` (17 s; it passed alone); a second
+  had 7 test files whose workers did not start and 4 such timeouts, and those
+  9 files passed when run again together (545 tests). The 26 Stage 2 test
+  files: 588 passed. `npm run test:slow` 60 passed; `npm run validate` exit 0,
+  all 83 (4.8 s); `npm run build` passes. The first page of a normal build is
+  unchanged (245.09 kB, 76.66 kB gzipped). A hand-mode build: the lab page
+  20.0 kB (was 14.2), the 3D cube's part 6.19 kB (was 5.91).

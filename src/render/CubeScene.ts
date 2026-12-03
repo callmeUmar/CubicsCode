@@ -5,6 +5,7 @@
  *  - jumpTo(state)            redraw immediately
  *  - animateTurn(move, state) animate one face turn, then show `state`
  *  - resetView()              ease the camera back to the default angle
+ *  - setView(rotation)        turn the whole cube, as if held (hand mode)
  *
  * Dragging orbits the camera and nothing else. There is no path from a drag to
  * the cube state.
@@ -44,6 +45,14 @@ const FACE_ROTATION: Record<Face, [number, number, number]> = {
   U: [-Math.PI / 2, 0, 0],
   D: [Math.PI / 2, 0, 0],
 };
+
+/** A rotation as a unit quaternion (three.js's layout), so that callers need no 3D library. */
+export interface Rotation {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly w: number;
+}
 
 interface QueuedTurn {
   readonly move: Move;
@@ -107,6 +116,8 @@ export class CubeScene {
   private readonly controls: OrbitControls;
   private readonly resizeObserver: ResizeObserver;
 
+  /** The whole cube: hand mode turns it as if held (setView). The camera is not moved. */
+  private readonly cube = new THREE.Group();
   /** Holds the spinning layer during a turn. */
   private readonly pivot = new THREE.Group();
   private readonly cubies: { object: THREE.Group; home: readonly [number, number, number] }[] = [];
@@ -131,7 +142,8 @@ export class CubeScene {
     container.appendChild(canvas);
 
     this.buildCube();
-    this.scene.add(this.pivot);
+    this.cube.add(this.pivot);
+    this.scene.add(this.cube);
     this.paint(initial);
 
     this.camera.position.copy(DEFAULT_VIEW).multiplyScalar(this.distance);
@@ -167,6 +179,18 @@ export class CubeScene {
     this.viewReset = { from: this.camera.position.clone(), startedAt: performance.now() };
   }
 
+  /** Turn the whole cube, as if held in the hands: display only, never a move. No rotation = the cube as drawn today. */
+  setView(rotation: Rotation): void {
+    this.cube.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+    this.needsRender = true;
+  }
+
+  /** Which way the camera looks, so hand mode can turn the cube about the screen's own directions. */
+  cameraRotation(): Rotation {
+    const { x, y, z, w } = this.camera.quaternion;
+    return { x, y, z, w };
+  }
+
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
@@ -198,7 +222,7 @@ export class CubeScene {
           const object = new THREE.Group();
           object.position.set(x, y, z);
           object.add(new THREE.Mesh(bodyGeometry, bodyMaterial));
-          this.scene.add(object);
+          this.cube.add(object);
           this.cubies.push({ object, home: [x, y, z] });
           byPosition.set(`${x},${y},${z}`, object);
         }
@@ -254,7 +278,7 @@ export class CubeScene {
   private finishActive(): void {
     if (!this.active) return;
     this.pivot.quaternion.identity();
-    for (const cubie of this.active.cubies) this.scene.add(cubie);
+    for (const cubie of this.active.cubies) this.cube.add(cubie);
     this.paint(this.active.after);
     this.active = null;
   }

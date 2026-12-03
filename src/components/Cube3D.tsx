@@ -1,10 +1,13 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CubeState } from '../engine';
-import { CubeScene } from '../render/CubeScene';
+import { CubeScene, type Rotation } from '../render/CubeScene';
 import type { Transition } from '../session/session';
 
 export interface Cube3DHandle {
   resetView(): void;
+  setView(rotation: Rotation): void;
+  /** The camera's rotation, or null before the 3D view has started (or if it could not). */
+  cameraRotation(): Rotation | null;
 }
 
 interface Props {
@@ -42,7 +45,15 @@ export const Cube3D = forwardRef<Cube3DHandle, Props>(function Cube3D({ state, t
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [transition.seq]);
 
-  useImperativeHandle(ref, () => ({ resetView: () => sceneRef.current?.resetView() }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      resetView: () => sceneRef.current?.resetView(),
+      setView: (rotation) => sceneRef.current?.setView(rotation),
+      cameraRotation: () => sceneRef.current?.cameraRotation() ?? null,
+    }),
+    [],
+  );
 
   return (
     <div className="cube3d" ref={containerRef}>

@@ -133,3 +133,16 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+
+/* The cube and its button. */
+.hands-cube-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.hands-cube-column .hands-cube {
+  width: 100%;
+}

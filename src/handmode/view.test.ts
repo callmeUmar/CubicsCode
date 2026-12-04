@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { IDENTITY, angleBetween, angleOf, fromAxes, fromAxisAngle, inverse, mul, rotate, type Quat } from './quat';
 import { NO_TURN, aboutX, aboutY, aboutZ, compose, holdingPoses, syntheticFrame, type HandPose, type Matrix } from './testing/syntheticHands';
 import type { HandsFrame, Point } from './types';
-import { ONE_TO_ONE, STRAIGHT, describeAxis, handsRotation, holdAxes, shownCube, stepView, toScreen, turnSinceHold, type ViewInput, type ViewSettings, type ViewState } from './view';
+import { ONE_TO_ONE, STRAIGHT, describeAxis, shownCube, stepView, toScreen, turnSinceHold, type ViewInput, type ViewSettings, type ViewState } from './view';
+import { handRotation } from './grip';
 import { deadZoneFor, gainAt } from './feel';
 import { STRAIGHT_TURNS, nearestStraight, slerp } from './quat';
 import { seededNormal } from './testing/syntheticHands';
@@ -21,6 +22,9 @@ function heldFrame(turn: Matrix = NO_TURN, t = 0, options: Parameters<typeof hol
   const turned = holdingPoses(options).map((pose): HandPose => ({ ...pose, turn: compose(turn, pose.turn ?? NO_TURN) }));
   return syntheticFrame(t, ...turned);
 }
+
+/** The hands' frame for the view: here, the right hand's own frame (grip.ts), which turns as the hands do. */
+const handsRotation = (frame: HandsFrame) => handRotation(frame.hands.find((hand) => hand.side === 'Right')!, frame.width, frame.height);
 
 function expectPoint(actual: Point, expected: Point, digits = 9) {
   expect(actual.x).toBeCloseTo(expected.x, digits);
@@ -44,47 +48,6 @@ function follow(from: Matrix, to: readonly Matrix[], camera: Quat = IDENTITY, st
 
 /** A turn of the hands, split into steps that no glitch check would refuse. */
 const inSteps = (turn: (degrees: number) => Matrix, degrees: number, steps = 9) => Array.from({ length: steps }, (_, i) => turn(((i + 1) * degrees) / steps));
-
-describe("the hold's frame", () => {
-  it('runs across from the right palm to the left one, up the fingers, and out towards the camera', () => {
-    const axes = holdAxes(heldFrame())!;
-    // The user's right hand is on the camera picture's left: across points to the picture's right.
-    expectPoint(axes.across, X);
-    // Fingers up (the picture's y runs down), leaning a little away from the camera as the synthetic hand's do.
-    expect(axes.up.y).toBeLessThan(-0.99);
-    expect(axes.up.x).toBeCloseTo(0, 9);
-    expect(axes.out.z).toBeLessThan(-0.99);
-    // At right angles and right-handed.
-    expect(Math.abs(axes.across.x * axes.up.x + axes.across.y * axes.up.y + axes.across.z * axes.up.z)).toBeLessThan(1e-12);
-  });
-
-  it('turns exactly as the hands turn together', () => {
-    const start = handsRotation(heldFrame())!;
-    const turns: Matrix[] = [aboutZ(90), aboutZ(-90), aboutY(60), aboutY(-75), aboutX(90), aboutX(-45), compose(aboutZ(30), aboutX(45)), compose(aboutY(20), compose(aboutX(-30), aboutZ(70)))];
-    for (const turn of turns) {
-      const now = handsRotation(heldFrame(turn))!;
-      expect(angleBetween(mul(now, inverse(start)), quatOf(turn))).toBeLessThan(1e-9);
-    }
-  });
-
-  it('is the same whether the palms are straight or tilted towards the camera, and wherever the hands are', () => {
-    // Relative mode only uses its changes, so its starting value does not matter; but the changes must be the same.
-    for (const options of [{ tilt: 40 }, { gap: 0.4 }, { distance: 1.5 }]) {
-      const start = handsRotation(heldFrame(NO_TURN, 0, options))!;
-      const now = handsRotation(heldFrame(aboutZ(-90), 0, options))!;
-      expect(angleBetween(mul(now, inverse(start)), quatOf(aboutZ(-90)))).toBeLessThan(1e-9);
-    }
-  });
-
-  it('is not given by one hand, by palms that face the same way, or when the fingers are too close to the line between the palms', () => {
-    const [right, left] = holdingPoses();
-    expect(holdAxes(syntheticFrame(0, right))).toBeNull();
-    expect(holdAxes(syntheticFrame(0, { ...right, turn: NO_TURN }, { ...left, turn: NO_TURN }))).toBeNull();
-    // Fingers at right angles to the line between the palms pass any spread below 1, and none above.
-    expect(holdAxes(heldFrame(), { minFingerSpread: 0.99 })).not.toBeNull();
-    expect(holdAxes(heldFrame(), { minFingerSpread: 1.01 })).toBeNull();
-  });
-});
 
 describe('the cube on screen', () => {
   it('turns with the hands as the user sees them: a steering wheel turned right turns it clockwise', () => {

@@ -51,7 +51,13 @@ export const LANDMARK = {
   RING_KNUCKLE: 13,
   PINKY_KNUCKLE: 17,
   INDEX_TIP: 8,
+  MIDDLE_TIP: 12,
+  RING_TIP: 16,
+  PINKY_TIP: 20,
 } as const;
+
+/** The four fingertips (not the thumb's): how curled the fingers are (grip.ts). */
+export const FINGERTIPS: readonly number[] = [LANDMARK.INDEX_TIP, LANDMARK.MIDDLE_TIP, LANDMARK.RING_TIP, LANDMARK.PINKY_TIP];
 
 /** The knuckles and the wrist: the points of the palm. */
 export const PALM_POINTS: readonly number[] = [LANDMARK.WRIST, LANDMARK.INDEX_KNUCKLE, LANDMARK.MIDDLE_KNUCKLE, LANDMARK.RING_KNUCKLE, LANDMARK.PINKY_KNUCKLE];

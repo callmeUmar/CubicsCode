@@ -395,8 +395,11 @@ The owner's answer to the M1.5 report (2026-12-03), as written:
   ES-module runtime loader (`vision_wasm_module_internal.js` and its `.wasm`);
   the library's other loader is for a page's main thread.
 - **The hold rule** stays "palms facing each other" (the owner, after testing
-  it, 2026-12-02); the angled pose may be revisited later.
-- **The gap's ruler** (the owner, 2026-12-02, built in M1.5). While a hold
+  it, 2026-12-02); the angled pose may be revisited later. Superseded in M1.6
+  by a grip for each hand (below): the page no longer uses the two-hand hold
+  (`clutch.ts`, kept with its tests for now).
+- **The gap's ruler** (the owner, 2026-12-02, built in M1.5; part of the
+  two-hand hold, so no longer used since M1.6). While a hold
   lasts, the gap between the palms is measured in the hands' length as it was
   when the hold began, not as it is in each frame: a hand tipped towards or
   away from the camera looks shorter, which made tipping read as "Hands are too
@@ -433,6 +436,30 @@ The owner's answer to the M1.5 report (2026-12-03), as written:
     (`src/storage/localStorageStore.ts`, checked by a Stage 2 test); its
     lookup, `browserStorage()`, is now exported (one word) and hand mode uses
     it, with its own try/catch.
+- **A grip for each hand** (the owner, 2026-12-03, built in M1.6), because
+  people turn a cube hand over hand: one hand turns it, lets go, grips again,
+  then the other does the same. A hand grips when its fingers are curled as if
+  round a cube: the four fingertips' mean distance from the middle of the palm,
+  in hand lengths, in 3D, as a curl from 0 (flat open hand, 1.1 hand lengths)
+  to 1 (a fist, 0.45). It grips at a curl of 0.45 or more kept for 0.1 s, and
+  lets go at 0.30 or less (or out of view) kept for 0.15 s; between the two
+  nothing changes. The cube:
+  - no hand gripping: still;
+  - one hand gripping: turns with that hand's own frame (palm direction, and
+    wrist to middle knuckle, which curling does not move);
+  - both gripping, turning together: turns with the mean of their turns;
+  - both gripping, one still and the other twisting: still, and the page says
+    "layer turn?" (a layer turn from M2);
+  - both gripping and moving differently: still ("the cube waits").
+  "Together" means the hands turn relative to each other slower than 45
+  degrees a second (shake alone gives about 10 to 20, a twist 90 or more);
+  otherwise a hand slower than 25 is the still one of a layer turn. Each hand
+  that grips starts from where it is, and a change of hands keeps where the
+  cube was heading, so the cube never jumps. The hold (for snap, and "turned
+  since you first gripped") lasts while a hand grips and 0.25 s after the
+  last one lets go, so a quick change of hands is not letting go. What the
+  hands are doing is read from the grips' smoothing, so the feel cannot change
+  it; the cube's turn uses the feel's.
 - **Handedness.** The tracker is given the camera's own (unmirrored) picture;
   the library's documentation says it then names each hand as its owner would.
   The screen shows the picture mirrored, like a mirror, unless switched off.
@@ -452,10 +479,12 @@ src/handmode/
   trackerClient.ts   the page's side: start the worker, hand over frames, get hands
   frames.ts          the tracker's result in our own terms (pure)
   palm.ts            which way a palm faces, where it is, the hand's size (pure)
-  clutch.ts          holding or not, with hysteresis (pure)
+  clutch.ts          the two-hand hold, with hysteresis (pure; not used since M1.6)
+  grip.ts            each hand's grip and own frame; what two gripping hands do (pure)
   smoothing.ts       the One Euro filter on every landmark (pure)
   quat.ts            rotations as quaternions (pure)
-  view.ts            the hold's frame, and the cube following it (pure)
+  view.ts            the cube following the hands, with sensitivity, dead zone
+                     and snap; the two-hand frame of M1 (pure)
   feel.ts            sensitivity, acceleration and snapping; kept in the browser
   pipeline.ts        one tracked frame through all of it, as the page runs it (pure)
   rate.ts            frames per second and durations (pure)
@@ -469,10 +498,14 @@ src/handmode/
 
 ## 4. Experiments (planned, not built)
 
-### Experiment F: turning the cube with the fingers (after M3)
+### Experiment F: turning the cube with the fingers (a later idea)
 
-Scheduled after M3 (the owner, 2026-12-02). Nothing of it is built before
-then.
+First scheduled after M3 (the owner, 2026-12-02). Priority lowered on
+2026-12-03 (the owner): fingertips are not tracked precisely, and the grip for
+each hand (M1.6) covers the same need. Kept as a later idea, not scheduled.
+One more data point from M1.6: on the one photo of a hand holding a real cube
+that the tracker found, its fingertips read as an open hand (fingertip reach
+1.09 hand lengths).
 
 Real cubers turn the cube with their fingers, not by swinging both arms. The
 tracker already gives every fingertip, so:
@@ -767,3 +800,76 @@ the hands"); `package-lock.json` restored to its committed state (section 2).
   24.5 kB (was 20.0).
 - Outside `src/handmode`: `browserStorage()` in
   `src/storage/localStorageStore.ts` is now exported (one word).
+
+### 2026-12-03 – M1.6: a grip for each hand (awaiting review)
+
+Committed first: M1.5 as `04a9011` ("Hand mode – M1.5: Sensitivity"), with
+the owner's default.
+
+- The two-hand hold is replaced by a grip for each hand (section 2 has the
+  rules). `/lab/hands`: the bar says what turns the cube ("Turning with your
+  left hand", "... both hands", "Layer turn? ..." in amber, "... the cube
+  waits", "Not gripping"); each hand's state (open, starting to grip,
+  gripping, letting go, not in view) and its curl; "turned since you first
+  gripped". The two-hand readouts (facing, pointing, gap) are gone.
+- The curl on real photos (the real tracker, still pictures): open palms 0.00
+  (fingertip reach 1.11 hand lengths), flat clapping hands 0.05 to 0.11,
+  relaxed hands 0.19 to 0.23. A hand holding a real cube read 0.0: its
+  fingers lie fairly straight along the cube's face. In five more photos of
+  hands round a cube or a ball the tracker found no hand at all. So gripping
+  needs a clear curl of the fingers (the stand-in hands bent 60% of the way to
+  a fist read 0.51), and relaxed hands stay open. Bending at the knuckles
+  instead (the fingers' angle to the palm) did no better on these photos.
+- Measured on the page's own step with stand-in hands (shake 2 mm, the
+  recorded level; in brackets 3 mm):
+
+  | | 1x | 2x | 5x | 10x |
+  | --- | --- | --- | --- | --- |
+  | One hand gripping, still for 20 s: frames the cube moved | 0.8%, 0.2 deg at most [10%, 2.2] | 0% [2.8%, 1.5] | 0% [0.2%] | 0% [0%] |
+  | Hand over hand, 24 strokes of 30 degrees of the hand: the cube's net turn | 706 (29.4 a stroke) | 1348 (56.2) | 3218 (134.1) | 6220 (259.2) |
+  | The same with acceleration | 706 | 901 | 1448 | 2289 |
+
+  There is no limit: every stroke adds about the same. Both hands: turning
+  together at 60 degrees a second was "together" in 40 frames of 45 (the
+  other 5 the cube waited); one hand twisting 40 degrees with the other still
+  was "layer turn?" in 8 of the twist's 10 frames, and the cube did not turn;
+  both still for 20 seconds, "together" throughout. In 24 changes of hands,
+  "layer turn?" showed for 2 frames (7 at 3 mm): the hand that has just
+  turned is still settling, through the smoothing, as the other grips. M2's
+  layer turns will need a real twist, not a moment of it.
+- A first rule for "together" (the two hands' turns differing by at most a
+  share of the larger) called 25 of 45 frames of turning together "unclear"
+  with shake; replaced by the hands' speed relative to each other.
+- The lab page end to end (dev server, a stand-in tracker worker with
+  synthetic hands, 1x): right grips, turns 45; left grips; right opens and
+  goes back; left turns 45. The bar said each step as it happened, and the
+  cube turned 87 degrees on screen (the 90 less the dead zone). Then the right
+  gripped again and twisted 40 with the left still: "Layer turn?", and the
+  cube did not turn during the twist. It had moved 1 degree just before, when
+  the right hand gripped: after a turn the cube rests at the edge of its dead
+  zone, a change of hands keeps where it was heading, and shake can then nudge
+  it that last bit.
+- Tests: 20 more hand-mode tests (134 in all): 11 for the grip (curl, the grip
+  over time, a hand's own frame, what two gripping hands do) and 15 for the
+  whole step (no hand, one hand, hand over hand for twelve strokes, both
+  together, both unequal, layer turn, a false release mid-turn, gripping again
+  at another angle, any order of gripping and letting go, sensitivity with one
+  hand, snap after the last hand lets go, no snap in a quick change of hands,
+  one hand still with shake at 2x and 10x, the feel changing neither grips nor
+  modes, no engine or session used). They replace the 6 of M1.5 for the
+  two-hand hold (tipping and the ruler, the hold the same at every setting,
+  the same smoothing at 1x, still at 10x); the "no move" test is kept, with
+  `grip.ts` in its list. 14 deliberate breakages: 12 caught at once; one
+  ("both together" following only the left hand) caught after a test with the
+  hands turning at slightly different rates was added; one (naming the hand's
+  three axes in another order) cannot be caught, because it changes nothing:
+  only the hand's turns from frame to frame are used.
+- Checks: `npm test` 1,481 of 1,482 in 69 files; the one failure was the
+  5-second timeout of the test that reads every file in `src` (8.5 s; disk
+  96% full), which passed in the Stage 2 run straight after; the 26 Stage 2
+  test files 588 passed; `npm run test:slow` 60 passed; `npm run validate`
+  exit 0, all 83 (4.6 s); `npm run build` passes; the first page of a normal
+  build is unchanged (245.09 kB).
+- No longer used: `clutch.ts` (the two-hand hold and its ruler) and the
+  two-hand frame in `view.ts` (`holdAxes`, `handsRotation`); kept, with their
+  tests, until the owner says.

@@ -1,12 +1,13 @@
 /**
  * /lab/hands: hand mode's lab (docs/hand-mode-plan.md). The webcam, the
- * tracked hands drawn over it, whether the user is holding the imaginary cube,
+ * tracked hands drawn over it, whether each hand grips the imaginary cube,
  * the cube itself, which turns with the hold, and how fast it all runs.
  * Development builds only, or a build made with VITE_HANDMODE=1.
  *
- * Each tracked frame goes through pipeline.ts: smoothing, then the hold, then
- * the cube following it, as set by the sensitivity and its two switches
- * (feel.ts). Turning the cube this way is display only: it is never a move.
+ * Each tracked frame goes through pipeline.ts: smoothing, then each hand's
+ * grip, then the cube following the gripping hands, as set by the sensitivity
+ * and its two switches (feel.ts). Turning the cube this way is display only:
+ * it is never a move.
  *
  * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
  * runtime and the model: about 10 MB to fetch the first time from a server
@@ -18,11 +19,10 @@ import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { applyMove, parseMoves, solvedState, type CubeState } from '../engine';
 import type { Transition } from '../session/session';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
-import type { ClutchState, HoldMeasure } from './clutch';
-import { CLUTCH } from './config';
+import { GRIP } from './config';
 import { drawHands } from './drawHands';
 import { loadFeel, positionOf, saveFeel, sensitivityAt, type Feel } from './feel';
-import { START, stepHands, type HandsState } from './pipeline';
+import { START, stepHands, type HandsState, type Mode } from './pipeline';
 import { IDENTITY, angleBetween, type Quat } from './quat';
 import { DurationMeter, RateMeter } from './rate';
 import type { TrackedFrame, TrackerClient } from './trackerClient';
@@ -52,8 +52,13 @@ interface Summary {
   readonly max: number;
 }
 
-/** What the cube is doing. */
-type Following = 'following' | 'unsteady' | 'not-holding';
+/** A hand's grip, for the page. */
+interface GripReadout {
+  readonly gripping: boolean;
+  /** The other state is on its way (it needs a moment, so that it does not flicker). */
+  readonly changing: boolean;
+  readonly curl: number | null;
+}
 
 interface Readout {
   readonly resolution: string;
@@ -64,9 +69,8 @@ interface Readout {
   readonly pageFps: number;
   readonly pageMs: Summary;
   readonly hands: string;
-  readonly clutch: ClutchState;
-  readonly measure: HoldMeasure | null;
-  readonly following: Following;
+  readonly mode: Mode;
+  readonly grips: Readonly<Record<'Left' | 'Right', GripReadout>>;
   /** Since the hold began, on screen. */
   readonly turned: { readonly degrees: number; readonly how: string } | null;
   /** How far the cube turned from one tracked frame to the next while following, in degrees. */
@@ -352,9 +356,11 @@ export default function LabHandsPage() {
         pageFps: pageFrames.perSecond(now),
         pageMs: pageWork.summary(now),
         hands,
-        clutch: pipe.clutch,
-        measure: pipe.measure,
-        following: view.grip ? 'following' : pipe.clutch.holding ? 'unsteady' : 'not-holding',
+        mode: pipe.mode,
+        grips: {
+          Left: { gripping: pipe.hands.Left.grip.gripping, changing: pipe.hands.Left.grip.changingSince !== null, curl: pipe.hands.Left.grip.curl },
+          Right: { gripping: pipe.hands.Right.grip.gripping, changing: pipe.hands.Right.grip.changingSince !== null, curl: pipe.hands.Right.grip.curl },
+        },
         turned: turned ? { degrees: turned.degrees, how: turned.axis ? describeAxis(turned.axis) : '' } : null,
         wobble: wobble.summary(now),
       });
@@ -370,15 +376,33 @@ export default function LabHandsPage() {
   };
 
   const running = phase === 'running';
-  const holding = readout?.clutch.holding ?? false;
-  const limits = CLUTCH.enter;
+  const mode = readout?.mode ?? 'none';
+  const following = mode === 'Left' || mode === 'Right' || mode === 'both';
+  const status = !running
+    ? 'Camera off'
+    : mode === 'Left'
+      ? 'Turning with your left hand'
+      : mode === 'Right'
+        ? 'Turning with your right hand'
+        : mode === 'both'
+          ? 'Turning with both hands'
+          : mode === 'layer'
+            ? 'Layer turn? One hand still, the other twisting (from M2 this will turn a layer; the cube stays still for now)'
+            : mode === 'unclear'
+              ? 'Both hands grip but move differently: the cube waits'
+              : 'Not gripping: curl your fingers round the cube to turn it';
+  const gripText = (grip: GripReadout | undefined) =>
+    !grip || grip.curl === null
+      ? 'not in view'
+      : `${grip.gripping ? (grip.changing ? 'letting go' : 'gripping') : grip.changing ? 'starting to grip' : 'open'} (curl ${fixed(grip.curl, 2)})`;
 
   return (
     <div className="page hands-lab">
       <h1>Hands lab</h1>
       <p className="muted">
-        Hand mode prototype, milestone M1. Hold the imaginary cube (both hands up, palms facing each other, a cube's width apart) and the 3D cube
-        turns with your hands; let go and it stays where it is. Turning it this way is never a move. Development builds only.
+        Hand mode prototype, milestone M1.6. Curl the fingers of one hand round the imaginary cube and the 3D cube turns with that hand; open it
+        and the cube stays. Turn it hand over hand, as with a real cube: grip with one hand, turn, grip with the other, let go with the first,
+        and so on. Turning it this way is never a move. Development builds only.
       </p>
 
       <div className="hands-controls">
@@ -455,25 +479,21 @@ export default function LabHandsPage() {
         </div>
       </div>
 
-      <div className={`hands-hold ${holding ? 'holding' : 'not-holding'}`} role="status" data-stat="holding">
-        {!running ? 'Camera off' : holding ? 'Holding' : `Not holding: ${readout?.clutch.reason ?? '…'}`}
+      <div className={`hands-hold ${following ? 'holding' : mode === 'layer' ? 'layer' : 'not-holding'}`} role="status" data-stat="mode">
+        {status}
       </div>
 
       <dl className="hands-readout">
         <div>
-          <dt>Cube</dt>
-          <dd data-stat="cube">
-            {!readout
-              ? '–'
-              : readout.following === 'following'
-                ? 'follows your hands'
-                : readout.following === 'unsteady'
-                  ? 'still: the hold is unsteady, or the hands cannot be read'
-                  : 'still until you hold it'}
-          </dd>
+          <dt>Left hand (as you see your own hands; grips at curl {GRIP.enterCurl} or more, lets go at {GRIP.exitCurl} or less)</dt>
+          <dd data-stat="grip-left">{readout ? gripText(readout.grips.Left) : '–'}</dd>
         </div>
         <div>
-          <dt>Turned since you took hold</dt>
+          <dt>Right hand</dt>
+          <dd data-stat="grip-right">{readout ? gripText(readout.grips.Right) : '–'}</dd>
+        </div>
+        <div>
+          <dt>Turned since you first gripped (the hold lasts while a hand grips)</dt>
           <dd data-stat="turned">{readout?.turned ? `${fixed(readout.turned.degrees, 0)}°${readout.turned.how ? `, mostly ${readout.turned.how}` : ''}` : '–'}</dd>
         </div>
         <div>
@@ -517,18 +537,6 @@ export default function LabHandsPage() {
         <div>
           <dt>Hands</dt>
           <dd data-stat="hands">{readout?.hands ?? '–'}</dd>
-        </div>
-        <div>
-          <dt>Palms facing each other</dt>
-          <dd data-stat="facing">{readout?.measure ? `${fixed(readout.measure.facing, 2)} (needs ${limits.minFacing} or more; 1 is exactly opposite)` : '–'}</dd>
-        </div>
-        <div>
-          <dt>Palms pointing at the other hand</dt>
-          <dd data-stat="toward">{readout?.measure ? `${fixed(readout.measure.toward, 2)} (needs ${limits.minToward} or more)` : '–'}</dd>
-        </div>
-        <div>
-          <dt>Gap between palms (while holding, in the hands' length when you took hold)</dt>
-          <dd data-stat="gap">{readout?.measure ? `${fixed(readout.measure.gap, 2)} hand lengths (needs ${limits.minGap} to ${limits.maxGap})` : '–'}</dd>
         </div>
       </dl>
     </div>

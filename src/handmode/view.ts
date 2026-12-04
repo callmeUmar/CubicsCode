@@ -1,17 +1,11 @@
 /**
- * The cube follows the hold: turning both hands together turns the cube on
+ * The cube follows the hands that grip it: turning them turns the cube on
  * screen, as if it were held. Display only: it never makes a move. Pure.
  *
- * The hold's frame is three directions at right angles, fixed to the two hands
- * together as if to the cube between them:
- *   across  from the right palm to the left one: the right palm's direction
- *           minus the left's, since the two face each other;
- *   up      where the fingers point (wrist to middle knuckle, both hands
- *           added), less any part along `across`;
- *   out     across × up.
- * They are in the camera's coordinates (x to the right of the camera's own
- * picture, y down, z away from the camera). Only directions are used, never
- * the hands' depth.
+ * The hands' frame comes from outside (pipeline.ts: one gripping hand's own
+ * frame, or both hands' turns together); here it is followed. It is in the
+ * camera's coordinates (x to the right of the camera's own picture, y down, z
+ * away from the camera).
  *
  * Relative: when the cube starts following, the hands' frame and the cube's
  * rotation are kept; from then on the cube is turned by the change in the
@@ -26,51 +20,8 @@
  * from where the person sits.
  */
 import { VIEW } from './config';
-import { cross, dot, handNormal, inPixels, unit } from './palm';
-import { IDENTITY, angleBetween, angleOf, axisOf, fromAxes, inverse, mul, nearestStraight, normalize, scaleTurn, slerp, type Quat } from './quat';
-import { LANDMARK, type HandsFrame, type Point, type TrackedHand } from './types';
-
-export interface HoldAxes {
-  readonly across: Point;
-  readonly up: Point;
-  readonly out: Point;
-}
-
-/** Wrist to middle knuckle, from the same landmarks as the palm's direction (world ones if there are any). */
-function fingers(hand: TrackedHand, width: number, height: number): Point {
-  const points = hand.world.length > LANDMARK.MIDDLE_KNUCKLE ? hand.world : hand.image.map((p) => inPixels(p, width, height));
-  const wrist = points[LANDMARK.WRIST];
-  const knuckle = points[LANDMARK.MIDDLE_KNUCKLE];
-  const along = unit({ x: knuckle.x - wrist.x, y: knuckle.y - wrist.y, z: knuckle.z - wrist.z });
-  return along ?? { x: 0, y: 0, z: 0 };
-}
-
-/** The hold's frame (see above), or null if this frame does not give one. */
-export function holdAxes(frame: HandsFrame, settings: { readonly minFingerSpread: number } = VIEW): HoldAxes | null {
-  const right = frame.hands.find((hand) => hand.side === 'Right');
-  const left = frame.hands.find((hand) => hand.side === 'Left');
-  if (!right || !left) return null;
-  const nRight = handNormal(right, frame.width, frame.height);
-  const nLeft = handNormal(left, frame.width, frame.height);
-  if (!nRight || !nLeft) return null;
-  const across = unit({ x: nRight.x - nLeft.x, y: nRight.y - nLeft.y, z: nRight.z - nLeft.z });
-  if (!across) return null;
-  const fRight = fingers(right, frame.width, frame.height);
-  const fLeft = fingers(left, frame.width, frame.height);
-  const f = { x: fRight.x + fLeft.x, y: fRight.y + fLeft.y, z: fRight.z + fLeft.z };
-  const along = dot(f, across);
-  const square = { x: f.x - along * across.x, y: f.y - along * across.y, z: f.z - along * across.z };
-  const length = Math.hypot(f.x, f.y, f.z);
-  if (length === 0 || Math.hypot(square.x, square.y, square.z) < settings.minFingerSpread * length) return null;
-  const up = unit(square)!;
-  return { across, up, out: cross(across, up) };
-}
-
-/** The hold's frame as a rotation (from the camera's axes x, y, z to across, up, out), or null. */
-export function handsRotation(frame: HandsFrame, settings: { readonly minFingerSpread: number } = VIEW): Quat | null {
-  const axes = holdAxes(frame, settings);
-  return axes ? fromAxes(axes.across, axes.up, axes.out) : null;
-}
+import { IDENTITY, angleBetween, angleOf, axisOf, inverse, mul, nearestStraight, normalize, scaleTurn, slerp, type Quat } from './quat';
+import type { Point } from './types';
 
 /** A turn in the camera's coordinates as the same turn seen on screen (see above). */
 export const toScreen = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: q.z, w: q.w });
@@ -83,6 +34,8 @@ export interface Grip {
   readonly target: Quat;
   /** The hands' frames over the last moment, oldest first, for their speed. */
   readonly recent: readonly { readonly t: number; readonly hands: Quat }[];
+  /** Which hands turn the cube (ViewInput.source). */
+  readonly source?: string;
 }
 
 /** The cube easing to a straight orientation after the hold ends. */
@@ -106,16 +59,22 @@ export interface ViewState {
 export const STRAIGHT: ViewState = { cube: IDENTITY, hold: null, grip: null, snap: null };
 
 export interface ViewInput {
-  /** The clutch says the user holds the cube. */
+  /** A hand grips the cube (or did a moment ago: a quick change of hands is not letting go). */
   readonly holding: boolean;
   /** This frame keeps the hold: no sign of letting go. */
   readonly steady: boolean;
-  /** The hands' frame (handsRotation), or null if this frame does not give one. */
+  /** The hands' frame, or null if this frame does not give one. */
   readonly hands: Quat | null;
   /** The 3D camera's rotation (its orientation in the scene): kept when a hold begins. */
   readonly camera: Quat;
   /** When the frame was taken, in milliseconds. Without it the hands have no speed, and every turn is 1:1. */
   readonly t?: number;
+  /**
+   * Which hands `hands` comes from ("Left", "Right", "both"). When it changes,
+   * following goes on from the new hands' frame where it is, so a change of
+   * hands never makes the cube jump.
+   */
+  readonly source?: string;
 }
 
 const DEGREE = Math.PI / 180;
@@ -201,9 +160,11 @@ export function stepView(view: ViewState, input: ViewInput, given: Partial<ViewS
   const hands = input.hands;
   const grip = view.grip;
   const t = input.t;
-  if (!grip || angleBetween(grip.last, hands) > settings.maxStepDegrees * DEGREE) {
-    return { cube: current, hold, grip: { last: hands, target: current, recent: t === undefined ? [] : [{ t, hands }] }, snap: null };
-  }
+  const anchored = (target: Quat): ViewState => ({ cube: current, hold, grip: { last: hands, target, recent: t === undefined ? [] : [{ t, hands }], source: input.source }, snap: null });
+  if (!grip) return anchored(current);
+  // Other hands: their frame is another one altogether. Go on from it, towards the same target.
+  if (grip.source !== input.source) return anchored(grip.target);
+  if (angleBetween(grip.last, hands) > settings.maxStepDegrees * DEGREE) return anchored(current);
   const gain = settings.gain(handSpeed(grip.recent, hands, t));
   const step = toScreen(scaleTurn(mul(hands, inverse(grip.last)), gain));
   const inScene = mul(mul(hold.camera, step), inverse(hold.camera));
@@ -212,7 +173,7 @@ export function stepView(view: ViewState, input: ViewInput, given: Partial<ViewS
   const dead = settings.deadZoneDegrees * DEGREE;
   const cube = off <= dead ? current : slerp(current, target, (off - dead) / off);
   const recent = t === undefined ? grip.recent : [...grip.recent.filter((r) => t - r.t <= settings.speedWindowMs), { t, hands }];
-  return { cube, hold, grip: { last: hands, target, recent }, snap: null };
+  return { cube, hold, grip: { last: hands, target, recent, source: grip.source }, snap: null };
 }
 
 /** How the cube has turned since the hold began, on screen: degrees, and the axis in screen terms (x right, y up, z out of the screen). */

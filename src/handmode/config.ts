@@ -20,31 +20,6 @@ export const TRACKER = {
   delegate: 'GPU' as 'GPU' | 'CPU',
 } as const;
 
-/** The limits of one hold condition. */
-export interface HoldLimits {
-  /** How sure the tracker must be of each hand's side. */
-  readonly minSideScore: number;
-  /** How directly the palms face each other: 1 exactly opposite, 0 at right angles, -1 the same way. */
-  readonly minFacing: number;
-  /** How directly each palm points at the other hand, across the image: 1 straight at it, 0 sideways. */
-  readonly minToward: number;
-  /** Distance between the palm centres, in hand lengths (wrist to middle knuckle). */
-  readonly minGap: number;
-  readonly maxGap: number;
-}
-
-/**
- * The clutch: when hand mode listens. Starting to hold uses the strict limits
- * and must last `enterMs`; it takes the looser limits failing for `exitMs` to
- * stop. The gap between the two keeps the state from flickering at the edge.
- */
-export const CLUTCH: { readonly enter: HoldLimits; readonly exit: HoldLimits; readonly enterMs: number; readonly exitMs: number } = {
-  enter: { minSideScore: 0.7, minFacing: 0.5, minToward: 0.4, minGap: 0.8, maxGap: 4 },
-  exit: { minSideScore: 0.5, minFacing: 0.25, minToward: 0.15, minGap: 0.6, maxGap: 5 },
-  enterMs: 200,
-  exitMs: 300,
-};
-
 /** Which landmarks give a palm's direction: the metric 3D ones ('world') or those of the image. */
 export const PALM_SOURCE: 'world' | 'image' = 'world';
 
@@ -92,13 +67,6 @@ export const VIEW = {
    * cube about 87). Chosen with smoothing on the same recordings (M1).
    */
   deadZoneDegrees: 3,
-  /**
-   * The fingers (wrist to middle knuckle, both hands together) give the hold's
-   * "up". When they point nearly along the line between the palms, that is
-   * unreliable and the frame is not used: the part of them at right angles to
-   * that line must be at least this share of their length.
-   */
-  minFingerSpread: 0.3,
   /** The hands' speed (for sensitivity) is their turn over this long, which evens out shake. */
   speedWindowMs: 100,
   /** How long the cube takes to ease to a straight orientation when the hold ends, with "snap" on. */
@@ -140,4 +108,56 @@ export const FEEL: FeelSettings = {
    * about 20 ms more lag at 10x than half as much growth.
    */
   smoothingGrowth: 0.5,
+};
+
+/** A grip setting for each hand (grip.ts, M1.6). */
+export interface GripSettings {
+  /**
+   * The fingertips' mean distance from the middle of the palm, in hand lengths
+   * (wrist to middle knuckle), of a flat open hand and of a tight fist: curl 0
+   * and curl 1.
+   */
+  readonly openReach: number;
+  readonly fistReach: number;
+  /** Start gripping at this curl or more, kept for enterMs; stop at exitCurl or less (or the hand gone), kept for exitMs. */
+  readonly enterCurl: number;
+  readonly exitCurl: number;
+  readonly enterMs: number;
+  readonly exitMs: number;
+  /**
+   * After the last hand lets go, the hold lasts this long more, so that a quick
+   * change of hands does not count as letting go (no snap, and "turned since
+   * you took hold" goes on counting).
+   */
+  readonly graceMs: number;
+}
+
+export const GRIP: GripSettings = {
+  openReach: 1.1,
+  fistReach: 0.45,
+  enterCurl: 0.45,
+  exitCurl: 0.3,
+  enterMs: 100,
+  exitMs: 150,
+  graceMs: 250,
+};
+
+/** Both hands gripping: turning together, or one still and the other twisting (a layer turn, from M2). */
+export interface BothHandsSettings {
+  /** The hands' turns are measured over this long. */
+  readonly windowMs: number;
+  /**
+   * The hands turn together while they turn relative to each other slower
+   * than this (degrees per second). Shake alone gives about 10 to 20; a
+   * layer twist 90 or more.
+   */
+  readonly togetherSpeed: number;
+  /** Otherwise, a hand turning slower than this (degrees per second) is the still one of a layer turn. */
+  readonly stillSpeed: number;
+}
+
+export const BOTH_HANDS: BothHandsSettings = {
+  windowMs: 150,
+  togetherSpeed: 45,
+  stillSpeed: 25,
 };

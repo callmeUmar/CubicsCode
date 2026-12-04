@@ -101,6 +101,32 @@ export interface HandPose {
   readonly sideScore?: number;
   /** Pixels per metre at the hand's distance from the camera (default 940): smaller is further away. */
   readonly pixelsPerMetre?: number;
+  /**
+   * How curled the four fingers are, 0 (straight, the default) to 1 (a fist):
+   * each finger bends towards the palm by 70, 100 and 70 degrees times this at
+   * its three joints. The thumb does not move.
+   */
+  readonly curl?: number;
+}
+
+/** The reference right hand with its four fingers bent by `curl` (see HandPose). */
+function curled(curl: number): readonly Point[] {
+  if (curl === 0) return RIGHT_HAND;
+  const points = [...RIGHT_HAND];
+  const bends = [70, 100, 70].map((d) => d * curl);
+  for (const knuckle of [5, 9, 13, 17]) {
+    let at = RIGHT_HAND[knuckle];
+    let bent = 0;
+    for (let j = 0; j < 3; j++) {
+      const from = RIGHT_HAND[knuckle + j];
+      const to = RIGHT_HAND[knuckle + j + 1];
+      bent += bends[j];
+      const segment = apply(aboutX(bent), { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z });
+      at = { x: at.x + segment.x, y: at.y + segment.y, z: at.z + segment.z };
+      points[knuckle + j + 1] = at;
+    }
+  }
+  return points;
 }
 
 export const IMAGE = { width: 640, height: 480 } as const;
@@ -109,7 +135,7 @@ const PIXELS_PER_METRE = 940;
 
 export function syntheticHand(pose: HandPose): TrackedHand {
   const mirror = pose.side === 'Left' ? -1 : 1;
-  const world = RIGHT_HAND.map((p) => apply(pose.turn ?? NO_TURN, { x: p.x * mirror, y: p.y, z: p.z }));
+  const world = curled(pose.curl ?? 0).map((p) => apply(pose.turn ?? NO_TURN, { x: p.x * mirror, y: p.y, z: p.z }));
   const scale = pose.pixelsPerMetre ?? PIXELS_PER_METRE;
   const image = world.map((p) => ({
     x: pose.at.x + (p.x * scale) / IMAGE.width,
@@ -140,26 +166,6 @@ export function holdingPoses(options: { readonly tilt?: number; readonly gap?: n
     { side: 'Right', at: { x: rightX, y: 0.6 }, turn: aboutY(-90 + tilt), pixelsPerMetre },
     { side: 'Left', at: { x: leftX, y: 0.6 }, turn: aboutY(90 - tilt), pixelsPerMetre },
   ];
-}
-
-/**
- * The hold of holdingPoses turned as a whole by `turn` about the middle of the
- * hold: each hand turned, and its place in the picture moved as seen straight
- * on (no perspective).
- */
-export function turnedHold(turn: Matrix): [HandPose, HandPose] {
-  const [right, left] = holdingPoses();
-  const place = (pose: HandPose): HandPose => {
-    // The wrist, in metres from the middle of the hold (6 cm below the palms' middle).
-    const offset = { x: ((pose.at.x - 0.5) * IMAGE.width) / PIXELS_PER_METRE, y: 0.06, z: 0 };
-    const moved = apply(turn, offset);
-    return {
-      ...pose,
-      turn: compose(turn, pose.turn ?? NO_TURN),
-      at: { x: 0.5 + (moved.x * PIXELS_PER_METRE) / IMAGE.width, y: 0.54 + (moved.y * PIXELS_PER_METRE) / IMAGE.height },
-    };
-  };
-  return [place(right), place(left)];
 }
 
 /** A seeded source of roughly normal numbers (standard deviation 1), so that tests with shake repeat exactly. */

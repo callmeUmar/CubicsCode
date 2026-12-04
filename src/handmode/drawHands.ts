@@ -1,7 +1,7 @@
 /**
  * Draws tracked hands over the video: the 21 landmarks and the bones between
- * them, and an arrow out of each palm showing the direction the clutch reads
- * from it. The canvas is drawn in the camera's own coordinates; the page
+ * them, and an arrow out of each palm showing the direction read from it
+ * (each hand's own frame starts from it, grip.ts). The canvas is drawn in the camera's own coordinates; the page
  * mirrors the canvas and the video together, so they line up.
  */
 import { handLength, handNormal, palmCentre } from './palm';

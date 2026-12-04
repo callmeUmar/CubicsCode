@@ -188,3 +188,10 @@
   font-size: 0.8rem;
   color: var(--muted);
 }
+
+/* Both hands gripping, one still and the other twisting: a layer turn, from M2. */
+.hands-hold.layer {
+  background: #b45309;
+  border-color: #b45309;
+  color: #ffffff;
+}

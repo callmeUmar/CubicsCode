@@ -121,7 +121,6 @@ const LAZY_ONLY = [
   'handmode/trackerClient.ts',
   'handmode/tracker.worker.ts',
   'handmode/camera.ts',
-  'handmode/clutch.ts',
   'handmode/drawHands.ts',
 ];
 

@@ -4,9 +4,9 @@
  * the cube itself, which turns with the hold, and how fast it all runs.
  * Development builds only, or a build made with VITE_HANDMODE=1.
  *
- * Each tracked frame: smoothing (smoothing.ts), then the hold (clutch.ts), then
- * the cube following it (view.ts). Turning the cube this way is display only:
- * it is never a move.
+ * Each tracked frame goes through pipeline.ts: smoothing, then the hold, then
+ * the cube following it, as set by the sensitivity and its two switches
+ * (feel.ts). Turning the cube this way is display only: it is never a move.
  *
  * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
  * runtime and the model: about 10 MB to fetch the first time from a server
@@ -18,14 +18,15 @@ import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { applyMove, parseMoves, solvedState, type CubeState } from '../engine';
 import type { Transition } from '../session/session';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
-import { NOT_HOLDING, measureHold, stepClutch, type ClutchState, type HoldMeasure } from './clutch';
-import { CLUTCH, SMOOTHING } from './config';
+import type { ClutchState, HoldMeasure } from './clutch';
+import { CLUTCH } from './config';
 import { drawHands } from './drawHands';
-import { IDENTITY, angleBetween } from './quat';
+import { loadFeel, positionOf, saveFeel, sensitivityAt, type Feel } from './feel';
+import { START, stepHands, type HandsState } from './pipeline';
+import { IDENTITY, angleBetween, type Quat } from './quat';
 import { DurationMeter, RateMeter } from './rate';
-import { smoothHands, type SmoothingState } from './smoothing';
 import type { TrackedFrame, TrackerClient } from './trackerClient';
-import { STRAIGHT, describeAxis, handsRotation, stepView, turnSinceHold, type ViewState } from './view';
+import { STRAIGHT, describeAxis, shownCube, turnSinceHold, type ViewState } from './view';
 import './handmode.css';
 
 const PRIVACY = 'Hand tracking runs entirely in this browser: no camera image or video is ever stored or sent anywhere.';
@@ -86,8 +87,11 @@ type FrameCallbackVideo = HTMLVideoElement & {
 };
 
 const DEGREE = Math.PI / 180;
+/** The slider's steps: 0 to SLIDER_STEPS is 1x to 10x, logarithmically. */
+const SLIDER_STEPS = 1000;
 const fixed = (n: number, digits = 1) => (Number.isFinite(n) ? n.toFixed(digits) : '–');
 const times = ({ mean, max }: Summary) => `${fixed(mean)} ms on average, ${fixed(max)} ms at most`;
+const timesOver = (s: number) => (s >= 9.95 ? '10×' : `${s.toFixed(1)}×`);
 
 /** The cube, solved, turning a layer every TURN_EVERY_MS while `on`. */
 function useTurningCube(on: boolean): { readonly state: CubeState; readonly transition: Transition } {
@@ -126,6 +130,23 @@ export default function LabHandsPage() {
   const cubeRef = useRef<Cube3DHandle>(null);
   /** The cube's rotation and the hold it follows. Kept while the camera is off, so the cube stays where it was left. */
   const viewRef = useRef<ViewState>(STRAIGHT);
+  /** The rotation last given to the 3D view. */
+  const shownRef = useRef<Quat>(IDENTITY);
+  const [feel, setFeelState] = useState<Feel>(() => loadFeel());
+  const feelRef = useRef(feel);
+  feelRef.current = feel;
+  const setFeel = (next: Feel) => {
+    setFeelState(next);
+    saveFeel(next);
+  };
+
+  /** Show the cube as the view says it is at `now` (part way through a snap, say). */
+  const show = useCallback((now: number) => {
+    const shown = shownCube(viewRef.current, now);
+    if (shown === shownRef.current) return;
+    shownRef.current = shown;
+    cubeRef.current?.setView(shown);
+  }, []);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [readout, setReadout] = useState<Readout | null>(null);
 
@@ -138,13 +159,14 @@ export default function LabHandsPage() {
       stopCamera(run.stream, videoRef.current);
       run.stream = null;
     }
-    // The cube stays where it is; the next hold starts afresh.
-    viewRef.current = { cube: viewRef.current.cube, hold: null, grip: null };
+    // The cube stays where it is (at the end of a snap, if one was under way); the next hold starts afresh.
+    viewRef.current = { cube: viewRef.current.cube, hold: null, grip: null, snap: null };
+    show(performance.now());
     const canvas = canvasRef.current;
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     setPhase((phase) => (phase === 'failed' ? phase : 'off'));
     setReadout(null);
-  }, []);
+  }, [show]);
 
   /** Close the tracker's worker; the next start makes a new one. */
   const dropTracker = () => {
@@ -235,9 +257,8 @@ export default function LabHandsPage() {
     const pageWork = new DurationMeter();
     const presented: { t: number; frames: number }[] = [];
     const wobble = new DurationMeter();
-    let smoothing: SmoothingState = {};
-    let clutch: ClutchState = NOT_HOLDING;
-    let measure: HoldMeasure | null = null;
+    /** Smoothing and the hold start afresh with each run; the cube's view carries over (viewRef). */
+    let pipe: HandsState = START;
     let hands = '–';
     let lastVideoTime = -1;
     /** A camera frame came while the tracker was busy: the newest one goes over as soon as it is free. */
@@ -256,13 +277,18 @@ export default function LabHandsPage() {
       tracked.tick(before);
       trackTime.add(result.trackMs, before);
       roundTrip.add(result.roundTripMs, before);
-      let { frame } = result;
-      if (smoothRef.current) ({ frame, state: smoothing } = smoothHands(smoothing, frame, SMOOTHING));
-      else smoothing = {};
-      const measured = measureHold(frame);
-      clutch = stepClutch(clutch, measured, frame.t);
-      measure = 'reason' in measured ? null : measured;
-      followHands(frame, before);
+      const previous = viewRef.current;
+      const stepped = stepHands({ ...pipe, view: previous }, result.frame, {
+        smooth: smoothRef.current,
+        feel: feelRef.current,
+        camera: cubeRef.current?.cameraRotation() ?? IDENTITY,
+      });
+      pipe = stepped.state;
+      viewRef.current = pipe.view;
+      show(before);
+      // A step of following: how far the cube moved, which at rest is its wobble.
+      if (previous.grip && pipe.view.grip) wobble.add(angleBetween(previous.cube, pipe.view.cube) / DEGREE, before);
+      const frame = stepped.frame;
       hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
       drawHands(ctx, frame, tracker.bones, mirroredRef.current);
       pageWork.add(handOffMs + performance.now() - before, before);
@@ -271,22 +297,6 @@ export default function LabHandsPage() {
         skipped = false;
         handOver(performance.now());
       }
-    };
-
-    /** The cube follows the hold: only while holding, and only on a frame with no sign of letting go. */
-    const followHands = (frame: TrackedFrame['frame'], now: number) => {
-      const steady = clutch.holding && clutch.changingSince === null;
-      const previous = viewRef.current;
-      const next = stepView(previous, {
-        holding: clutch.holding,
-        steady,
-        hands: steady ? handsRotation(frame) : null,
-        camera: cubeRef.current?.cameraRotation() ?? IDENTITY,
-      });
-      viewRef.current = next;
-      if (next.cube !== previous.cube) cubeRef.current?.setView(next.cube);
-      // A step of following (the same anchor as before): how far the cube moved, which at rest is its wobble.
-      if (previous.grip && next.grip && next.grip.hands === previous.grip.hands) wobble.add(angleBetween(previous.cube, next.cube) / DEGREE, now);
     };
 
     const onTrackFailed = (error: unknown) => {
@@ -320,6 +330,8 @@ export default function LabHandsPage() {
     let pageHandle = 0;
     const onPageFrame = (t: number) => {
       pageFrames.tick(t);
+      // A snap eases the cube at the screen's own rate, between tracked frames.
+      show(t);
       pageHandle = requestAnimationFrame(onPageFrame);
     };
     pageHandle = requestAnimationFrame(onPageFrame);
@@ -340,9 +352,9 @@ export default function LabHandsPage() {
         pageFps: pageFrames.perSecond(now),
         pageMs: pageWork.summary(now),
         hands,
-        clutch,
-        measure,
-        following: view.grip ? 'following' : clutch.holding ? 'unsteady' : 'not-holding',
+        clutch: pipe.clutch,
+        measure: pipe.measure,
+        following: view.grip ? 'following' : pipe.clutch.holding ? 'unsteady' : 'not-holding',
         turned: turned ? { degrees: turned.degrees, how: turned.axis ? describeAxis(turned.axis) : '' } : null,
         wobble: wobble.summary(now),
       });
@@ -352,6 +364,7 @@ export default function LabHandsPage() {
 
   const straighten = () => {
     viewRef.current = STRAIGHT;
+    shownRef.current = IDENTITY;
     cubeRef.current?.setView(IDENTITY);
     cubeRef.current?.resetView();
   };
@@ -414,6 +427,31 @@ export default function LabHandsPage() {
           <button type="button" className="button small" onClick={straighten}>
             Straighten the cube
           </button>
+          <fieldset className="hands-feel">
+            <legend>How the cube turns in your hands</legend>
+            <label className="hands-sensitivity">
+              <span>
+                Sensitivity <strong data-stat="sensitivity">{timesOver(feel.sensitivity)}</strong>
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={SLIDER_STEPS}
+                step={1}
+                value={Math.round(positionOf(feel.sensitivity) * SLIDER_STEPS)}
+                onChange={(event) => setFeel({ ...feel, sensitivity: sensitivityAt(Number(event.target.value) / SLIDER_STEPS) })}
+              />
+            </label>
+            <p className="hands-feel-note">1× turns it as far as your hands turn, like a real cube; 10× turns it ten times as far.</p>
+            <label>
+              <input type="checkbox" checked={feel.acceleration} onChange={(event) => setFeel({ ...feel, acceleration: event.target.checked })} />{' '}
+              Acceleration: slow turns stay 1:1, fast ones go up to the sensitivity
+            </label>
+            <label>
+              <input type="checkbox" checked={feel.snap} onChange={(event) => setFeel({ ...feel, snap: event.target.checked })} /> Snap straight
+              when you let go
+            </label>
+          </fieldset>
         </div>
       </div>
 
@@ -489,7 +527,7 @@ export default function LabHandsPage() {
           <dd data-stat="toward">{readout?.measure ? `${fixed(readout.measure.toward, 2)} (needs ${limits.minToward} or more)` : '–'}</dd>
         </div>
         <div>
-          <dt>Gap between palms</dt>
+          <dt>Gap between palms (while holding, in the hands' length when you took hold)</dt>
           <dd data-stat="gap">{readout?.measure ? `${fixed(readout.measure.gap, 2)} hand lengths (needs ${limits.minGap} to ${limits.maxGap})` : '–'}</dd>
         </div>
       </dl>

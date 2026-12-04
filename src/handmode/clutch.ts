@@ -22,12 +22,24 @@ export interface HoldMeasure {
   readonly gap: number;
 }
 
+/** What a frame says about the hold, and the hands' size in it (pixels, wrist to middle knuckle, the mean of the two). */
+export interface FrameHold extends HoldMeasure {
+  readonly handSize: number;
+}
+
 /** A frame that cannot be a hold whatever the limits, and why. */
 export interface NoHold {
   readonly reason: string;
 }
 
-export function measureHold(frame: HandsFrame): HoldMeasure | NoHold {
+/**
+ * The hold in one frame. The gap is measured in hand lengths: the hands' own
+ * size in this frame, or `ruler` (pixels) if given. While a hold lasts, the
+ * caller passes the size the hands had when it began: a hand tipped towards
+ * or away from the camera looks shorter, which would otherwise make the same
+ * gap read as wider.
+ */
+export function measureHold(frame: HandsFrame, ruler?: number): FrameHold | NoHold {
   const { hands, width, height } = frame;
   if (hands.length === 0) return { reason: 'No hands in view' };
   if (hands.length === 1) return { reason: 'Only one hand in view' };
@@ -46,12 +58,14 @@ export function measureHold(frame: HandsFrame): HoldMeasure | NoHold {
   const rightToLeft = across;
   const leftToRight = { x: -across.x, y: -across.y, z: 0 };
 
-  const size = (handLength(right, width, height) + handLength(left, width, height)) / 2;
+  const handSize = (handLength(right, width, height) + handLength(left, width, height)) / 2;
+  const size = ruler ?? handSize;
   return {
     sideScore: Math.min(right.sideScore, left.sideScore),
     facing: -dot(nRight, nLeft),
     toward: Math.min(dot(nRight, rightToLeft), dot(nLeft, leftToRight)),
     gap: size > 0 ? Math.hypot(cLeft.x - cRight.x, cLeft.y - cRight.y) / size : Infinity,
+    handSize,
   };
 }
 

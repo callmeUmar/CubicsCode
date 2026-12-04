@@ -99,4 +99,45 @@ export const VIEW = {
    * that line must be at least this share of their length.
    */
   minFingerSpread: 0.3,
+  /** The hands' speed (for sensitivity) is their turn over this long, which evens out shake. */
+  speedWindowMs: 100,
+  /** How long the cube takes to ease to a straight orientation when the hold ends, with "snap" on. */
+  snapMs: 150,
 } as const;
+
+/**
+ * Sensitivity (M1.5, feel.ts): how far the cube turns for a turn of the
+ * hands. It changes how the view turns, nothing else: never a move, never the
+ * hold rule. Starting values, to be tuned on the owner's camera.
+ */
+export interface FeelSettings {
+  readonly minSensitivity: number;
+  readonly maxSensitivity: number;
+  readonly steady: readonly [number, number];
+  readonly accelerated: readonly [number, number];
+  readonly deadZoneGrowth: number;
+  readonly smoothingGrowth: number;
+}
+
+export const FEEL: FeelSettings = {
+  minSensitivity: 1,
+  maxSensitivity: 10,
+  /**
+   * Hand speeds in degrees per second. Turning slower than the first, the
+   * cube turns 1:1; faster than the second, at the full sensitivity; in
+   * between, part way. Without acceleration the band sits above how fast
+   * shake turns the hands, so that shake is never amplified (which would add
+   * up into drift); with it, the band spans a slow, careful turn to a flick.
+   */
+  steady: [20, 40],
+  accelerated: [30, 200],
+  /** The dead zone at sensitivity s: VIEW.deadZoneDegrees × s^deadZoneGrowth (3 degrees at 1x, 9.5 at 10x). */
+  deadZoneGrowth: 0.5,
+  /**
+   * Smoothing at sensitivity s: the world landmarks' minCutoff and beta
+   * divided by s^smoothingGrowth. Chosen for steadiness first (M1.5 bench):
+   * still at 10x with twice the shake recorded from the real tracker, for
+   * about 20 ms more lag at 10x than half as much growth.
+   */
+  smoothingGrowth: 0.5,
+};

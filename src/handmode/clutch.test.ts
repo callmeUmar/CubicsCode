@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NOT_HOLDING, holdProblem, measureHold, stepClutch, type ClutchState, type HoldMeasure, type NoHold } from './clutch';
 import { CLUTCH } from './config';
 import { dot, handNormal, palmCentre, unit } from './palm';
-import { aboutY, aboutZ, compose, holdingPoses, syntheticFrame } from './testing/syntheticHands';
+import { aboutX, aboutY, aboutZ, compose, holdingPoses, syntheticFrame, turnedHold } from './testing/syntheticHands';
 
 const measure = (frame: ReturnType<typeof syntheticFrame>) => {
   const measured = measureHold(frame);
@@ -79,6 +79,33 @@ describe('what a frame says about the hold', () => {
     expect((measureHold(syntheticFrame(0)) as NoHold).reason).toBe('No hands in view');
     expect((measureHold(syntheticFrame(0, right)) as NoHold).reason).toBe('Only one hand in view');
     expect((measureHold(syntheticFrame(0, right, { ...left, side: 'Right' })) as NoHold).reason).toBe('Both hands are taken for the same hand');
+  });
+});
+
+describe("the gap's ruler while holding", () => {
+  it('reports the hands\' size, and measures the gap with a given ruler instead of it', () => {
+    const frame = syntheticFrame(0, ...holdingPoses());
+    const own = measure(frame) as ReturnType<typeof measure> & { handSize: number };
+    expect(own.handSize).toBeGreaterThan(50);
+    const ruled = measureHold(frame, own.handSize * 2);
+    if ('reason' in ruled) throw new Error(ruled.reason);
+    expect(ruled.gap).toBeCloseTo(own.gap / 2, 9);
+    expect(ruled.handSize).toBe(own.handSize);
+    // Nothing else changes.
+    expect({ ...ruled, gap: 0 }).toEqual({ ...own, gap: 0 });
+  });
+
+  it('a hold tipped 80 degrees reads "too far apart" by its own shortened hands, and holds by their size at the start', () => {
+    const straight = measureHold(syntheticFrame(0, ...turnedHold(aboutX(0))));
+    if ('reason' in straight) throw new Error(straight.reason);
+    for (const tip of [80, -80]) {
+      const tipped = syntheticFrame(0, ...turnedHold(aboutX(tip)));
+      expect(holdProblem(measure(tipped), CLUTCH.exit)).toBe('Hands are too far apart');
+      const ruled = measureHold(tipped, straight.handSize);
+      if ('reason' in ruled) throw new Error(ruled.reason);
+      expect(ruled.gap).toBeCloseTo(straight.gap, 1);
+      expect(holdProblem(ruled, CLUTCH.exit)).toBeNull();
+    }
   });
 });
 

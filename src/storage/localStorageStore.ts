@@ -208,7 +208,7 @@ export class LocalStorageStore implements AppStore {
 }
 
 /** The browser's localStorage, or nothing where it does not exist or is blocked. */
-function browserStorage(): KeyValueStorage | null {
+export function browserStorage(): KeyValueStorage | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {

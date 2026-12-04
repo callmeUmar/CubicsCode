@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from './types';
-import { IDENTITY, angleBetween, angleOf, axisOf, fromAxes, fromAxisAngle, inverse, mul, normalize, rotate, slerp, type Quat } from './quat';
+import { IDENTITY, STRAIGHT_TURNS, angleBetween, angleOf, axisOf, fromAxes, fromAxisAngle, inverse, mul, nearestStraight, normalize, rotate, scaleTurn, slerp, type Quat } from './quat';
 
 const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
@@ -103,5 +103,49 @@ describe('quaternions', () => {
     const negated = { x: -b.x, y: -b.y, z: -b.z, w: -b.w };
     expectSameTurn(slerp(a, negated, 0.5), mul(fromAxisAngle(Z, deg(45)), a));
     expectSameTurn(slerp(a, a, 0.5), a);
+  });
+
+  it('scaleTurn makes the same turn so many times as far, about the same axis', () => {
+    const q = fromAxisAngle({ x: 1, y: -2, z: 0.5 }, deg(20));
+    expectSameTurn(scaleTurn(q, 3), fromAxisAngle({ x: 1, y: -2, z: 0.5 }, deg(60)));
+    expectSameTurn(scaleTurn(q, 0.5), fromAxisAngle({ x: 1, y: -2, z: 0.5 }, deg(10)));
+    expect(scaleTurn(q, 1)).toBe(q);
+    expectSameTurn(scaleTurn(IDENTITY, 10), IDENTITY);
+    // The short way round first: -q is the same 20-degree turn, not a 340-degree one.
+    expectSameTurn(scaleTurn({ x: -q.x, y: -q.y, z: -q.z, w: -q.w }, 3), fromAxisAngle({ x: 1, y: -2, z: 0.5 }, deg(60)));
+    // With a gain that is not a whole number, the long way round (340 degrees) would end somewhere else.
+    expectSameTurn(scaleTurn({ x: -q.x, y: -q.y, z: -q.z, w: -q.w }, 2.5), fromAxisAngle({ x: 1, y: -2, z: 0.5 }, deg(50)));
+    // Ten small steps scaled add up to the whole turn scaled, when they share an axis.
+    let sum = IDENTITY;
+    for (let i = 0; i < 10; i++) sum = mul(scaleTurn(fromAxisAngle(Z, deg(2)), 5), sum);
+    expectSameTurn(sum, fromAxisAngle(Z, deg(100)));
+  });
+
+  it('there are 24 straight orientations, each taking the axes to axes, and they make a group', () => {
+    expect(STRAIGHT_TURNS).toHaveLength(24);
+    for (let i = 0; i < 24; i++) for (let j = i + 1; j < 24; j++) expect(angleBetween(STRAIGHT_TURNS[i], STRAIGHT_TURNS[j])).toBeGreaterThan(0.1);
+    const isAxis = (p: Point) => [p.x, p.y, p.z].map((v) => Math.round(Math.abs(v) * 1e9) / 1e9).sort((a, b) => a - b).join() === '0,0,1';
+    for (const q of STRAIGHT_TURNS) for (const axis of [X, Y, Z]) expect(isAxis(rotate(q, axis))).toBe(true);
+    // Closed: turning one straight orientation by another gives a third.
+    for (const a of STRAIGHT_TURNS) {
+      for (const b of STRAIGHT_TURNS) {
+        const product = mul(a, b);
+        expect(STRAIGHT_TURNS.some((c) => angleBetween(c, product) < 1e-9)).toBe(true);
+      }
+    }
+    expect(STRAIGHT_TURNS.some((q) => angleBetween(q, IDENTITY) < 1e-12)).toBe(true);
+  });
+
+  it('nearestStraight finds the closest of the 24', () => {
+    expect(angleBetween(nearestStraight(fromAxisAngle(Z, deg(30))), IDENTITY)).toBeLessThan(1e-9);
+    expect(angleBetween(nearestStraight(fromAxisAngle(Z, deg(60))), fromAxisAngle(Z, deg(90)))).toBeLessThan(1e-9);
+    expect(angleBetween(nearestStraight(fromAxisAngle(X, deg(-100))), fromAxisAngle(X, deg(-90)))).toBeLessThan(1e-9);
+    for (const q of rotations(200)) {
+      const near = nearestStraight(q);
+      expect(STRAIGHT_TURNS).toContain(near);
+      for (const other of STRAIGHT_TURNS) expect(angleBetween(q, near)).toBeLessThanOrEqual(angleBetween(q, other) + 1e-12);
+      // No orientation is more than about 63 degrees from a straight one.
+      expect(angleBetween(q, near)).toBeLessThan(deg(63));
+    }
   });
 });

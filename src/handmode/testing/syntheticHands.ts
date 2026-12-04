@@ -141,3 +141,53 @@ export function holdingPoses(options: { readonly tilt?: number; readonly gap?: n
     { side: 'Left', at: { x: leftX, y: 0.6 }, turn: aboutY(90 - tilt), pixelsPerMetre },
   ];
 }
+
+/**
+ * The hold of holdingPoses turned as a whole by `turn` about the middle of the
+ * hold: each hand turned, and its place in the picture moved as seen straight
+ * on (no perspective).
+ */
+export function turnedHold(turn: Matrix): [HandPose, HandPose] {
+  const [right, left] = holdingPoses();
+  const place = (pose: HandPose): HandPose => {
+    // The wrist, in metres from the middle of the hold (6 cm below the palms' middle).
+    const offset = { x: ((pose.at.x - 0.5) * IMAGE.width) / PIXELS_PER_METRE, y: 0.06, z: 0 };
+    const moved = apply(turn, offset);
+    return {
+      ...pose,
+      turn: compose(turn, pose.turn ?? NO_TURN),
+      at: { x: 0.5 + (moved.x * PIXELS_PER_METRE) / IMAGE.width, y: 0.54 + (moved.y * PIXELS_PER_METRE) / IMAGE.height },
+    };
+  };
+  return [place(right), place(left)];
+}
+
+/** A seeded source of roughly normal numbers (standard deviation 1), so that tests with shake repeat exactly. */
+export function seededNormal(seed: number): () => number {
+  let state = seed;
+  const uniform = () => {
+    state = (state * 1103515245 + 12345) % 2 ** 31;
+    return state / 2 ** 31;
+  };
+  return () => {
+    let sum = 0;
+    for (let i = 0; i < 12; i++) sum += uniform();
+    return sum - 6;
+  };
+}
+
+/**
+ * The frame with shake on every landmark: `metres` on the world landmarks and
+ * the same at the hand's scale (PIXELS_PER_METRE) on the image ones.
+ */
+export function shaken(frame: HandsFrame, metres: number, normal: () => number): HandsFrame {
+  const px = metres * PIXELS_PER_METRE;
+  return {
+    ...frame,
+    hands: frame.hands.map((hand) => ({
+      ...hand,
+      world: hand.world.map((p) => ({ x: p.x + metres * normal(), y: p.y + metres * normal(), z: p.z + metres * normal() })),
+      image: hand.image.map((p) => ({ x: p.x + (px / IMAGE.width) * normal(), y: p.y + (px / IMAGE.height) * normal(), z: p.z + (px / IMAGE.width) * normal() })),
+    })),
+  };
+}

@@ -6,7 +6,7 @@ it feels good? It lives on the branch `hand-mode`, in `src/handmode/`, behind a
 build flag. If the answer is no, the branch is deleted and nothing reaches main.
 
 Contents: 1. The brief (the owner's, kept as written). 2. Decisions.
-3. Where the code is. 4. Progress log.
+3. Where the code is. 4. Experiments (planned, not built). 5. Progress log.
 
 ## 1. The brief
 
@@ -302,6 +302,49 @@ The owner's answer to the M1 report (2026-12-02), as written:
 > Note the main risk: fingertips are noisier than palms (small, often
 > hidden behind each other, small movements).
 
+The owner's answer to the M1.5 report (2026-12-03), as written:
+
+> M1.5 feels much better. Approved; commit it. Default: 2×, acceleration off,
+> snap off.
+>
+> My finding from testing: fingertips are not tracked precisely, and the
+> current hold does not match how people really turn a cube. In real life,
+> people turn a cube hand over hand: one hand turns it, lets go, re-grips,
+> then the other hand does the same. Today, letting go with one hand freezes
+> the cube.
+>
+> ## Next step: M1.6, per-hand grip (before M2)
+>
+> Replace the single two-hand hold with a grip state for each hand.
+>
+> 1. Grip per hand: a hand is "gripping" when its fingers are curled as if
+>    around a cube, and "open" when they are not. Use a coarse curl measure
+>    (e.g. fingertip-to-palm distances relative to hand size), not precise
+>    fingertip positions. Add a margin so the state does not flicker. Show
+>    each hand's state and curl number on /lab/hands.
+> 2. What the cube does:
+>    - no hand gripping: the cube stays still
+>    - one hand gripping: the cube turns with that hand (palm direction)
+>    - both gripping and turning together: the cube turns with both
+>    - both gripping, one still and the other twisting: this will be a layer
+>      turn in M2. For now, do not rotate the cube in this case; just show
+>      "layer turn?" on the lab page so I can see the case is recognized.
+> 3. Handovers: when a hand grips again, it starts from its new position. The
+>    cube must never jump, whatever order hands grip and release in.
+> 4. Keep sensitivity, smoothing, the dead zone and snap working with one hand.
+> 5. Tests with stand-in hands for: hand-over-hand rotation (left, right,
+>    left...), both hands turning together, one still + one twisting, a false
+>    release mid-turn, and gripping again at a different angle.
+> 6. Measure with stand-in hands: wobble when one hand holds still, and how far
+>    a full hand-over-hand sequence can turn the cube (it should be unlimited).
+> 7. Give me a camera checklist, including a hand-over-hand test.
+>
+> Also update docs/hand-mode-plan.md: lower the priority of Experiment F
+> (fingertip rotation), since fingertips track poorly and per-hand grip
+> covers the same need. Keep it as a later idea.
+>
+> Stop after M1.6 with the report.
+
 ## 2. Decisions
 
 - **Branch.** `hand-mode`, from `stage-3` after the optimization commit
@@ -353,6 +396,43 @@ The owner's answer to the M1 report (2026-12-02), as written:
   the library's other loader is for a page's main thread.
 - **The hold rule** stays "palms facing each other" (the owner, after testing
   it, 2026-12-02); the angled pose may be revisited later.
+- **The gap's ruler** (the owner, 2026-12-02, built in M1.5). While a hold
+  lasts, the gap between the palms is measured in the hands' length as it was
+  when the hold began, not as it is in each frame: a hand tipped towards or
+  away from the camera looks shorter, which made tipping read as "Hands are too
+  far apart" at about 70 degrees.
+- **`package-lock.json`** (the owner, 2026-12-02): the unintended change
+  (`"dev": true` dropped from npm's bundled packages, `"peer": true` from
+  react-dom) was discarded. Nothing needs it: the versions and checksums are
+  the same either way. npm itself comes in through `cubejs`, which the site
+  uses at runtime, so the new flags were arguably the accurate ones, and npm
+  may write them again on a later `npm install`.
+- **Sensitivity** (M1.5, `feel.ts`). It changes how the view turns and
+  nothing else: it never makes a move (none of the hold, view or feel code uses
+  the cube engine or a session; a test checks), and the hold rule cannot see it
+  (the hold gets its own smoothing, the same whatever the setting; a test runs
+  the same frames at 1x, 2.5x and 10x and gets the same hold). How it works:
+  - each frame, the hands' turn since the last frame is made `gain` times as
+    far and added up. With a gain of 1 the steps add up exactly to the hands'
+    turn since the hold began, so shake cannot build up into drift;
+  - the gain depends on how fast the hands turn, over the last 100 ms: below
+    20 degrees a second (shake, or a very slow turn) it is 1, above 40 the full
+    sensitivity, in between part way. With acceleration on, the band is 30 to
+    200 degrees a second instead, so slow turns stay 1:1;
+  - the dead zone grows with the square root of the sensitivity (3 degrees of
+    the cube at 1x, 9.5 at 10x), and the smoothing of the landmarks that give
+    the cube's turn grows the same way (at 10x the filter's rest cut-off and
+    beta are divided by 3.2);
+  - snap on letting go: the cube eases to the nearest of its 24 straight
+    orientations (lined up with the scene's axes, so it shows three faces
+    squarely from the default camera angle) in 150 ms;
+  - the default is 2x, acceleration off, snap off (the owner, 2026-12-03,
+    after trying it);
+  - the setting is kept in the browser under `cubecode.handmode.feel.v1`.
+    The site keeps one file that touches localStorage
+    (`src/storage/localStorageStore.ts`, checked by a Stage 2 test); its
+    lookup, `browserStorage()`, is now exported (one word) and hand mode uses
+    it, with its own try/catch.
 - **Handedness.** The tracker is given the camera's own (unmirrored) picture;
   the library's documentation says it then names each hand as its owner would.
   The screen shows the picture mirrored, like a mirror, unless switched off.
@@ -376,6 +456,8 @@ src/handmode/
   smoothing.ts       the One Euro filter on every landmark (pure)
   quat.ts            rotations as quaternions (pure)
   view.ts            the hold's frame, and the cube following it (pure)
+  feel.ts            sensitivity, acceleration and snapping; kept in the browser
+  pipeline.ts        one tracked frame through all of it, as the page runs it (pure)
   rate.ts            frames per second and durations (pure)
   drawHands.ts       landmarks, bones and palm arrows over the video
   LabHandsPage.tsx   /lab/hands
@@ -385,7 +467,38 @@ src/handmode/
   *.test.ts          tests of the pure parts; none needs a camera
 ```
 
-## 4. Progress log
+## 4. Experiments (planned, not built)
+
+### Experiment F: turning the cube with the fingers (after M3)
+
+Scheduled after M3 (the owner, 2026-12-02). Nothing of it is built before
+then.
+
+Real cubers turn the cube with their fingers, not by swinging both arms. The
+tracker already gives every fingertip, so:
+
+- If all the fingertips of the holding hands move together like one rigid
+  object, the whole cube turns by that rigid rotation (for example computed
+  with the Kabsch algorithm from the fingertip positions between frames).
+- If one or two fingers move on their own while the rest stay put, that is a
+  layer turn (for example the index finger flicking the top layer = U), not a
+  turn of the cube.
+- Rules first; a trained model only if the rules are not reliable enough,
+  trained on labelled data from the M5 recorder.
+- Success test: compare fingertip rotation with the palm method (M1) on
+  wobble, lag and how natural it feels. Keep whichever wins, or combine them.
+
+Main risk: fingertips are noisier than palms (small, often hidden behind each
+other, and their movements are small).
+
+Notes for when it starts (to be checked then, not facts): the tracker's world
+landmarks are given around each hand's own centre, so a rigid fit across both
+hands would need their image positions and a depth, which is the weakest part;
+a fit for each hand on its own avoids that. The M1.5 bench (stand-in hands,
+the page's own per-frame step) measures wobble and lag the same way for any
+method.
+
+## 5. Progress log
 
 ### 2026-12-01 – M0: Spike (approved 2026-12-02)
 
@@ -580,3 +693,77 @@ for the next step (M1.5).
   all 83 (4.8 s); `npm run build` passes. The first page of a normal build is
   unchanged (245.09 kB, 76.66 kB gzipped). A hand-mode build: the lab page
   20.0 kB (was 14.2), the 3D cube's part 6.19 kB (was 5.91).
+
+### 2026-12-02 – M1.5: sensitivity (approved 2026-12-03)
+
+Approved ("feels much better"); the default set to 2x, acceleration off, snap
+off, as the owner chose, in the same commit (one test's expectation follows
+the default: a stored sensitivity below 1x now reads back as 1x with the other
+settings at their defaults, where the default had been 1x).
+
+Committed first: M1 as `57e3cba` ("Hand mode – M1, part 2: The cube follows
+the hands"); `package-lock.json` restored to its committed state (section 2).
+
+- The gap's ruler (section 2): tipping no longer lets go. By the hold rule on
+  synthetic hands, tipping now keeps the hold past 180 degrees either way
+  (before: about 70 towards the user, 60 away). Turning left or right is
+  unchanged: the cube follows to about 70 degrees of the hands, and the hold
+  lets go at about 94 when turning at 60 degrees a second.
+- `/lab/hands`: under the cube, "How the cube turns in your hands": a
+  sensitivity slider from 1x to 10x (logarithmic: 1x to 3x is the first 48%
+  of it; 2x sits at 30%), "Acceleration" and "Snap straight when you let go".
+  All three are remembered in the browser. Checked in the browser: the arrow
+  keys, Home and End move the slider (Home 1.0x, End 10x), and a reload keeps
+  the setting. Found and fixed while checking: rounding the value to two
+  decimals stopped the arrow keys from leaving 1.0x.
+- How it works, and why: section 2. Chosen on a bench that runs the page's own
+  per-frame step (`pipeline.ts`) on stand-in hands at 30 frames a second, with
+  shake of 2 mm on every landmark (the level recorded from the real tracker in
+  M1), then 3 and 4 mm to see the margin. Without the speed band, shake was
+  amplified and added up: at 10x the cube drifted 5 degrees in 20 seconds of
+  holding still (band at 12-24 degrees a second), 22 with 1.5 times the shake
+  (band at 20-40, no extra smoothing). Smoothing that grows with sensitivity
+  cost lag (about 20 ms at 10x for each step up of the growth) and bought
+  steadiness at more shake; the choice was steadiness (growth 0.5).
+- Results (2 mm shake; "hand" is the quick hand turn, in a quarter of a
+  second, that turns the cube 90 degrees; "lag" is how much later the cube is
+  halfway through its turn than the hands are through theirs; "one hold" is
+  how far the cube turns before the hold lets go, the hands turning at 60
+  degrees a second):
+
+  | Setting | Still 20 s: frames the cube moved | Hand for a quick 90 | Lag | Settled after the hands stop | One hold, left/right | One hold, wheel or tipping |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 1x | 0% | 91 | 19 ms | 33 ms | 68 | 174-177 (no let-go) |
+  | 2x | 0% | 47 | 33 ms | 33 ms | 133 | 345-351 |
+  | 5x | 0% | 22 | 65 ms | 100 ms | 320 | 857-870 |
+  | 10x | 0% | 14 | 98 ms | 133 ms | 623 | 1704-1730 |
+  | 2x, acceleration | 0% | 52 | 37 ms | 33 ms | 77 | 203-206 |
+  | 5x, acceleration | 0% | 32 | 65 ms | 100 ms | 105 | 291-295 |
+  | 10x, acceleration | 0% | 26 | 83 ms | 133 ms | 151 | 438-445 |
+
+  With 1.5 times the shake (3 mm): 1x moved in 2% of frames (by 1.2 degrees
+  at most, as in M1); 2x to 10x, with or without acceleration, did not move.
+  With twice the shake (4 mm): 1x 14%, 2x 3%, 5x 0.5%, 10x not at all; with
+  acceleration 2x 0.8%, 5x and 10x not at all.
+- The lab page in the browser (dev server, the stand-in tracker answering
+  with the same hands): at 1x, 2x, 5x and 10x the quick turn from the table
+  turned the cube 90, 91, 85 and 85 degrees on screen, and holding still after
+  it changed no pixel over 1.5 seconds. With snap on (1x; 5x with
+  acceleration), the cube's outline after letting go matched a straight cube's
+  exactly (0 of 100,864 pixels differ; all 24 straight orientations have the
+  same outline from the default camera); with snap off it stayed turned.
+- Tests: 33 new (13 for the feel, 3 for turning and straight orientations, 9
+  for gain, acceleration, the scaled dead zone and snapping, 2 for the ruler,
+  6 for the whole per-frame step, among them: the same frames give the same
+  hold at every setting; shaky hands held still at 10x leave the cube still;
+  the hold, view and feel code use neither the cube engine nor a session). No
+  existing test was changed. 18 deliberate breakages of the new logic were
+  each caught; one ("scale a turn the long way round") only after a test with
+  a gain that is not a whole number was added.
+- Checks: `npm test` 1,462 passed in 68 files; the 26 Stage 2 test files 588
+  passed; `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83
+  (4.7 s); `npm run build` passes; the first page of a normal build is
+  unchanged (245.09 kB, 76.66 kB gzipped). A hand-mode build: the lab page
+  24.5 kB (was 20.0).
+- Outside `src/handmode`: `browserStorage()` in
+  `src/storage/localStorageStore.ts` is now exported (one word).

@@ -108,3 +108,53 @@ export function fromAxes(xAxis: Point, yAxis: Point, zAxis: Point): Quat {
   }
   return normalize(q);
 }
+
+/**
+ * The same turn made `gain` times as far, about the same axis: gain 2 turns
+ * twice as far, 0.5 half as far. The turn is taken the short way round first.
+ */
+export function scaleTurn(q: Quat, gain: number): Quat {
+  if (gain === 1) return q;
+  const short = q.w < 0 ? { x: -q.x, y: -q.y, z: -q.z, w: -q.w } : q;
+  const axis = unit(short);
+  if (!axis) return IDENTITY;
+  return fromAxisAngle(axis, angleOf(short) * gain);
+}
+
+/**
+ * The 24 ways a cube can sit with its faces lined up with the axes: each
+ * takes x, y and z to three of ±x, ±y, ±z, at right angles and right-handed.
+ */
+export const STRAIGHT_TURNS: readonly Quat[] = (() => {
+  const axes: Point[] = [
+    { x: 1, y: 0, z: 0 },
+    { x: -1, y: 0, z: 0 },
+    { x: 0, y: 1, z: 0 },
+    { x: 0, y: -1, z: 0 },
+    { x: 0, y: 0, z: 1 },
+    { x: 0, y: 0, z: -1 },
+  ];
+  const turns: Quat[] = [];
+  for (const a of axes) {
+    for (const b of axes) {
+      if (a.x * b.x + a.y * b.y + a.z * b.z !== 0) continue;
+      const c = { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+      turns.push(fromAxes(a, b, c));
+    }
+  }
+  return turns;
+})();
+
+/** The straight orientation (one of STRAIGHT_TURNS) closest to `q`. */
+export function nearestStraight(q: Quat): Quat {
+  let best = STRAIGHT_TURNS[0];
+  let closest = -1;
+  for (const turn of STRAIGHT_TURNS) {
+    const d = Math.abs(q.x * turn.x + q.y * turn.y + q.z * turn.z + q.w * turn.w);
+    if (d > closest) {
+      closest = d;
+      best = turn;
+    }
+  }
+  return best;
+}

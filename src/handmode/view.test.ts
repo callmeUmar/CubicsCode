@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { IDENTITY, angleBetween, angleOf, fromAxes, fromAxisAngle, inverse, mul, rotate, type Quat } from './quat';
 import { NO_TURN, aboutX, aboutY, aboutZ, compose, holdingPoses, syntheticFrame, type HandPose, type Matrix } from './testing/syntheticHands';
 import type { HandsFrame, Point } from './types';
-import { STRAIGHT, describeAxis, handsRotation, holdAxes, stepView, toScreen, turnSinceHold, type ViewInput, type ViewState } from './view';
+import { ONE_TO_ONE, STRAIGHT, describeAxis, handsRotation, holdAxes, shownCube, stepView, toScreen, turnSinceHold, type ViewInput, type ViewSettings, type ViewState } from './view';
+import { deadZoneFor, gainAt } from './feel';
+import { STRAIGHT_TURNS, nearestStraight, slerp } from './quat';
+import { seededNormal } from './testing/syntheticHands';
 
 const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
@@ -227,5 +230,108 @@ describe('the cube on screen', () => {
     const turned = turnSinceHold(view)!.degrees;
     expect(turned).toBeGreaterThan(85);
     expect(turned).toBeLessThanOrEqual(90);
+  });
+});
+
+describe('sensitivity, acceleration and snapping (M1.5)', () => {
+  const FRAME = 1000 / 30;
+  const settingsWith = (given: Partial<ViewSettings>): Partial<ViewSettings> => ({ ...ONE_TO_ONE, deadZoneDegrees: 0, ...given });
+  /** Hold with the hands at each of `turns` in turn, a frame apart; the view after each. */
+  function holdThrough(turns: readonly Matrix[], settings: Partial<ViewSettings>, start: ViewState = STRAIGHT, t0 = 0): ViewState[] {
+    let view = start;
+    return turns.map((turn, i) => (view = stepView(view, { holding: true, steady: true, hands: handsRotation(heldFrame(turn))!, camera: IDENTITY, t: t0 + i * FRAME }, settings)));
+  }
+  const cubeTurn = (view: ViewState) => angleOf(view.cube) / (Math.PI / 180);
+
+  it('a gain of 3 turns the cube three times as far as the hands, the same way', () => {
+    const views = holdThrough([NO_TURN, ...inSteps(aboutZ, -20, 10)], settingsWith({ gain: () => 3 }));
+    expect(angleBetween(views[views.length - 1].cube, toScreen(quatOf(aboutZ(-60))))).toBeLessThan(1e-9);
+  });
+
+  it("the gain follows the hands' speed: slow turns 1:1, fast ones amplified", () => {
+    const settings = settingsWith({ gain: (speed) => (speed > 50 ? 4 : 1) });
+    // 0.5 degrees a frame is 15 degrees a second.
+    const slow = holdThrough([NO_TURN, ...inSteps(aboutZ, -6, 12)], settings);
+    expect(cubeTurn(slow[slow.length - 1])).toBeCloseTo(6, 6);
+    // 4 degrees a frame is 120 degrees a second.
+    const fast = holdThrough([NO_TURN, ...inSteps(aboutZ, -20, 5)], settings);
+    expect(cubeTurn(fast[fast.length - 1])).toBeCloseTo(80, 6);
+  });
+
+  it('at 10x, shake (hands wobbling but not going anywhere) never builds up: the cube ends where the hands are, 1:1', () => {
+    const normal = seededNormal(11);
+    const wobble = Array.from({ length: 300 }, () => compose(aboutX(0.15 * normal()), compose(aboutY(0.15 * normal()), aboutZ(0.15 * normal()))));
+    const turns = [NO_TURN, ...wobble];
+    const views = holdThrough(turns, settingsWith({ gain: (speed) => gainAt(speed, { sensitivity: 10, acceleration: false, snap: false }) }));
+    const last = views[views.length - 1];
+    const handsNow = mul(handsRotation(heldFrame(turns[turns.length - 1]))!, inverse(handsRotation(heldFrame(NO_TURN))!));
+    expect(angleBetween(last.cube, toScreen(handsNow))).toBeLessThan(1e-6);
+  });
+
+  it('the dead zone for a sensitivity keeps the cube still where 1x\'s would let amplified shake through', () => {
+    // Shake of 1.2 degrees each way at a gain of 5 swings where the hands put the cube by 6 degrees.
+    const shake = Array.from({ length: 40 }, (_, i) => aboutZ(i % 2 ? 1.2 : 0));
+    const scaled = holdThrough([NO_TURN, ...shake], settingsWith({ gain: () => 5, deadZoneDegrees: deadZoneFor({ sensitivity: 5, acceleration: false, snap: false }) }));
+    for (const view of scaled) expect(view.cube).toEqual(IDENTITY);
+    const unscaled = holdThrough([NO_TURN, ...shake], settingsWith({ gain: () => 5, deadZoneDegrees: deadZoneFor({ sensitivity: 1, acceleration: false, snap: false }) }));
+    expect(unscaled.some((view) => angleOf(view.cube) > 0)).toBe(true);
+  });
+
+  it('with acceleration, a slow turn stays 1:1 and a fast one is amplified, up to the sensitivity and no more', () => {
+    const settings = settingsWith({ gain: (speed) => gainAt(speed, { sensitivity: 10, acceleration: true, snap: false }) });
+    const slow = holdThrough([NO_TURN, ...inSteps(aboutZ, -15, 30)], settings);
+    expect(cubeTurn(slow[slow.length - 1])).toBeCloseTo(15, 6);
+    const fast = holdThrough([NO_TURN, ...inSteps(aboutZ, -15, 3)], settings);
+    const turned = cubeTurn(fast[fast.length - 1]);
+    expect(turned).toBeGreaterThan(3 * 15);
+    expect(turned).toBeLessThanOrEqual(10 * 15);
+  });
+
+  describe('snapping straight on letting go', () => {
+    const snapping = settingsWith({ snap: true, snapMs: 150 });
+    const release = (view: ViewState, t: number, settings = snapping) => stepView(view, { holding: false, steady: false, hands: null, camera: IDENTITY, t }, settings);
+    const heldAt = (degrees: number) => {
+      const views = holdThrough([NO_TURN, ...inSteps(aboutZ, degrees, 6)], snapping);
+      return views[views.length - 1];
+    };
+
+    it('eases to the nearest straight orientation in snapMs', () => {
+      const held = heldAt(-35);
+      const let_ = release(held, 1000);
+      expect(let_.cube).toBe(nearestStraight(held.cube));
+      expect(angleBetween(let_.cube, IDENTITY)).toBeLessThan(1e-9);
+      expect(angleBetween(shownCube(let_, 1000, 150), held.cube)).toBeLessThan(1e-9);
+      expect(angleBetween(shownCube(let_, 1075, 150), slerp(held.cube, IDENTITY, 0.5))).toBeLessThan(1e-9);
+      expect(shownCube(let_, 1150, 150)).toBe(let_.cube);
+      expect(shownCube(let_, 5000, 150)).toBe(let_.cube);
+      // Past 45 degrees the nearest is the next quarter turn.
+      const further = release(heldAt(-60), 1000);
+      expect(angleBetween(further.cube, toScreen(quatOf(aboutZ(-90))))).toBeLessThan(1e-9);
+      expect(STRAIGHT_TURNS).toContain(further.cube);
+    });
+
+    it('moves on steadily, never back', () => {
+      const let_ = release(heldAt(-35), 0);
+      const shown = [0, 25, 50, 75, 100, 125, 150].map((t) => shownCube(let_, t, 150));
+      for (let i = 1; i < shown.length; i++) expect(angleBetween(shown[i], let_.cube)).toBeLessThanOrEqual(angleBetween(shown[i - 1], let_.cube) + 1e-12);
+    });
+
+    it('taking hold again during a snap starts from where the cube is shown, without a jump', () => {
+      const let_ = release(heldAt(-35), 1000);
+      const midway = shownCube(let_, 1075, 150);
+      const again = stepView(let_, { holding: true, steady: true, hands: handsRotation(heldFrame(aboutZ(20)))!, camera: IDENTITY, t: 1075 }, snapping);
+      expect(angleBetween(again.cube, midway)).toBeLessThan(1e-12);
+      expect(again.snap ?? null).toBeNull();
+      expect(angleBetween(again.hold!.startCube, midway)).toBeLessThan(1e-12);
+    });
+
+    it('does nothing with snap off, and never while holding', () => {
+      const held = heldAt(-35);
+      const kept = release(held, 1000, settingsWith({ snap: false }));
+      expect(kept.cube).toBe(held.cube);
+      expect(kept.snap ?? null).toBeNull();
+      expect(held.snap ?? null).toBeNull();
+      expect(angleOf(held.cube)).toBeGreaterThan(0.5);
+    });
   });
 });

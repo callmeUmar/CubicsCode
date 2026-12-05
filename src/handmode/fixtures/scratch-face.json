@@ -1,0 +1,52 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "Both hands grip; the right hand opens, goes up to the face and out of view, comes back turned 70 degrees about its palm, and grips again. No move.",
+ "expected": [],
+ "steps": [
+  {
+   "grip": "Right"
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "open": "Right"
+  },
+  {
+   "shift": "Right",
+   "dx": 0,
+   "dy": -0.45,
+   "frames": 10
+  },
+  {
+   "away": "Right"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": 70,
+   "frames": 1
+  },
+  {
+   "back": "Right"
+  },
+  {
+   "shift": "Right",
+   "dx": 0,
+   "dy": 0.45,
+   "frames": 10
+  },
+  {
+   "grip": "Right"
+  },
+  {
+   "hold": 20
+  }
+ ]
+}

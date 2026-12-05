@@ -1,0 +1,21 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "Both hands grip and keep still for 4 seconds, with half as much shake again as recorded from the real tracker. No move; nothing even starts.",
+ "expected": [],
+ "neverTwisting": true,
+ "shakeMm": 3,
+ "steps": [
+  {
+   "grip": "Right"
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "hold": 120
+  }
+ ]
+}

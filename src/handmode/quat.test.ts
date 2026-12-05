@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Point } from './types';
-import { IDENTITY, STRAIGHT_TURNS, angleBetween, angleOf, axisOf, fromAxes, fromAxisAngle, inverse, mul, nearestStraight, normalize, rotate, scaleTurn, slerp, type Quat } from './quat';
+import { IDENTITY, STRAIGHT_TURNS, angleBetween, angleOf, axisOf, fromAxes, fromAxisAngle, inverse, mul, nearestStraight, normalize, rotate, scaleTurn, slerp, twistAbout, type Quat } from './quat';
 
 const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
@@ -147,5 +147,27 @@ describe('quaternions', () => {
       // No orientation is more than about 63 degrees from a straight one.
       expect(angleBetween(q, near)).toBeLessThan(deg(63));
     }
+  });
+
+  it('twistAbout splits a turn into its twist about an axis (signed) and the rest', () => {
+    const about = (q: Quat, axis: Point) => {
+      const split = twistAbout(q, axis);
+      return { twist: split.twist / (Math.PI / 180), swing: split.swing / (Math.PI / 180) };
+    };
+    // All twist: the turn's own angle, with its sign; nothing left over.
+    expect(about(fromAxisAngle(X, deg(70)), X).twist).toBeCloseTo(70, 9);
+    expect(about(fromAxisAngle(X, deg(-70)), X).twist).toBeCloseTo(-70, 9);
+    expect(about(fromAxisAngle(X, deg(70)), { x: -2, y: 0, z: 0 }).twist).toBeCloseTo(-70, 9);
+    expect(about(fromAxisAngle(X, deg(70)), X).swing).toBeCloseTo(0, 9);
+    // All swing: a turn about a perpendicular axis has no twist.
+    expect(about(fromAxisAngle(Y, deg(40)), X).twist).toBeCloseTo(0, 9);
+    expect(about(fromAxisAngle(Y, deg(40)), X).swing).toBeCloseTo(40, 9);
+    // Both: a swing after a twist splits back into the two.
+    const both = about(mul(fromAxisAngle(Y, deg(25)), fromAxisAngle(X, deg(60))), X);
+    expect(both.twist).toBeCloseTo(60, 6);
+    expect(both.swing).toBeCloseTo(25, 6);
+    // The same turn written as -q.
+    const q = fromAxisAngle(X, deg(50));
+    expect(about({ x: -q.x, y: -q.y, z: -q.z, w: -q.w }, X).twist).toBeCloseTo(50, 9);
   });
 });

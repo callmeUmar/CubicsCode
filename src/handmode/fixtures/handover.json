@@ -1,0 +1,137 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "Hand over hand, four strokes, as a real cube is turned: each hand turns, the other grips, the first lets go and comes back. The hand that has just turned is still settling as the other grips (the false \"layer turn?\" of M1.6). No move; nothing even starts.",
+ "expected": [],
+ "neverTwisting": true,
+ "steps": [
+  {
+   "grip": "Right"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Right",
+   "axis": "z",
+   "degrees": -30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "open": "Right"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Right",
+   "axis": "z",
+   "degrees": 30,
+   "frames": 3
+  },
+  {
+   "hold": 3
+  },
+  {
+   "turn": "Left",
+   "axis": "z",
+   "degrees": -30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Right"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "z",
+   "degrees": 30,
+   "frames": 3
+  },
+  {
+   "hold": 3
+  },
+  {
+   "turn": "Right",
+   "axis": "z",
+   "degrees": -30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "open": "Right"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Right",
+   "axis": "z",
+   "degrees": 30,
+   "frames": 3
+  },
+  {
+   "hold": 3
+  },
+  {
+   "turn": "Left",
+   "axis": "z",
+   "degrees": -30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Right"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "z",
+   "degrees": 30,
+   "frames": 3
+  },
+  {
+   "hold": 3
+  },
+  {
+   "hold": 10
+  }
+ ]
+}

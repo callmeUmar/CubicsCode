@@ -1,0 +1,33 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "Both hands grip and turn the whole cube together: 90 degrees about the line between the palms, then 60 like a steering wheel. Turning the cube is never a move.",
+ "expected": [],
+ "neverTwisting": true,
+ "steps": [
+  {
+   "grip": "Right"
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "together": "x",
+   "degrees": 90,
+   "frames": 15
+  },
+  {
+   "hold": 10
+  },
+  {
+   "together": "z",
+   "degrees": -60,
+   "frames": 12
+  },
+  {
+   "hold": 10
+  }
+ ]
+}

@@ -158,3 +158,20 @@ export function nearestStraight(q: Quat): Quat {
   }
   return best;
 }
+
+/**
+ * A turn split into its twist about `axis` (signed, in radians, by the
+ * right-hand rule) and the rest of it (the swing, the turn left once the
+ * twist is taken out, as an angle from 0 to π): the swing-twist split.
+ */
+export function twistAbout(q: Quat, axis: Point): { readonly twist: number; readonly swing: number } {
+  const a = unit(axis);
+  if (!a) return { twist: 0, swing: angleOf(q) };
+  const along = q.x * a.x + q.y * a.y + q.z * a.z;
+  // The twist part keeps the scalar and the vector's part along the axis.
+  let twist = 2 * Math.atan2(along, q.w);
+  if (twist > Math.PI) twist -= 2 * Math.PI;
+  if (twist < -Math.PI) twist += 2 * Math.PI;
+  const swing = mul(q, inverse(fromAxisAngle(a, twist)));
+  return { twist, swing: angleOf(swing) };
+}

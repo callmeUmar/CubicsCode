@@ -6,8 +6,11 @@
  *
  * Each tracked frame goes through pipeline.ts: smoothing, then each hand's
  * grip, then the cube following the gripping hands, as set by the sensitivity
- * and its two switches (feel.ts). Turning the cube this way is display only:
- * it is never a move.
+ * and its two switches (feel.ts); turning the cube this way is never a move.
+ * With both hands gripping, a real twist of the right hand is a layer turn
+ * (twist.ts): R or R' as the user sees the cube, made as the engine's move
+ * (moves.ts) through the same entry point as the move buttons and the keys
+ * (freeCube.ts).
  *
  * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
  * runtime and the model: about 10 MB to fetch the first time from a server
@@ -16,15 +19,21 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
-import { applyMove, parseMoves, solvedState, type CubeState } from '../engine';
-import type { Transition } from '../session/session';
+import { MoveButtons } from '../components/MoveButtons';
+import { formatMove, parseMoves } from '../engine';
+import { useMoveKeys } from '../session/useMoveKeys';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
-import { GRIP } from './config';
+import { GRIP, TWIST, type TwistSettings } from './config';
 import { drawHands } from './drawHands';
 import { loadFeel, positionOf, saveFeel, sensitivityAt, type Feel } from './feel';
+import { useFreeCube } from './freeCube';
+import { engineMove } from './moves';
 import { START, stepHands, type HandsState, type Mode } from './pipeline';
 import { IDENTITY, angleBetween, type Quat } from './quat';
 import { DurationMeter, RateMeter } from './rate';
+import { HandsRecorder } from './recorder';
+import type { TwistFeatures, TwistOutcome, TwistPhase } from './twist';
+import { TwistPanel, type Detection } from './TwistPanel';
 import type { TrackedFrame, TrackerClient } from './trackerClient';
 import { STRAIGHT, describeAxis, shownCube, turnSinceHold, type ViewState } from './view';
 import './handmode.css';
@@ -75,7 +84,22 @@ interface Readout {
   readonly turned: { readonly degrees: number; readonly how: string } | null;
   /** How far the cube turned from one tracked frame to the next while following, in degrees. */
   readonly wobble: Summary & { readonly count: number };
+  readonly twistPhase: TwistPhase;
+  readonly twist: TwistFeatures | null;
+  readonly recorded: number;
 }
+
+/** What the page says briefly after a twist: the move made, or why none was. */
+interface Toast {
+  readonly id: number;
+  readonly text: string;
+  readonly made: boolean;
+}
+
+/** How long the move notice stays up. */
+const TOAST_MS = 1400;
+/** Twists kept in the log. */
+const LOG_LENGTH = 20;
 
 /** One time the camera is on. Everything started for it is stopped through `stops`. */
 interface Run {
@@ -97,24 +121,6 @@ const fixed = (n: number, digits = 1) => (Number.isFinite(n) ? n.toFixed(digits)
 const times = ({ mean, max }: Summary) => `${fixed(mean)} ms on average, ${fixed(max)} ms at most`;
 const timesOver = (s: number) => (s >= 9.95 ? '10×' : `${s.toFixed(1)}×`);
 
-/** The cube, solved, turning a layer every TURN_EVERY_MS while `on`. */
-function useTurningCube(on: boolean): { readonly state: CubeState; readonly transition: Transition } {
-  const [cube, setCube] = useState<{ readonly state: CubeState; readonly transition: Transition }>(() => ({
-    state: solvedState(),
-    transition: { seq: 0, kind: 'jump' },
-  }));
-  useEffect(() => {
-    if (!on) return;
-    let next = 0;
-    const timer = window.setInterval(() => {
-      const move = TURNING[next++ % TURNING.length];
-      setCube(({ state, transition }) => ({ state: applyMove(state, move), transition: { seq: transition.seq + 1, kind: 'turn', move } }));
-    }, TURN_EVERY_MS);
-    return () => window.clearInterval(timer);
-  }, [on]);
-  return cube;
-}
-
 export default function LabHandsPage() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -130,8 +136,40 @@ export default function LabHandsPage() {
   const smoothRef = useRef(smooth);
   smoothRef.current = smooth;
   const [turning, setTurning] = useState(false);
-  const cube = useTurningCube(turning);
+  const { cube, move, double, undo, reset } = useFreeCube();
+  useMoveKeys(move, double, undo);
   const cubeRef = useRef<Cube3DHandle>(null);
+  /** The 3D camera in the default view: what "the face on the right" is measured against (moves.ts). */
+  const defaultCameraRef = useRef<Quat | null>(null);
+  const [twistSettings, setTwistSettings] = useState<TwistSettings>(TWIST);
+  const twistSettingsRef = useRef(twistSettings);
+  twistSettingsRef.current = twistSettings;
+  const [log, setLog] = useState<readonly Detection[]>([]);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const recorderRef = useRef(new HandsRecorder());
+
+  // Keep the cube's layers turning (for measuring), through the same entry point as every other move.
+  useEffect(() => {
+    if (!turning) return;
+    let next = 0;
+    const timer = window.setInterval(() => move(TURNING[next++ % TURNING.length]), TURN_EVERY_MS);
+    return () => window.clearInterval(timer);
+  }, [turning, move]);
+
+  // The camera as the 3D view first shows the cube, before any dragging.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      defaultCameraRef.current ??= cubeRef.current?.cameraRotation() ?? null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  // The move notice goes after a moment.
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast((current) => (current?.id === toast.id ? null : current)), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
   /** The cube's rotation and the hold it follows. Kept while the camera is off, so the cube stays where it was left. */
   const viewRef = useRef<ViewState>(STRAIGHT);
   /** The rotation last given to the 3D view. */
@@ -263,6 +301,8 @@ export default function LabHandsPage() {
     const wobble = new DurationMeter();
     /** Smoothing and the hold start afresh with each run; the cube's view carries over (viewRef). */
     let pipe: HandsState = START;
+    let twistSeen: TwistFeatures | null = null;
+    let detections = 0;
     let hands = '–';
     let lastVideoTime = -1;
     /** A camera frame came while the tracker was busy: the newest one goes over as soon as it is free. */
@@ -286,6 +326,7 @@ export default function LabHandsPage() {
         smooth: smoothRef.current,
         feel: feelRef.current,
         camera: cubeRef.current?.cameraRotation() ?? IDENTITY,
+        twist: twistSettingsRef.current,
       });
       pipe = stepped.state;
       viewRef.current = pipe.view;
@@ -293,6 +334,9 @@ export default function LabHandsPage() {
       // A step of following: how far the cube moved, which at rest is its wobble.
       if (previous.grip && pipe.view.grip) wobble.add(angleBetween(previous.cube, pipe.view.cube) / DEGREE, before);
       const frame = stepped.frame;
+      twistSeen = stepped.twist;
+      recorderRef.current.add(result.frame);
+      if (stepped.outcome) onTwist(stepped.outcome);
       hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
       drawHands(ctx, frame, tracker.bones, mirroredRef.current);
       pageWork.add(handOffMs + performance.now() - before, before);
@@ -301,6 +345,30 @@ export default function LabHandsPage() {
         skipped = false;
         handOver(performance.now());
       }
+    };
+
+    /** A twist ended: make its move (as the user sees the cube) or say why not, and log it. */
+    const onTwist = (outcome: TwistOutcome) => {
+      let made: string | null = null;
+      let reason = outcome.reason;
+      if (outcome.move) {
+        const camera = cubeRef.current?.cameraRotation() ?? IDENTITY;
+        const mapped = engineMove('R', outcome.move === 'R' ? 1 : 3, shownRef.current, camera, defaultCameraRef.current ?? camera);
+        if (mapped.move) {
+          move(mapped.move);
+          made = formatMove(mapped.move);
+        } else {
+          reason = mapped.reason;
+        }
+      }
+      const id = ++detections;
+      const at = new Date().toLocaleTimeString(undefined, { hour12: false }) + `.${String(new Date().getMilliseconds()).padStart(3, '0').slice(0, 1)}`;
+      setLog((current) => [{ id, at, viewMove: outcome.move, made, reason, peak: outcome.peak, swing: outcome.swing, otherMoved: outcome.otherMoved, ms: outcome.ms }, ...current].slice(0, LOG_LENGTH));
+      setToast({
+        id,
+        made: made !== null,
+        text: made ? (made === outcome.move ? made : `${outcome.move} (the cube's ${made})`) : `No move: ${reason}`,
+      });
     };
 
     const onTrackFailed = (error: unknown) => {
@@ -363,6 +431,9 @@ export default function LabHandsPage() {
         },
         turned: turned ? { degrees: turned.degrees, how: turned.axis ? describeAxis(turned.axis) : '' } : null,
         wobble: wobble.summary(now),
+        twistPhase: pipe.twist.phase,
+        twist: twistSeen,
+        recorded: recorderRef.current.seconds(),
       });
     }, READOUT_MS);
     run.stops.push(() => window.clearInterval(readouts));
@@ -375,6 +446,17 @@ export default function LabHandsPage() {
     cubeRef.current?.resetView();
   };
 
+  /** Save the last 30 seconds of hand data (landmarks only) as a file the user keeps. */
+  const saveRecording = () => {
+    const data = recorderRef.current.take(`Recorded on /lab/hands, ${new Date().toISOString()}. Landmarks only.`);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `hands-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const running = phase === 'running';
   const mode = readout?.mode ?? 'none';
   const following = mode === 'Left' || mode === 'Right' || mode === 'both';
@@ -385,10 +467,12 @@ export default function LabHandsPage() {
       : mode === 'Right'
         ? 'Turning with your right hand'
         : mode === 'both'
-          ? 'Turning with both hands'
-          : mode === 'layer'
-            ? 'Layer turn? One hand still, the other twisting (from M2 this will turn a layer; the cube stays still for now)'
-            : mode === 'unclear'
+          ? 'Turning with both hands (twist the right hand for R or R\')'
+          : mode === 'twist'
+            ? readout?.twistPhase === 'returning'
+              ? 'Layer turn: bring the hand back (or let go) before the next'
+              : 'Layer turn: twisting…'
+            : mode === 'waits'
               ? 'Both hands grip but move differently: the cube waits'
               : 'Not gripping: curl your fingers round the cube to turn it';
   const gripText = (grip: GripReadout | undefined) =>
@@ -400,9 +484,10 @@ export default function LabHandsPage() {
     <div className="page hands-lab">
       <h1>Hands lab</h1>
       <p className="muted">
-        Hand mode prototype, milestone M1.6. Curl the fingers of one hand round the imaginary cube and the 3D cube turns with that hand; open it
-        and the cube stays. Turn it hand over hand, as with a real cube: grip with one hand, turn, grip with the other, let go with the first,
-        and so on. Turning it this way is never a move. Development builds only.
+        Hand mode prototype, milestone M2. Curl the fingers of one hand round the imaginary cube and the 3D cube turns with that hand; open it
+        and the cube stays (hand over hand, as with a real cube). Turning the cube this way is never a move. To turn the right layer, grip with
+        both hands, hold the left still and twist the right wrist: rolling the top of the hand away from you is R, towards you R'. Backspace or
+        Undo takes a move back. Development builds only.
       </p>
 
       <div className="hands-controls">
@@ -447,10 +532,27 @@ export default function LabHandsPage() {
         <div className="hands-cube-column">
           <div className="hands-cube">
             <Cube3D ref={cubeRef} state={cube.state} transition={cube.transition} />
+            {toast && (
+              <p className={`hands-toast${toast.made ? '' : ' refused'}`} role="status" data-stat="toast" key={toast.id}>
+                {toast.text}
+              </p>
+            )}
           </div>
-          <button type="button" className="button small" onClick={straighten}>
-            Straighten the cube
-          </button>
+          <div className="hands-cube-buttons">
+            <button type="button" className="button small" onClick={straighten}>
+              Straighten the cube
+            </button>
+            <button type="button" className="button small" onClick={undo} disabled={cube.made.length === 0}>
+              Undo
+            </button>
+            <button type="button" className="button small" onClick={reset} disabled={cube.made.length === 0}>
+              Solved again
+            </button>
+          </div>
+          <p className="hands-moves" data-stat="moves">
+            {cube.made.length === 0 ? 'No moves yet.' : `${cube.made.length} moves: ${cube.made.map(formatMove).join(' ')}`}
+          </p>
+          <MoveButtons onMove={move} disabled={false} />
           <fieldset className="hands-feel">
             <legend>How the cube turns in your hands</legend>
             <label className="hands-sensitivity">
@@ -479,7 +581,7 @@ export default function LabHandsPage() {
         </div>
       </div>
 
-      <div className={`hands-hold ${following ? 'holding' : mode === 'layer' ? 'layer' : 'not-holding'}`} role="status" data-stat="mode">
+      <div className={`hands-hold ${following ? 'holding' : mode === 'twist' ? 'layer' : 'not-holding'}`} role="status" data-stat="mode">
         {status}
       </div>
 
@@ -539,6 +641,16 @@ export default function LabHandsPage() {
           <dd data-stat="hands">{readout?.hands ?? '–'}</dd>
         </div>
       </dl>
+
+      <TwistPanel
+        phase={readout?.twistPhase ?? null}
+        features={readout?.twist ?? null}
+        settings={twistSettings}
+        onSettings={setTwistSettings}
+        log={log}
+        recorded={readout?.recorded ?? 0}
+        onSave={saveRecording}
+      />
     </div>
   );
 }

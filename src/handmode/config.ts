@@ -161,3 +161,59 @@ export const BOTH_HANDS: BothHandsSettings = {
   togetherSpeed: 45,
   stillSpeed: 25,
 };
+
+/**
+ * Layer turns (M2, twist.ts): both hands grip, one holds still and the other
+ * twists its layer. Starting values from the spec where it gives them (a
+ * twist of about 60 degrees, a cooldown of about 300 ms), to be tuned on the
+ * owner's camera (they can be changed on the lab page while it runs).
+ */
+export interface TwistSettings {
+  /** Both hands must grip, quietly, this long before a twist can start (so that a change of hands is never one). */
+  readonly armMs: number;
+  /**
+   * "Quietly": the hands turning relative to each other slower than this
+   * (degrees per second, over 200 ms). Shake reads up to about 25 (2 mm, the
+   * recorded level) to 50 (3 mm); a twist 150 or more.
+   */
+  readonly quietSpeed: number;
+  /** A twist starts once the twisting hand has turned this far (degrees) relative to the other. */
+  readonly startDegrees: number;
+  /** ...and counts as a move once it has turned this far... */
+  readonly twistDegrees: number;
+  /** ...within this long of starting. */
+  readonly maxTwistMs: number;
+  /** The twisting hand may turn at most this far other than about its own palm (degrees). */
+  readonly swingMaxDegrees: number;
+  /** The still hand may turn at most this far while the other twists (degrees)... */
+  readonly otherMaxDegrees: number;
+  /** ...and, when the twist counts, at most this share of the twist. */
+  readonly otherShare: number;
+  /** After a move, the twisting hand must come back within this far of where it started (or let go)... */
+  readonly returnDegrees: number;
+  /** ...and no move can follow sooner than this (ms). */
+  readonly cooldownMs: number;
+}
+
+export const TWIST: TwistSettings = {
+  armMs: 200,
+  quietSpeed: 60,
+  startDegrees: 15,
+  twistDegrees: 60,
+  maxTwistMs: 600,
+  swingMaxDegrees: 35,
+  otherMaxDegrees: 25,
+  otherShare: 0.25,
+  returnDegrees: 25,
+  cooldownMs: 300,
+};
+
+/** Which layer a view-relative move turns (moves.ts). */
+export const MOVE_MAPPING = {
+  /**
+   * The face taken for "the face on the right" must be clearly the closest to
+   * it: its direction's agreement (a cosine) at least this much more than the
+   * next face's. Otherwise the move is not made, and the page says why.
+   */
+  minMargin: 0.15,
+} as const;

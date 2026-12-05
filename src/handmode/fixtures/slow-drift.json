@@ -1,0 +1,26 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "Both hands grip; the right hand drifts 90 degrees about its palm over 6 seconds, far slower than a twist. No move; nothing even starts.",
+ "expected": [],
+ "neverTwisting": true,
+ "steps": [
+  {
+   "grip": "Right"
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 180
+  },
+  {
+   "hold": 10
+  }
+ ]
+}

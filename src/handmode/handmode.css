@@ -195,3 +195,129 @@
   border-color: #b45309;
   color: #ffffff;
 }
+
+/* M2: the move notice over the cube, the buttons and moves under it, the layer-turn panel. */
+.hands-toast {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.3rem 0.8rem;
+  border-radius: 8px;
+  background: #15803d;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.4rem;
+  pointer-events: none;
+  animation: hands-toast 1.4s ease-out forwards;
+}
+
+.hands-toast.refused {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+  font-weight: 600;
+  max-width: 90%;
+  text-align: center;
+}
+
+@keyframes hands-toast {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.hands-cube-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.hands-moves {
+  margin: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.hands-panel {
+  max-width: 1200px;
+  margin: 1rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.hands-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.hands-panel .hands-readout {
+  margin: 0.6rem 0;
+}
+
+.hands-panel-title {
+  font-size: 1rem;
+  margin: 0.8rem 0 0.4rem;
+}
+
+.hands-thresholds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.4rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.hands-thresholds legend {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.hands-thresholds label {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem auto;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.hands-thresholds input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hands-log-wrap {
+  overflow-x: auto;
+}
+
+.hands-log {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 36rem;
+}
+
+.hands-log th,
+.hands-log td {
+  text-align: left;
+  padding: 0.2rem 0.6rem 0.2rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.hands-record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin-top: 0.8rem;
+  font-size: 0.85rem;
+}

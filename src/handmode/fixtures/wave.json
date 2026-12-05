@@ -1,0 +1,82 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "The left hand grips; the right hand, open, waves twice (moving across and turning about the up-down axis); then it grips and waves the same way. No move.",
+ "expected": [],
+ "steps": [
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 10
+  },
+  {
+   "shift": "Right",
+   "dx": 0.12,
+   "dy": 0,
+   "frames": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "y",
+   "degrees": 40,
+   "frames": 6
+  },
+  {
+   "shift": "Right",
+   "dx": -0.12,
+   "dy": 0,
+   "frames": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "y",
+   "degrees": -40,
+   "frames": 6
+  },
+  {
+   "shift": "Right",
+   "dx": 0.12,
+   "dy": 0,
+   "frames": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "y",
+   "degrees": 40,
+   "frames": 6
+  },
+  {
+   "shift": "Right",
+   "dx": -0.12,
+   "dy": 0,
+   "frames": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "y",
+   "degrees": -40,
+   "frames": 6
+  },
+  {
+   "grip": "Right"
+  },
+  {
+   "hold": 12
+  },
+  {
+   "turn": "Right",
+   "axis": "y",
+   "degrees": 50,
+   "frames": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "y",
+   "degrees": -50,
+   "frames": 6
+  },
+  {
+   "hold": 10
+  }
+ ]
+}

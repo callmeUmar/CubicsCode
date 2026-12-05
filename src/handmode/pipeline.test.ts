@@ -129,7 +129,8 @@ describe('the cube and the gripping hands', () => {
     }
     const states = run(script.hold(5).frames);
     expect(modes(states).has('both')).toBe(true);
-    expect(modes(states).has('layer')).toBe(false);
+    expect(modes(states).has('waits')).toBe(false);
+    expect(modes(states).has('twist')).toBe(false);
     expect(travel(states).total).toBeGreaterThan(40 - 3.01);
     expect(travel(states).total).toBeLessThan(40 + 0.01);
   });
@@ -138,15 +139,16 @@ describe('the cube and the gripping hands', () => {
     const script = new Script().set('Left', gripping()).set('Right', gripping()).hold(8);
     for (let k = 1; k <= 10; k++) script.set('Left', gripping(aboutZ(-4 * k))).set('Right', gripping(aboutZ(-2.8 * k))).hold(1);
     const states = run(script.hold(5).frames);
-    expect(modes(states).has('layer')).toBe(false);
-    expect(modes(states).has('unclear')).toBe(false);
+    expect(modes(states).has('waits')).toBe(false);
+    expect(modes(states).has('twist')).toBe(false);
     // The mean is 34 degrees; the cube stops the dead zone (3) short of it. Either hand alone would give 37 or 25.
     expect(travel(states).total).toBeCloseTo(34 - 3, 0);
   });
 
-  it('both gripping, one still and the other twisting: "layer turn?", and the cube does not turn', () => {
+  it('both gripping, one still and the other turning (here not about its palm, so not a layer turn): the cube waits and does not turn', () => {
     const states = run(new Script().set('Left', gripping()).set('Right', gripping()).hold(8).turn('Right', -40).hold(8).frames);
-    expect(modes(states).has('layer')).toBe(true);
+    expect(modes(states).has('waits')).toBe(true);
+    expect(modes(states).has('twist')).toBe(false);
     expect(travel(states).total).toBe(0);
     // Both still again (once the twist has left the hands' 150 ms window): together, and the cube where it was.
     expect(states[states.length - 1].mode).toBe('both');

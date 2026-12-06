@@ -25,7 +25,15 @@
  *              otherShare of the twist)
  *   returning  after a move, or a twist that did not count: no new twist
  *              until the hand has come back within returnDegrees (or a hand
- *              lets go) and cooldownMs have passed since the last move
+ *              lets go) and cooldownMs have passed since the last move; then
+ *              ready again at once (M2.5: both hands kept their grip, so no
+ *              new wait to be quiet, and turns can follow one another fast).
+ *              A twist that goes on, the same way, to doubleDegrees within
+ *              maxDoubleMs of its start makes the move a half turn (R2).
+ *
+ * layerPreview says how far the layer should be shown turned while the hand
+ * twists (M2.5, the live layer): it follows the wrist, springs back when a
+ * twist does not count, and after a move shows only the part beyond it.
  */
 import { TWIST, type TwistSettings } from './config';
 import { angleBetween, inverse, mul, rotate, twistAbout, type Quat } from './quat';
@@ -60,9 +68,15 @@ export interface TwistState {
   /** The right hand relative to the left over the last moment, for the hands' relative speed. */
   readonly recent: readonly Sample[];
   readonly lastMoveAt: number | null;
+  /** When this twist started (passed startDegrees). */
+  readonly startedAt: number;
+  /** The way of the move this twist made (1 R, -1 R'), or 0 if it made none. */
+  readonly fired: 0 | 1 | -1;
+  /** This twist's move has already been made a half turn. */
+  readonly doubled: boolean;
 }
 
-export const IDLE: TwistState = { phase: 'idle', since: 0, reference: null, leftAtStart: null, peak: 0, recent: [], lastMoveAt: null };
+export const IDLE: TwistState = { phase: 'idle', since: 0, reference: null, leftAtStart: null, peak: 0, recent: [], lastMoveAt: null, startedAt: 0, fired: 0, doubled: false };
 
 /** What the detector sees in a frame, for the lab page and the log. */
 export interface TwistFeatures {
@@ -81,6 +95,8 @@ export interface TwistOutcome {
   readonly t: number;
   /** The move made, or null if the twist did not count. */
   readonly move: ViewMove | null;
+  /** The twist went on to a half turn: the move just made becomes R2 (the move is the one it doubles). */
+  readonly double?: boolean;
   /** Why not, in words. */
   readonly reason: string | null;
   /** The largest twist (signed degrees), its swing and the other hand's turn at the end, and how long it took from its start. */
@@ -156,7 +172,7 @@ export function stepTwist(
       const reference = state.reference!;
       const seen = measure(reference, state.leftAtStart);
       if (Math.abs(seen.twist) >= settings.startDegrees) {
-        return { state: next({ phase: 'twisting', since: t, peak: seen.twist }), features: seen, outcome: null };
+        return { state: next({ phase: 'twisting', since: t, startedAt: t, peak: seen.twist, fired: 0, doubled: false }), features: seen, outcome: null };
       }
       // Quiet: the starting point follows the hands, so that slow drift never adds up.
       if (quiet) return { state: next({ reference: referenceOf(relative), leftAtStart: left }), features: { ...seen, twist: 0, swing: 0, otherMoved: 0 }, outcome: null };
@@ -168,7 +184,7 @@ export function stepTwist(
       const peak = Math.abs(seen.twist) > Math.abs(state.peak) ? seen.twist : state.peak;
       const ms = t - state.since;
       const end = (move: ViewMove | null, reason: string | null): { state: TwistState; features: TwistFeatures; outcome: TwistOutcome } => ({
-        state: next({ phase: 'returning', since: t, peak, lastMoveAt: move ? t : state.lastMoveAt }),
+        state: next({ phase: 'returning', since: t, peak, lastMoveAt: move ? t : state.lastMoveAt, fired: move === 'R' ? 1 : move ? -1 : 0, doubled: false }),
         features: seen,
         outcome: { t, move, reason, peak, swing: seen.swing, otherMoved: seen.otherMoved, ms },
       });
@@ -193,10 +209,47 @@ export function stepTwist(
 
     case 'returning': {
       const seen = measure(state.reference!, null);
+      // Going on the same way, far and fast enough: a half turn.
+      if (state.fired !== 0 && !state.doubled && seen.twist * state.fired >= settings.doubleDegrees && t - state.startedAt <= settings.maxDoubleMs) {
+        const move: ViewMove = state.fired > 0 ? 'R' : "R'";
+        return {
+          state: next({ doubled: true, lastMoveAt: t, peak: seen.twist }),
+          features: seen,
+          outcome: { t, move, double: true, reason: null, peak: seen.twist, swing: seen.swing, otherMoved: 0, ms: t - state.startedAt },
+        };
+      }
       if (Math.abs(seen.twist) <= settings.returnDegrees && cooled) {
-        return { state: next({ phase: 'arming', since: t, reference: null, leftAtStart: null, peak: 0 }), features: seen, outcome: null };
+        // Back, with both hands still gripping: ready for the next at once, measured from the same starting point.
+        return { state: next({ phase: 'ready', since: t, leftAtStart: left, peak: 0, fired: 0, doubled: false }), features: seen, outcome: null };
       }
       return { state: next({}), features: seen, outcome: null };
     }
+  }
+}
+
+/** Below this the layer is not shown turned, so that shake does not wobble it (degrees). */
+export const PREVIEW_MIN_DEGREES = 8;
+
+/**
+ * How far to show the right layer turned, in degrees, beyond the moves
+ * already made (+ the way of R), while the hand twists: following the wrist
+ * from PREVIEW_MIN_DEGREES; nothing (so it springs back) once a twist ends
+ * without a move; after a move, only the part beyond its quarter turn, until
+ * the hand comes back.
+ */
+export function layerPreview(state: TwistState, features: TwistFeatures | null): number {
+  if (!features) return 0;
+  const shown = (degrees: number) => (Math.abs(degrees) >= PREVIEW_MIN_DEGREES ? degrees : 0);
+  switch (state.phase) {
+    case 'ready':
+    case 'twisting':
+      return shown(features.twist);
+    case 'returning': {
+      if (state.fired === 0) return 0;
+      const beyond = features.twist * state.fired - (state.doubled ? 180 : 90);
+      return beyond > 0 ? state.fired * shown(beyond) : 0;
+    }
+    default:
+      return 0;
   }
 }

@@ -193,10 +193,20 @@ export interface TwistSettings {
   readonly returnDegrees: number;
   /** ...and no move can follow sooner than this (ms). */
   readonly cooldownMs: number;
+  /** A twist that goes on the same way this far (degrees)... */
+  readonly doubleDegrees: number;
+  /** ...within this long of its start (ms) is a half turn: R2. */
+  readonly maxDoubleMs: number;
 }
 
+/**
+ * M2.5 shortened the wait after gripping (200 to 100 ms) and the cooldown
+ * (300 to 100 ms): on the bench, no false move at 60 and 50 ms either, and R
+ * R' R R' counted right at a half swing of 0.27 s (0.5 s with 300 ms); a
+ * margin is kept because the bench's hands are synthetic.
+ */
 export const TWIST: TwistSettings = {
-  armMs: 200,
+  armMs: 100,
   quietSpeed: 60,
   startDegrees: 15,
   twistDegrees: 60,
@@ -205,7 +215,9 @@ export const TWIST: TwistSettings = {
   otherMaxDegrees: 25,
   otherShare: 0.25,
   returnDegrees: 25,
-  cooldownMs: 300,
+  cooldownMs: 100,
+  doubleDegrees: 150,
+  maxDoubleMs: 1000,
 };
 
 /** Which layer a view-relative move turns (moves.ts). */

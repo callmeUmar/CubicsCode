@@ -19,12 +19,12 @@
  * change them; the cube's turn gets the feel's own, harder at higher
  * sensitivity (feel.ts). At 1x the two are the same.
  */
-import { BOTH_HANDS, GRIP, SMOOTHING, TWIST, type TwistSettings } from './config';
+import { BOTH_HANDS, GRIP, SMOOTHING, TWIST, type GripSettings, type TwistSettings } from './config';
 import { smoothingFor, viewSettingsFor, type Feel } from './feel';
 import { OPEN, bothHands, curlOf, gripsSteadily, handRotation, stepGrip, type HandGrip, type Recent } from './grip';
 import { IDENTITY, inverse, mul, normalize, slerp, type Quat } from './quat';
 import { smoothHands, type SmoothingState } from './smoothing';
-import { IDLE, stepTwist, type TwistFeatures, type TwistOutcome, type TwistState } from './twist';
+import { IDLE, layerPreview, stepTwist, type TwistFeatures, type TwistOutcome, type TwistState } from './twist';
 import type { HandsFrame, Side, TrackedHand } from './types';
 import { STRAIGHT, stepView, type ViewState } from './view';
 
@@ -78,8 +78,10 @@ export interface StepOptions {
   readonly feel: Feel;
   /** The 3D camera's rotation now (kept when a hold begins). */
   readonly camera: Quat;
-  /** The layer-turn detector's thresholds (the lab page can change them while it runs). */
+  /** The layer-turn detector's thresholds (the lab page can change them while it runs; calibration sets some). */
   readonly twist?: TwistSettings;
+  /** The grip's limits (calibration sets them). */
+  readonly grip?: GripSettings;
 }
 
 /** One frame's result. */
@@ -91,6 +93,8 @@ export interface Stepped {
   readonly twist: TwistFeatures | null;
   /** A twist that ended in this frame: the view-relative move made, or why it did not count. */
   readonly outcome: TwistOutcome | null;
+  /** How far to show the right layer turned beyond the moves made (degrees, + the way of R): the live layer. */
+  readonly preview: number;
 }
 
 const SIDES: readonly Side[] = ['Left', 'Right'];
@@ -119,7 +123,7 @@ export function stepHands(state: HandsState, raw: HandsFrame, options: StepOptio
   const hands = {} as Record<Side, HandTrack>;
   for (const side of SIDES) {
     const hand = handOn(frame, side);
-    const grip = stepGrip(state.hands[side].grip, hand ? curlOf(hand, frame.width, frame.height) : null, t);
+    const grip = stepGrip(state.hands[side].grip, hand ? curlOf(hand, frame.width, frame.height) : null, t, options.grip ?? GRIP);
     const rotation = hand ? handRotation(hand, frame.width, frame.height) : null;
     const seen = handOn(forView, side);
     const forCube = seen ? handRotation(seen, forView.width, forView.height) : null;
@@ -172,5 +176,6 @@ export function stepHands(state: HandsState, raw: HandsFrame, options: StepOptio
     frame,
     twist: detected.features,
     outcome: detected.outcome,
+    preview: layerPreview(detected.state, detected.features),
   };
 }

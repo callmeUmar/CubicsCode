@@ -20,10 +20,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { MoveButtons } from '../components/MoveButtons';
-import { formatMove, parseMoves } from '../engine';
+import { formatMove, parseMoves, type Move } from '../engine';
 import { useMoveKeys } from '../session/useMoveKeys';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
-import { GRIP, TWIST, type TwistSettings } from './config';
+import { GRIP, type GripSettings, type TwistSettings } from './config';
+import {
+  CALIBRATION_STEPS,
+  calibratedGrip,
+  calibratedTwist,
+  calibrationProgress,
+  calibrationResult,
+  loadCalibration,
+  saveCalibration,
+  startCalibration,
+  stepCalibration,
+  type Calibration,
+  type CalibrationState,
+} from './calibration';
 import { drawHands } from './drawHands';
 import { loadFeel, positionOf, saveFeel, sensitivityAt, type Feel } from './feel';
 import { useFreeCube } from './freeCube';
@@ -32,6 +45,7 @@ import { START, stepHands, type HandsState, type Mode } from './pipeline';
 import { IDENTITY, angleBetween, type Quat } from './quat';
 import { DurationMeter, RateMeter } from './rate';
 import { HandsRecorder } from './recorder';
+import { Clicker, loadClick, saveClick } from './sound';
 import type { TwistFeatures, TwistOutcome, TwistPhase } from './twist';
 import { TwistPanel, type Detection } from './TwistPanel';
 import type { TrackedFrame, TrackerClient } from './trackerClient';
@@ -87,7 +101,20 @@ interface Readout {
   readonly twistPhase: TwistPhase;
   readonly twist: TwistFeatures | null;
   readonly recorded: number;
+  /** The live layer: how far the right layer would be shown turned (degrees). */
+  readonly preview: number;
+  /** The setup, while it runs. */
+  readonly calibrating: { readonly ask: string; readonly progress: number } | null;
 }
+
+/** The detector's step, as the small indicator by the cube says it. */
+const READY_SAYS: Record<TwistPhase, { readonly text: string; readonly kind: string }> = {
+  idle: { text: 'Grip with both hands to turn a layer', kind: 'idle' },
+  arming: { text: 'Hold still a moment…', kind: 'idle' },
+  ready: { text: 'Ready: twist the right hand', kind: 'ready' },
+  twisting: { text: 'Twisting…', kind: 'twisting' },
+  returning: { text: 'Bring the hand back', kind: 'idle' },
+};
 
 /** What the page says briefly after a twist: the move made, or why none was. */
 interface Toast {
@@ -141,7 +168,16 @@ export default function LabHandsPage() {
   const cubeRef = useRef<Cube3DHandle>(null);
   /** The 3D camera in the default view: what "the face on the right" is measured against (moves.ts). */
   const defaultCameraRef = useRef<Quat | null>(null);
-  const [twistSettings, setTwistSettings] = useState<TwistSettings>(TWIST);
+  const [calibration, setCalibration] = useState<Calibration | null>(() => loadCalibration());
+  const [calibrationNotes, setCalibrationNotes] = useState<readonly string[]>([]);
+  /** The setup, while it runs (stepped with every tracked frame). */
+  const calibratingRef = useRef<CalibrationState | null>(null);
+  const gripRef = useRef<GripSettings>(calibratedGrip(calibration));
+  const [twistSettings, setTwistSettings] = useState<TwistSettings>(() => calibratedTwist(calibration));
+  const [click, setClickState] = useState(() => loadClick());
+  const clickRef = useRef(click);
+  clickRef.current = click;
+  const clickerRef = useRef(new Clicker());
   const twistSettingsRef = useRef(twistSettings);
   twistSettingsRef.current = twistSettings;
   const [log, setLog] = useState<readonly Detection[]>([]);
@@ -155,6 +191,12 @@ export default function LabHandsPage() {
     const timer = window.setInterval(() => move(TURNING[next++ % TURNING.length]), TURN_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [turning, move]);
+
+  // The click's audio goes with the page.
+  useEffect(() => {
+    const clicker = clickerRef.current;
+    return () => clicker.close();
+  }, []);
 
   // The camera as the 3D view first shows the cube, before any dragging.
   useEffect(() => {
@@ -302,6 +344,9 @@ export default function LabHandsPage() {
     /** Smoothing and the hold start afresh with each run; the cube's view carries over (viewRef). */
     let pipe: HandsState = START;
     let twistSeen: TwistFeatures | null = null;
+    let previewSeen = 0;
+    /** The engine's move the current twist made, for a half turn to double. */
+    let lastHandMove: Move | null = null;
     let detections = 0;
     let hands = '–';
     let lastVideoTime = -1;
@@ -327,6 +372,7 @@ export default function LabHandsPage() {
         feel: feelRef.current,
         camera: cubeRef.current?.cameraRotation() ?? IDENTITY,
         twist: twistSettingsRef.current,
+        grip: gripRef.current,
       });
       pipe = stepped.state;
       viewRef.current = pipe.view;
@@ -335,8 +381,10 @@ export default function LabHandsPage() {
       if (previous.grip && pipe.view.grip) wobble.add(angleBetween(previous.cube, pipe.view.cube) / DEGREE, before);
       const frame = stepped.frame;
       twistSeen = stepped.twist;
+      previewSeen = stepped.preview;
       recorderRef.current.add(result.frame);
-      if (stepped.outcome) onTwist(stepped.outcome);
+      if (calibratingRef.current) onCalibrating(stepped.state, stepped.twist?.twist ?? null, frame.t);
+      else if (stepped.outcome) onTwist(stepped.outcome);
       hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
       drawHands(ctx, frame, tracker.bones, mirroredRef.current);
       pageWork.add(handOffMs + performance.now() - before, before);
@@ -347,27 +395,57 @@ export default function LabHandsPage() {
       }
     };
 
+    /** One frame of the setup; at its end, the limits it found are kept and used. */
+    const onCalibrating = (state: HandsState, twist: number | null, t: number) => {
+      const before = calibratingRef.current!;
+      const now = stepCalibration(before, { t, curls: { Left: state.hands.Left.grip.curl, Right: state.hands.Right.grip.curl }, twist });
+      calibratingRef.current = now;
+      // From the twists on, the user's own grip counts, so that their grip is seen as one.
+      if (before.step === 'grip' && now.step !== 'grip') gripRef.current = calibratedGrip(calibrationResult(now).calibration);
+      if (now.step === 'done') {
+        const { calibration: found, notes } = calibrationResult(now);
+        calibratingRef.current = null;
+        saveCalibration(found);
+        setCalibration(found);
+        setCalibrationNotes(notes);
+        gripRef.current = calibratedGrip(found);
+        setTwistSettings((current) => ({ ...current, twistDegrees: found.twistDegrees }));
+      }
+    };
+
     /** A twist ended: make its move (as the user sees the cube) or say why not, and log it. */
     const onTwist = (outcome: TwistOutcome) => {
       let made: string | null = null;
       let reason = outcome.reason;
-      if (outcome.move) {
+      if (outcome.double) {
+        // The twist went on to a half turn: the move just made becomes one, as the key "2" does.
+        if (lastHandMove) {
+          double();
+          made = formatMove({ face: lastHandMove.face, turns: 2 });
+          lastHandMove = null;
+        } else {
+          reason = 'no move to make a half turn of';
+        }
+      } else if (outcome.move) {
         const camera = cubeRef.current?.cameraRotation() ?? IDENTITY;
         const mapped = engineMove('R', outcome.move === 'R' ? 1 : 3, shownRef.current, camera, defaultCameraRef.current ?? camera);
         if (mapped.move) {
           move(mapped.move);
           made = formatMove(mapped.move);
+          lastHandMove = mapped.move;
         } else {
           reason = mapped.reason;
         }
       }
+      if (made && clickRef.current) clickerRef.current.click();
       const id = ++detections;
       const at = new Date().toLocaleTimeString(undefined, { hour12: false }) + `.${String(new Date().getMilliseconds()).padStart(3, '0').slice(0, 1)}`;
-      setLog((current) => [{ id, at, viewMove: outcome.move, made, reason, peak: outcome.peak, swing: outcome.swing, otherMoved: outcome.otherMoved, ms: outcome.ms }, ...current].slice(0, LOG_LENGTH));
+      const handsMade = outcome.double && outcome.move ? `${outcome.move.replace("'", '')}2` : outcome.move;
+      setLog((current) => [{ id, at, viewMove: handsMade, made, reason, peak: outcome.peak, swing: outcome.swing, otherMoved: outcome.otherMoved, ms: outcome.ms }, ...current].slice(0, LOG_LENGTH));
       setToast({
         id,
         made: made !== null,
-        text: made ? (made === outcome.move ? made : `${outcome.move} (the cube's ${made})`) : `No move: ${reason}`,
+        text: made ? (made === handsMade ? made : `${handsMade} (the cube's ${made})`) : `No move: ${reason}`,
       });
     };
 
@@ -432,11 +510,38 @@ export default function LabHandsPage() {
         turned: turned ? { degrees: turned.degrees, how: turned.axis ? describeAxis(turned.axis) : '' } : null,
         wobble: wobble.summary(now),
         twistPhase: pipe.twist.phase,
+        preview: previewSeen,
+        calibrating: calibratingRef.current
+          ? {
+              ask: calibratingRef.current.step === 'done' ? '' : CALIBRATION_STEPS[calibratingRef.current.step].ask,
+              progress: calibrationProgress(calibratingRef.current, now),
+            }
+          : null,
         twist: twistSeen,
         recorded: recorderRef.current.seconds(),
       });
     }, READOUT_MS);
     run.stops.push(() => window.clearInterval(readouts));
+  };
+
+  /** Start the setup (the camera must be on). */
+  const calibrate = () => {
+    calibratingRef.current = startCalibration(performance.now());
+    setCalibrationNotes([]);
+  };
+  const useDefaults = () => {
+    calibratingRef.current = null;
+    saveCalibration(null);
+    setCalibration(null);
+    setCalibrationNotes([]);
+    gripRef.current = calibratedGrip(null);
+    setTwistSettings((current) => calibratedTwist(null, current));
+  };
+  const setClick = (on: boolean) => {
+    // Switching it on is a click, which lets the browser start the audio.
+    if (on) clickerRef.current.prepare();
+    setClickState(on);
+    saveClick(on);
   };
 
   const straighten = () => {
@@ -528,10 +633,26 @@ export default function LabHandsPage() {
           <video ref={videoRef} muted playsInline />
           <canvas ref={canvasRef} />
           {!running && <p className="hands-stage-empty">The camera is off.</p>}
+          {readout?.calibrating && (
+            <div className="hands-calibrating" role="status" data-stat="calibrating">
+              <p>{readout.calibrating.ask}</p>
+              <div className="hands-calibrating-bar">
+                <span style={{ width: `${Math.round(readout.calibrating.progress * 100)}%` }} />
+              </div>
+              <button type="button" className="button small" onClick={() => (calibratingRef.current = null)}>
+                Stop
+              </button>
+            </div>
+          )}
         </div>
         <div className="hands-cube-column">
           <div className="hands-cube">
             <Cube3D ref={cubeRef} state={cube.state} transition={cube.transition} />
+            {running && readout && (
+              <p className={`hands-ready ${READY_SAYS[readout.twistPhase].kind}`} data-stat="ready">
+                {READY_SAYS[readout.twistPhase].text}
+              </p>
+            )}
             {toast && (
               <p className={`hands-toast${toast.made ? '' : ' refused'}`} role="status" data-stat="toast" key={toast.id}>
                 {toast.text}
@@ -577,6 +698,37 @@ export default function LabHandsPage() {
               <input type="checkbox" checked={feel.snap} onChange={(event) => setFeel({ ...feel, snap: event.target.checked })} /> Snap straight
               when you let go
             </label>
+            <label>
+              <input type="checkbox" checked={click} onChange={(event) => setClick(event.target.checked)} /> A soft click when a move lands
+            </label>
+          </fieldset>
+          <fieldset className="hands-feel" data-stat="calibration">
+            <legend>Fitted to your hands</legend>
+            {calibration ? (
+              <p className="hands-feel-note">
+                Calibrated {new Date(calibration.at).toLocaleString()}: grips at curl {calibration.enterCurl}, lets go at {calibration.exitCurl} (your open
+                hand {calibration.measured.openCurl ?? '–'}, your grip {calibration.measured.gripCurl ?? '–'}); a twist counts at {calibration.twistDegrees}°
+                (your twists {calibration.measured.peakR}° and {calibration.measured.peakRPrime}°).
+              </p>
+            ) : (
+              <p className="hands-feel-note">Not calibrated: the defaults are used (grips at curl {GRIP.enterCurl}, a twist counts at 60°).</p>
+            )}
+            {calibrationNotes.map((note) => (
+              <p key={note} className="hands-feel-note">
+                {note}
+              </p>
+            ))}
+            <div className="hands-cube-buttons">
+              <button type="button" className="button small" onClick={calibrate} disabled={!running || !!readout?.calibrating}>
+                {calibration ? 'Recalibrate' : 'Calibrate (15 s)'}
+              </button>
+              {calibration && (
+                <button type="button" className="button small" onClick={useDefaults}>
+                  Use the defaults
+                </button>
+              )}
+            </div>
+            {!running && <p className="hands-feel-note">Turn the camera on first.</p>}
           </fieldset>
         </div>
       </div>
@@ -587,7 +739,9 @@ export default function LabHandsPage() {
 
       <dl className="hands-readout">
         <div>
-          <dt>Left hand (as you see your own hands; grips at curl {GRIP.enterCurl} or more, lets go at {GRIP.exitCurl} or less)</dt>
+          <dt>
+            Left hand (as you see your own hands; grips at curl {gripRef.current.enterCurl} or more, lets go at {gripRef.current.exitCurl} or less)
+          </dt>
           <dd data-stat="grip-left">{readout ? gripText(readout.grips.Left) : '–'}</dd>
         </div>
         <div>
@@ -649,6 +803,7 @@ export default function LabHandsPage() {
         onSettings={setTwistSettings}
         log={log}
         recorded={readout?.recorded ?? 0}
+        preview={readout?.preview ?? 0}
         onSave={saveRecording}
       />
     </div>

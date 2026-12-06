@@ -432,6 +432,52 @@ The owner's answer to the M2 report (2026-12-05), as written:
 > repository. Keep starting each report with the 3-sentence plain-language
 > summary.
 
+The owner's answer to the report on M2.5, first part (2026-12-05), as
+written:
+
+> R/R' twisting does not work on my real camera, on any axis: both hands
+> gripping, right hand twisting, no move. Rotation with one hand works well,
+> so the wrist itself is tracked fine.
+>
+> Decision: hand roles, with this design (it replaces the pinch idea).
+>
+> 1. Commit M2.5 part 1 as it is, with a note in the plan that M2's two-hand
+>    twist rule fails on my real camera. Push it.
+> 2. Short diagnosis (don't spend long): replay my saved hand-data files
+>    through the M2 detector and tell me in plain language which condition
+>    blocked my twists, and whether it could affect the design below.
+>
+> ## Design
+> - Left hand = rotator. While it grips, the whole cube follows its wrist
+>   (palm orientation only, no fingers). Open hand = the cube stays.
+> - Right hand = layer hand. It never rotates the whole cube.
+>   - It is "on the cube" when the middle, ring and pinky fingers are curled
+>     (grip measured from those three only, with a margin), so the thumb and
+>     index stay free.
+>   - Wrist roll past the threshold while on the cube: R (top of the hand
+>     away from me) or R' (toward me); on to about 180° = R2.
+>   - Index flick relative to the palm: pushing left = U, pulling back
+>     right = U'. Detect it as a fast movement of the index fingertip
+>     measured in the hand's own frame, so a wrist roll never counts as a
+>     flick and a flick never counts as a roll.
+> - Keep: view-relative moves (24 orientations), toast, undo, cooldown,
+>   ready indicator, click sound, calibration (add the right hand's grip and
+>   one flick each way), and a "Swap hands" switch for left-handed users.
+> - Remove the two-hand twist rule from the layer-turn path.
+>
+> ## Build in three parts, stop after each for my camera test
+> Part A: hand roles + R/R' from the right wrist. Show each hand's role and
+> state on /lab/hands. Measure with stand-in hands AND my saved hand data.
+> Camera checklist with a 40-turn count.
+> Part B: U/U' from the index flick. Show the index motion relative to the
+> palm on the page so I can see what the detector sees. Same targets. If
+> flicks prove unreliable on my camera, propose a fallback for U.
+> Part C: the renderer change you proposed (previewLayer, highlightLayer) is
+> approved for this part: live layer during the wrist roll, highlight when a
+> move lands, with the pixel-for-pixel check.
+>
+> Keep starting each report with the 3-sentence plain-language summary.
+
 ## 2. Decisions
 
 - **Branch.** `hand-mode`, from `stage-3` after the optimization commit
@@ -577,6 +623,31 @@ The owner's answer to the M2 report (2026-12-05), as written:
   keys (face letters, 2, Backspace) and hand mode all call it. Undo:
   Backspace or the Undo button. On Problem 6 (M4), hand mode will call that
   page's own session instead.
+- **Turns in a row, and R2** (M2.5). After a move (or a twist that did not
+  count), once the hand is back within 25 degrees and the cooldown has passed,
+  the detector is ready again at once, from the same starting point: both
+  hands kept their grip, so there is no new wait to be quiet (that wait stays
+  for a fresh grip, where it stops a change of hands from starting a twist).
+  The wait after gripping is now 100 ms (was 200) and the cooldown 100 ms
+  (was 300). So R then R' is one swing of the wrist through the middle. A
+  twist that goes on the same way to 150 degrees within a second of its start
+  makes the move a half turn: R2, one move, the same way the key "2" does on
+  any page.
+- **Calibration** (M2.5, `calibration.ts`): open hands (2.5 s), grip (3 s),
+  one R and one R' (5 s at most each). The grip's limits are set between the
+  user's open and gripping curl (at 60% and 35% of the way), the twist that
+  counts at 70% of their smaller twist (kept within 40 to 75 degrees).
+  Whatever cannot be measured well enough keeps its default, and the page
+  says why. Kept in the browser (`cubecode.handmode.calibration.v1`, through
+  the storage module), with "Recalibrate" and "Use the defaults".
+- **Feedback** (M2.5): a small "ready" indicator by the cube (grip with both
+  hands / hold still / ready / twisting / bring the hand back), and a soft
+  click when a move lands (made by the browser, no sound file; off by
+  default; the switch is remembered).
+- **The live layer and the layer highlight** (M2.5) need a change to the 3x3
+  renderer: proposed to the owner first, as setView was, and not made until
+  approved. Until then the detector's live-layer angle is shown in the
+  panel.
 - **The layer highlight** the spec asks for with each move is not built: it
   needs another change to the 3x3 renderer, which the owner approves first.
   Each move shows its notation over the cube for 1.4 s, and the renderer
@@ -611,7 +682,10 @@ src/handmode/
   view.ts            the cube following the hands, with sensitivity, dead zone
                      and snap (pure)
   feel.ts            sensitivity, acceleration and snapping; kept in the browser
-  twist.ts           layer turns from a twist of the right hand: R and R' (pure)
+  twist.ts           layer turns from a twist of the right hand: R, R', R2; the
+                     live layer's angle (pure)
+  calibration.ts     the 15-second setup; kept in the browser
+  sound.ts           the soft click when a move lands
   moves.ts           view-relative moves to the engine's (pure)
   pipeline.ts        one tracked frame through all of it, as the page runs it (pure)
   freeCube.ts        the lab page's cube: one entry point for every move, undo
@@ -1109,3 +1183,65 @@ M1.6's own commit.
   (4.7 s); `npm run build` passes; the first page of a normal build is
   unchanged (245.09 kB). A hand-mode build: the lab page 37.0 kB (13.4 kB
   gzipped). The fixtures are 40 kB.
+
+### 2026-12-05 – Pushed to GitHub
+
+The repository already had a remote: `github.com/callmeUmar/CubicsCode`,
+private, so no new one was made. The whole history was checked first: no
+key or token, no `.env` file, nothing near 50 MB (the largest file is the
+7.46 MB model), and no hand photos (the test photos only ever sat in a
+scratch folder outside the project); the only images are three of the
+owner's own in `CubeChallanges/`, already on GitHub. `.gitignore` gained
+logs, `.env` files, coverage and Claude Code's local settings (`64e8c8a`).
+Pushed `stage-3` (a fast-forward to `acdc232`) and `hand-mode` (new).
+`main` on GitHub was already ahead (the owner merged stage-3 there), so
+nothing was pushed to it; `stage-2` was left alone.
+
+### 2026-12-05 – M2.5, first part: feel, without the renderer change (committed 2026-12-05)
+
+Committed as it was, at the owner's word, with this note: **M2's two-hand
+twist rule fails on the owner's real camera.** With both hands gripping and
+the right hand twisting, no move was made, about any axis, while turning the
+cube with one hand worked well (so the wrist itself is tracked). The owner
+chose hand roles instead (section 1, 2026-12-05): the left hand turns the
+cube, the right hand turns layers. The renderer change proposed here is
+approved for the third part of that work.
+
+- Built: turns in a row and R2, calibration, the "ready" indicator and the
+  click (section 2). The detector also gives the live layer's angle (it
+  follows the wrist from 8 degrees; springs back when a twist does not count;
+  after a move only the part beyond its quarter turn): shown in the panel
+  until the renderer can show it.
+- Proposed, not made: the change to the 3x3 renderer for the live layer and
+  the highlight (in the report; it type-checks on a copy of the code outside
+  the project).
+- The wait after gripping and the cooldown, chosen on the bench (the page's
+  own step, stand-in hands, shake 2 mm): with direct re-arming, no false move
+  in 4.7 minutes of hands doing other things at any of cooldown 200, 150,
+  100, 50 ms and wait 120, 60 ms; R R' R R' counted right down to a half
+  swing of 0.27 s with a cooldown of 150 or less (0.5 s with 300); 0.2 s
+  never. Set to 100 and 100, keeping a margin.
+- Results with the new values (as M2's bench): every twist of 80 degrees or
+  more counted (clean and untidy, 0.2 to 0.8 s, at 2 and 3 mm), 70 degrees
+  often missed as before, never the wrong way, never two moves for one; no
+  false move in 4.7 minutes; a move a median of 33 to 67 ms after the hand
+  passes 60 degrees. R R' R R', R R, R2 and "120 is still just R" right at
+  every speed down to 0.27 s a half swing (R R', R2 and 120 also at 0.2 s).
+- The lab page end to end (dev server, a stand-in tracker worker): the
+  setup ran its four steps with their instructions and kept grips at 0.5,
+  lets go at 0.29, a twist counts at 51 (the stand-in hands twisted 76 and
+  73); its own twists made no move. Then R, R2 (one twist of 180), and a
+  quick R R': "4 moves: R R2 R R'", notices R, R2, R, R', the ready indicator
+  through its steps, the live-layer angle up to 46 degrees before a move.
+  The click's switch was kept in the browser.
+- Tests: 17 more hand-mode tests (192 in all): turns in a row, R2, the live
+  layer's angle (4), calibration (10), the grip's limits passed through.
+  Edited: the cooldown test (a quick second twist now counts by design; it
+  now checks that a long cooldown still stops it). 10 deliberate breakages:
+  7 caught at once; 3 (the twist threshold from the larger twist; curls kept
+  from the whole step; the calibrated grip not passed on) after a test for
+  each was added.
+- Checks: `npm test` 1,539 passed in 73 files; the 26 Stage 2 test files 588
+  passed; `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83
+  (4.7 s); `npm run build` passes; the first page of a normal build is
+  unchanged (245.09 kB).

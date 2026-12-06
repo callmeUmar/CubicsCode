@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { GRIP } from './config';
 import type { Feel } from './feel';
 import { START, stepHands, type HandsState, type Mode } from './pipeline';
 import { IDENTITY, STRAIGHT_TURNS, angleBetween, angleOf, rotate } from './quat';
@@ -258,5 +259,16 @@ describe('the feel with one hand', () => {
       const code = readFileSync(join(__dirname, file), 'utf8');
       expect(code, file).not.toMatch(/from '\.\.\/(engine|session)/);
     }
+  });
+
+  it('uses the grip\'s limits it is given (from calibration): a curl that grips by default does not under stricter ones', () => {
+    const frames = new Script().set('Right', { turn: NO_TURN, curl: 0.6 }).hold(10).frames;
+    const gripsWith = (grip?: typeof GRIP) => {
+      let state = START;
+      for (const frame of frames) state = stepHands(state, frame, { smooth: false, feel: ONE, camera: IDENTITY, grip }).state;
+      return state.hands.Right.grip.gripping;
+    };
+    expect(gripsWith()).toBe(true);
+    expect(gripsWith({ ...GRIP, enterCurl: 0.9, exitCurl: 0.7 })).toBe(false);
   });
 });

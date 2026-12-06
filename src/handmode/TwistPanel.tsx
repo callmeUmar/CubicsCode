@@ -5,15 +5,15 @@
  * hand data (landmarks only) as a file.
  */
 import { TWIST, type TwistSettings } from './config';
-import type { TwistFeatures, TwistPhase, ViewMove } from './twist';
+import type { TwistFeatures, TwistPhase } from './twist';
 
 /** One twist, counted or not, as the page logs it. */
 export interface Detection {
   readonly id: number;
   /** Clock time, for matching against what the user did. */
   readonly at: string;
-  /** The view-relative move the hands made, or null if the twist did not count. */
-  readonly viewMove: ViewMove | null;
+  /** The view-relative move the hands made (R, R', R2, R'2), or null if the twist did not count. */
+  readonly viewMove: string | null;
   /** The engine's move made, if any. */
   readonly made: string | null;
   /** Why no move was made, if none was. */
@@ -33,6 +33,8 @@ const FIELDS: readonly { readonly key: keyof TwistSettings; readonly label: stri
   { key: 'otherShare', label: '...and at most this share of the twist', unit: '' },
   { key: 'returnDegrees', label: 'Back within (before the next)', unit: '°' },
   { key: 'cooldownMs', label: 'Cooldown after a move', unit: 'ms' },
+  { key: 'doubleDegrees', label: 'Twist on to this for R2', unit: '°' },
+  { key: 'maxDoubleMs', label: '...within (from the start)', unit: 'ms' },
   { key: 'armMs', label: 'Both hands quiet first', unit: 'ms' },
   { key: 'quietSpeed', label: '"Quiet": turning relative to each other slower than', unit: '°/s' },
 ];
@@ -55,9 +57,11 @@ interface Props {
   readonly log: readonly Detection[];
   readonly recorded: number;
   readonly onSave: () => void;
+  /** The live layer: how far the right layer would be shown turned (degrees). */
+  readonly preview: number;
 }
 
-export function TwistPanel({ phase, features, settings, onSettings, log, recorded, onSave }: Props) {
+export function TwistPanel({ phase, features, settings, onSettings, log, recorded, onSave, preview }: Props) {
   return (
     <details className="hands-panel" open>
       <summary>Layer turns: what the detector sees</summary>
@@ -77,6 +81,10 @@ export function TwistPanel({ phase, features, settings, onSettings, log, recorde
         <div>
           <dt>Left hand's turn during the twist (at most {settings.otherMaxDegrees}°)</dt>
           <dd data-stat="other">{features ? `${n(features.otherMoved)}°` : '–'}</dd>
+        </div>
+        <div>
+          <dt>Live layer (the right layer shown turned along; on the cube once the renderer change is approved)</dt>
+          <dd data-stat="preview">{n(preview)}°</dd>
         </div>
         <div>
           <dt>Hands turning relative to each other</dt>

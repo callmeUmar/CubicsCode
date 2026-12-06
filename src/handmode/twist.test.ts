@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TWIST } from './config';
 import { handRotation } from './grip';
 import { IMAGE, NO_TURN, aboutX, aboutY, aboutZ, compose, syntheticHand, type Matrix } from './testing/syntheticHands';
-import { IDLE, stepTwist, type TwistOutcome, type TwistState } from './twist';
+import { IDLE, PREVIEW_MIN_DEGREES, layerPreview, stepTwist, type TwistFeatures, type TwistOutcome, type TwistState } from './twist';
 
 const FRAME = 1000 / 30;
 const handFrame = (side: 'Left' | 'Right', turn: Matrix) =>
@@ -112,12 +112,32 @@ describe('layer turns from a twist of the right hand', () => {
   });
 
   it('no move within the cooldown, even if the hand comes back and twists again at once', () => {
+    // R, back in 0.1 s, and R again at once: the second twist passes 60 degrees about 0.3 s after the first.
     const quick: Step[] = [...still(12), ...roll(0, 90, 6), ...roll(90, 0, 3), ...roll(0, 90, 6), ...still(5, NO_TURN, aboutX(90))];
-    expect(run(quick).moves).toEqual(['R']);
-    // With no cooldown, no wait to arm and no need to be quiet first, the second one would count.
-    expect(run(quick, { ...TWIST, cooldownMs: 0, armMs: 0, quietSpeed: 1e6 }).moves).toEqual(['R', 'R']);
-    // The cooldown alone stops it too.
-    expect(run(quick, { ...TWIST, armMs: 0, quietSpeed: 1e6 }).moves).toEqual(['R']);
+    expect(run(quick, { ...TWIST, cooldownMs: 400 }).moves).toEqual(['R']);
+    expect(run(quick, { ...TWIST, cooldownMs: 0 }).moves).toEqual(['R', 'R']);
+  });
+
+  it('turns in a row (M2.5): once the hand is back, the next twist counts at once, with no new wait while both hands keep their grip', () => {
+    const quick: Step[] = [...still(12), ...roll(0, 90, 6), ...roll(90, 0, 3), ...roll(0, 90, 6), ...still(5, NO_TURN, aboutX(90))];
+    expect(run(quick).moves).toEqual(['R', 'R']);
+    // R, then straight on through the middle to R': one swing of the wrist, two moves.
+    expect(run([...still(12), ...roll(0, 90, 6), ...roll(90, -90, 9), ...still(5, NO_TURN, aboutX(-90))]).moves).toEqual(['R', "R'"]);
+  });
+
+  it('a twist on, the same way, to about 180 degrees is one half turn: R2', () => {
+    const { outcomes } = run([...still(12), ...roll(0, 180, 12), ...still(5, NO_TURN, aboutX(180))]);
+    expect(outcomes.map((o) => [o.move, o.double ?? false])).toEqual([
+      ['R', false],
+      ['R', true],
+    ]);
+    expect(run([...still(12), ...roll(0, -180, 12), ...still(5, NO_TURN, aboutX(-180))]).outcomes.map((o) => [o.move, o.double ?? false])).toEqual([
+      ["R'", false],
+      ["R'", true],
+    ]);
+    // 120 degrees is still a plain R; and a half turn made too slowly stays one.
+    expect(run([...still(12), ...roll(0, 120, 9), ...still(5, NO_TURN, aboutX(120))]).outcomes.map((o) => o.double ?? false)).toEqual([false]);
+    expect(run([...still(12), ...roll(0, 180, 12), ...still(5, NO_TURN, aboutX(180))], { ...TWIST, maxDoubleMs: 200 }).outcomes.map((o) => o.double ?? false)).toEqual([false]);
   });
 
   it('a hand still settling when both grip (a change of hands) is not quiet, so it cannot start a twist', () => {
@@ -142,5 +162,45 @@ describe('layer turns from a twist of the right hand', () => {
     const { outcomes, phases } = run(steps);
     expect(outcomes).toEqual([]);
     expect(phases).not.toContain('twisting');
+  });
+});
+
+describe('the live layer: how far to show it turned', () => {
+  const seen = (twist: number): TwistFeatures => ({ twist, swing: 0, otherMoved: 0, relativeSpeed: 0 });
+  const at = (patch: Partial<TwistState>): TwistState => ({ ...IDLE, ...patch });
+
+  it('follows the wrist while it twists, from a few degrees on (shake below that leaves it still)', () => {
+    expect(layerPreview(at({ phase: 'ready' }), seen(PREVIEW_MIN_DEGREES - 1))).toBe(0);
+    expect(layerPreview(at({ phase: 'ready' }), seen(12))).toBe(12);
+    expect(layerPreview(at({ phase: 'twisting' }), seen(45))).toBe(45);
+    expect(layerPreview(at({ phase: 'twisting' }), seen(-45))).toBe(-45);
+  });
+
+  it('after a move, shows only the part beyond its quarter (or half) turn; nothing once the hand is back', () => {
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(70))).toBe(0);
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(120))).toBe(30);
+    expect(layerPreview(at({ phase: 'returning', fired: -1 }), seen(-120))).toBe(-30);
+    expect(layerPreview(at({ phase: 'returning', fired: 1, doubled: true }), seen(200))).toBe(20);
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(10))).toBe(0);
+  });
+
+  it('springs back when a twist ends without a move, and shows nothing while not twisting', () => {
+    expect(layerPreview(at({ phase: 'returning', fired: 0 }), seen(45))).toBe(0);
+    expect(layerPreview(at({ phase: 'arming' }), seen(45))).toBe(0);
+    expect(layerPreview(at({ phase: 'ready' }), null)).toBe(0);
+  });
+
+  it('over a whole twist: rises with the wrist, then holds at 0 once the move is made, until the next', () => {
+    let state: TwistState = IDLE;
+    const shown: number[] = [];
+    for (const [i, [l, r]] of [...still(12), ...roll(0, 90, 9), ...still(3, NO_TURN, aboutX(90))].entries()) {
+      const result = stepTwist(state, { t: i * FRAME, left: handFrame('Left', l!), right: handFrame('Right', r!) });
+      state = result.state;
+      shown.push(layerPreview(state, result.features));
+    }
+    const twisting = shown.slice(12);
+    expect(Math.max(...twisting)).toBeGreaterThan(40);
+    expect(Math.max(...twisting)).toBeLessThan(TWIST.twistDegrees);
+    expect(twisting.slice(-3)).toEqual([0, 0, 0]);
   });
 });

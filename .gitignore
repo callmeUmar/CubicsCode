@@ -2,3 +2,12 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Logs, secrets and local scratch: never shared
+*.log
+.env
+.env.*
+!.env.example
+coverage
+*.tsbuildinfo
+.claude/settings.local.json

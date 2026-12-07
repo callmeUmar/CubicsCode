@@ -1,15 +1,15 @@
 {
  "format": "cubecode-hands-script-1",
- "description": "Both hands grip and keep still; the right hand rolls its top away from the user (towards the screen) 90 degrees in 0.3 s, holds, and rolls back. One R; the way back is not a move.",
+ "description": "The left hand grips the cube; the right hand is on it (middle, ring and little fingers curled, index free) and rolls its top away from the user (towards the screen) 90 degrees in 0.3 s, holds, and rolls back. One R; the way back is not a move.",
  "expected": [
   "R"
  ],
  "steps": [
   {
-   "grip": "Right"
+   "grip": "Left"
   },
   {
-   "grip": "Left"
+   "onCube": "Right"
   },
   {
    "hold": 15

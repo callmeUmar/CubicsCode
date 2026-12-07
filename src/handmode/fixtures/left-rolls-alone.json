@@ -1,0 +1,24 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "The right hand is off the cube (open); the left hand grips and rolls quickly, top away, 90 degrees, as the right hand would for R. The cube turns with the left hand; no move.",
+ "expected": [],
+ "neverTwisting": true,
+ "cubeTurns": true,
+ "steps": [
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 9
+  },
+  {
+   "hold": 15
+  }
+ ]
+}

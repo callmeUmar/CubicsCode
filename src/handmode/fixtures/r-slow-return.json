@@ -1,15 +1,15 @@
 {
  "format": "cubecode-hands-script-1",
- "description": "An R, then the hand brought back slowly (90 degrees over 3 seconds) while still gripping: no second move, and the whole cube does not turn with the hand on its way back.",
+ "description": "An R, then the hand brought back slowly (90 degrees over 3 seconds) while still on the cube: no second move, and the whole cube does not turn.",
  "expected": [
   "R"
  ],
  "steps": [
   {
-   "grip": "Right"
+   "grip": "Left"
   },
   {
-   "grip": "Left"
+   "onCube": "Right"
   },
   {
    "hold": 15

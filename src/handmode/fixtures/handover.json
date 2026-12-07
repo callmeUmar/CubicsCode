@@ -1,20 +1,42 @@
 {
  "format": "cubecode-hands-script-1",
- "description": "Hand over hand, four strokes, as a real cube is turned: each hand turns, the other grips, the first lets go and comes back. The hand that has just turned is still settling as the other grips (the false \"layer turn?\" of M1.6). No move; nothing even starts.",
+ "description": "Hand over hand with the left hand, four strokes about the left-right axis (top away), as a real cube is tipped over: grip, turn, let go, come back open. The right hand stays on the cube. The cube turns; no move.",
  "expected": [],
  "neverTwisting": true,
+ "cubeTurns": true,
  "steps": [
   {
-   "grip": "Right"
+   "onCube": "Right"
+  },
+  {
+   "hold": 10
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "open": "Left"
   },
   {
    "hold": 8
   },
   {
-   "turn": "Right",
-   "axis": "z",
+   "turn": "Left",
+   "axis": "x",
    "degrees": -30,
-   "frames": 10
+   "frames": 4
   },
   {
    "hold": 3
@@ -26,34 +48,13 @@
    "hold": 6
   },
   {
-   "open": "Right"
-  },
-  {
-   "hold": 8
-  },
-  {
-   "turn": "Right",
-   "axis": "z",
-   "degrees": 30,
-   "frames": 3
-  },
-  {
-   "hold": 3
-  },
-  {
    "turn": "Left",
-   "axis": "z",
-   "degrees": -30,
+   "axis": "x",
+   "degrees": 30,
    "frames": 10
   },
   {
    "hold": 3
-  },
-  {
-   "grip": "Right"
-  },
-  {
-   "hold": 6
   },
   {
    "open": "Left"
@@ -63,18 +64,9 @@
   },
   {
    "turn": "Left",
-   "axis": "z",
-   "degrees": 30,
-   "frames": 3
-  },
-  {
-   "hold": 3
-  },
-  {
-   "turn": "Right",
-   "axis": "z",
+   "axis": "x",
    "degrees": -30,
-   "frames": 10
+   "frames": 4
   },
   {
    "hold": 3
@@ -86,34 +78,13 @@
    "hold": 6
   },
   {
-   "open": "Right"
-  },
-  {
-   "hold": 8
-  },
-  {
-   "turn": "Right",
-   "axis": "z",
-   "degrees": 30,
-   "frames": 3
-  },
-  {
-   "hold": 3
-  },
-  {
    "turn": "Left",
-   "axis": "z",
-   "degrees": -30,
+   "axis": "x",
+   "degrees": 30,
    "frames": 10
   },
   {
    "hold": 3
-  },
-  {
-   "grip": "Right"
-  },
-  {
-   "hold": 6
   },
   {
    "open": "Left"
@@ -123,9 +94,39 @@
   },
   {
    "turn": "Left",
-   "axis": "z",
+   "axis": "x",
+   "degrees": -30,
+   "frames": 4
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
    "degrees": 30,
-   "frames": 3
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": -30,
+   "frames": 4
   },
   {
    "hold": 3

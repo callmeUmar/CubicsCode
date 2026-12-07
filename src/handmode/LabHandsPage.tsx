@@ -27,6 +27,7 @@ import { GRIP, type GripSettings, type TwistSettings } from './config';
 import {
   CALIBRATION_STEPS,
   calibratedGrip,
+  calibratedLayerGrip,
   calibratedTwist,
   calibrationProgress,
   calibrationResult,
@@ -41,7 +42,8 @@ import { drawHands } from './drawHands';
 import { loadFeel, positionOf, saveFeel, sensitivityAt, type Feel } from './feel';
 import { useFreeCube } from './freeCube';
 import { engineMove } from './moves';
-import { START, stepHands, type HandsState, type Mode } from './pipeline';
+import { START, stepHands, type HandsState, type Roles } from './pipeline';
+import { loadSwapped, rolesFor, saveSwapped } from './roles';
 import { IDENTITY, angleBetween, type Quat } from './quat';
 import { DurationMeter, RateMeter } from './rate';
 import { HandsRecorder } from './recorder';
@@ -92,7 +94,8 @@ interface Readout {
   readonly pageFps: number;
   readonly pageMs: Summary;
   readonly hands: string;
-  readonly mode: Mode;
+  /** The cube follows the rotating hand now. */
+  readonly rotating: boolean;
   readonly grips: Readonly<Record<'Left' | 'Right', GripReadout>>;
   /** Since the hold began, on screen. */
   readonly turned: { readonly degrees: number; readonly how: string } | null;
@@ -107,14 +110,19 @@ interface Readout {
   readonly calibrating: { readonly ask: string; readonly progress: number } | null;
 }
 
-/** The detector's step, as the small indicator by the cube says it. */
-const READY_SAYS: Record<TwistPhase, { readonly text: string; readonly kind: string }> = {
-  idle: { text: 'Grip with both hands to turn a layer', kind: 'idle' },
-  arming: { text: 'Hold still a moment…', kind: 'idle' },
-  ready: { text: 'Ready: twist the right hand', kind: 'ready' },
-  twisting: { text: 'Twisting…', kind: 'twisting' },
-  returning: { text: 'Bring the hand back', kind: 'idle' },
-};
+/** The detector's step, as the small indicator by the cube says it (`hand`: the layer hand, "right" or "left"). */
+const readySays = (phase: TwistPhase, hand: string): { readonly text: string; readonly kind: string } =>
+  ({
+    idle: { text: `Curl three fingers of your ${hand} hand on the cube to turn a layer`, kind: 'idle' },
+    arming: { text: 'Hold it still a moment…', kind: 'idle' },
+    ready: { text: `Ready: roll your ${hand} wrist`, kind: 'ready' },
+    twisting: { text: 'Rolling…', kind: 'twisting' },
+    returning: { text: 'Bring the hand back', kind: 'idle' },
+  })[phase];
+
+/** A setup instruction written for the usual roles, with left and right swapped when the hands are. */
+const forHands = (text: string, swapped: boolean) =>
+  swapped ? text.replace(/\b(Left|left|Right|right)\b/g, (w) => ({ Left: 'Right', left: 'right', Right: 'Left', right: 'left' })[w as 'Left']) : text;
 
 /** What the page says briefly after a twist: the move made, or why none was. */
 interface Toast {
@@ -173,6 +181,10 @@ export default function LabHandsPage() {
   /** The setup, while it runs (stepped with every tracked frame). */
   const calibratingRef = useRef<CalibrationState | null>(null);
   const gripRef = useRef<GripSettings>(calibratedGrip(calibration));
+  const layerGripRef = useRef<GripSettings>(calibratedLayerGrip(calibration));
+  const [swapped, setSwappedState] = useState(() => loadSwapped());
+  const rolesRef = useRef<Roles>(rolesFor(swapped));
+  rolesRef.current = rolesFor(swapped);
   const [twistSettings, setTwistSettings] = useState<TwistSettings>(() => calibratedTwist(calibration));
   const [click, setClickState] = useState(() => loadClick());
   const clickRef = useRef(click);
@@ -343,6 +355,8 @@ export default function LabHandsPage() {
     const wobble = new DurationMeter();
     /** Smoothing and the hold start afresh with each run; the cube's view carries over (viewRef). */
     let pipe: HandsState = START;
+    /** The roles the state was built with: after "Swap hands", the grips and the roll start afresh. */
+    let rolesSeen = rolesRef.current;
     let twistSeen: TwistFeatures | null = null;
     let previewSeen = 0;
     /** The engine's move the current twist made, for a half turn to double. */
@@ -367,12 +381,18 @@ export default function LabHandsPage() {
       trackTime.add(result.trackMs, before);
       roundTrip.add(result.roundTripMs, before);
       const previous = viewRef.current;
+      if (rolesRef.current !== rolesSeen) {
+        pipe = START;
+        rolesSeen = rolesRef.current;
+      }
       const stepped = stepHands({ ...pipe, view: previous }, result.frame, {
         smooth: smoothRef.current,
         feel: feelRef.current,
         camera: cubeRef.current?.cameraRotation() ?? IDENTITY,
         twist: twistSettingsRef.current,
         grip: gripRef.current,
+        layerGrip: layerGripRef.current,
+        roles: rolesRef.current,
       });
       pipe = stepped.state;
       viewRef.current = pipe.view;
@@ -383,7 +403,7 @@ export default function LabHandsPage() {
       twistSeen = stepped.twist;
       previewSeen = stepped.preview;
       recorderRef.current.add(result.frame);
-      if (calibratingRef.current) onCalibrating(stepped.state, stepped.twist?.twist ?? null, frame.t);
+      if (calibratingRef.current) onCalibrating(stepped.state, stepped.twist?.twist ?? null, stepped.twist?.swing ?? null, frame.t);
       else if (stepped.outcome) onTwist(stepped.outcome);
       hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
       drawHands(ctx, frame, tracker.bones, mirroredRef.current);
@@ -396,12 +416,17 @@ export default function LabHandsPage() {
     };
 
     /** One frame of the setup; at its end, the limits it found are kept and used. */
-    const onCalibrating = (state: HandsState, twist: number | null, t: number) => {
+    const onCalibrating = (state: HandsState, twist: number | null, swing: number | null, t: number) => {
       const before = calibratingRef.current!;
-      const now = stepCalibration(before, { t, curls: { Left: state.hands.Left.grip.curl, Right: state.hands.Right.grip.curl }, twist });
+      const roles = rolesRef.current;
+      const now = stepCalibration(before, { t, rotatorCurl: state.grips[roles.rotator].curl, layerCurl: state.grips[roles.layer].curl, twist, swing });
       calibratingRef.current = now;
-      // From the twists on, the user's own grip counts, so that their grip is seen as one.
-      if (before.step === 'grip' && now.step !== 'grip') gripRef.current = calibratedGrip(calibrationResult(now).calibration);
+      // From the rolls on, the user's own grips count, so that their hand on the cube is seen as on it.
+      if (before.step === 'grip' && now.step !== 'grip') {
+        const provisional = calibrationResult(now).calibration;
+        gripRef.current = calibratedGrip(provisional);
+        layerGripRef.current = calibratedLayerGrip(provisional);
+      }
       if (now.step === 'done') {
         const { calibration: found, notes } = calibrationResult(now);
         calibratingRef.current = null;
@@ -409,7 +434,8 @@ export default function LabHandsPage() {
         setCalibration(found);
         setCalibrationNotes(notes);
         gripRef.current = calibratedGrip(found);
-        setTwistSettings((current) => ({ ...current, twistDegrees: found.twistDegrees }));
+        layerGripRef.current = calibratedLayerGrip(found);
+        setTwistSettings((current) => ({ ...current, twistDegrees: found.twistDegrees, swingMaxDegrees: found.swingMaxDegrees }));
       }
     };
 
@@ -441,7 +467,7 @@ export default function LabHandsPage() {
       const id = ++detections;
       const at = new Date().toLocaleTimeString(undefined, { hour12: false }) + `.${String(new Date().getMilliseconds()).padStart(3, '0').slice(0, 1)}`;
       const handsMade = outcome.double && outcome.move ? `${outcome.move.replace("'", '')}2` : outcome.move;
-      setLog((current) => [{ id, at, viewMove: handsMade, made, reason, peak: outcome.peak, swing: outcome.swing, otherMoved: outcome.otherMoved, ms: outcome.ms }, ...current].slice(0, LOG_LENGTH));
+      setLog((current) => [{ id, at, viewMove: handsMade, made, reason, peak: outcome.peak, swing: outcome.swing, ms: outcome.ms }, ...current].slice(0, LOG_LENGTH));
       setToast({
         id,
         made: made !== null,
@@ -502,10 +528,10 @@ export default function LabHandsPage() {
         pageFps: pageFrames.perSecond(now),
         pageMs: pageWork.summary(now),
         hands,
-        mode: pipe.mode,
+        rotating: pipe.rotating,
         grips: {
-          Left: { gripping: pipe.hands.Left.grip.gripping, changing: pipe.hands.Left.grip.changingSince !== null, curl: pipe.hands.Left.grip.curl },
-          Right: { gripping: pipe.hands.Right.grip.gripping, changing: pipe.hands.Right.grip.changingSince !== null, curl: pipe.hands.Right.grip.curl },
+          Left: { gripping: pipe.grips.Left.gripping, changing: pipe.grips.Left.changingSince !== null, curl: pipe.grips.Left.curl },
+          Right: { gripping: pipe.grips.Right.gripping, changing: pipe.grips.Right.changingSince !== null, curl: pipe.grips.Right.curl },
         },
         turned: turned ? { degrees: turned.degrees, how: turned.axis ? describeAxis(turned.axis) : '' } : null,
         wobble: wobble.summary(now),
@@ -513,7 +539,7 @@ export default function LabHandsPage() {
         preview: previewSeen,
         calibrating: calibratingRef.current
           ? {
-              ask: calibratingRef.current.step === 'done' ? '' : CALIBRATION_STEPS[calibratingRef.current.step].ask,
+              ask: calibratingRef.current.step === 'done' ? '' : forHands(CALIBRATION_STEPS[calibratingRef.current.step].ask, rolesRef.current.rotator === 'Right'),
               progress: calibrationProgress(calibratingRef.current, now),
             }
           : null,
@@ -535,7 +561,12 @@ export default function LabHandsPage() {
     setCalibration(null);
     setCalibrationNotes([]);
     gripRef.current = calibratedGrip(null);
+    layerGripRef.current = calibratedLayerGrip(null);
     setTwistSettings((current) => calibratedTwist(null, current));
+  };
+  const setSwapped = (next: boolean) => {
+    setSwappedState(next);
+    saveSwapped(next);
   };
   const setClick = (on: boolean) => {
     // Switching it on is a click, which lets the browser start the audio.
@@ -553,7 +584,8 @@ export default function LabHandsPage() {
 
   /** Save the last 30 seconds of hand data (landmarks only) as a file the user keeps. */
   const saveRecording = () => {
-    const data = recorderRef.current.take(`Recorded on /lab/hands, ${new Date().toISOString()}. Landmarks only.`);
+    const hands = swapped ? ' Hands swapped: the right hand turns the cube, the left turns layers.' : '';
+    const data = recorderRef.current.take(`Recorded on /lab/hands, ${new Date().toISOString()}. Landmarks only.${hands}`);
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -563,36 +595,45 @@ export default function LabHandsPage() {
   };
 
   const running = phase === 'running';
-  const mode = readout?.mode ?? 'none';
-  const following = mode === 'Left' || mode === 'Right' || mode === 'both';
+  const roles = rolesFor(swapped);
+  const rotatorName = roles.rotator.toLowerCase();
+  const layerName = roles.layer.toLowerCase();
+  const following = readout?.rotating ?? false;
+  const layerTurning = readout?.twistPhase === 'twisting' || readout?.twistPhase === 'returning';
+  const layerOn = readout ? readout.grips[roles.layer].gripping : false;
   const status = !running
     ? 'Camera off'
-    : mode === 'Left'
-      ? 'Turning with your left hand'
-      : mode === 'Right'
-        ? 'Turning with your right hand'
-        : mode === 'both'
-          ? 'Turning with both hands (twist the right hand for R or R\')'
-          : mode === 'twist'
-            ? readout?.twistPhase === 'returning'
-              ? 'Layer turn: bring the hand back (or let go) before the next'
-              : 'Layer turn: twisting…'
-            : mode === 'waits'
-              ? 'Both hands grip but move differently: the cube waits'
-              : 'Not gripping: curl your fingers round the cube to turn it';
-  const gripText = (grip: GripReadout | undefined) =>
-    !grip || grip.curl === null
-      ? 'not in view'
-      : `${grip.gripping ? (grip.changing ? 'letting go' : 'gripping') : grip.changing ? 'starting to grip' : 'open'} (curl ${fixed(grip.curl, 2)})`;
+    : readout?.twistPhase === 'twisting'
+      ? 'Layer turn: rolling…'
+      : readout?.twistPhase === 'returning'
+        ? 'Layer turn: bring the hand back (or take it off the cube) before the next'
+        : following
+          ? `Turning the cube with your ${rotatorName} hand${layerOn ? `; your ${layerName} hand is on the cube: roll its wrist to turn a layer` : ''}`
+          : layerOn
+            ? `${roles.layer} hand on the cube: roll its wrist for R (top away) or R' (top towards you)`
+            : `Grip with your ${rotatorName} hand to turn the cube; curl three fingers of your ${layerName} hand on it to turn layers`;
+  const gripText = (grip: GripReadout | undefined, side: 'Left' | 'Right') => {
+    const layerHand = side === roles.layer;
+    if (!grip || grip.curl === null) return 'not in view';
+    const on = layerHand ? 'on the cube' : 'gripping';
+    const off = layerHand ? 'off the cube' : 'open';
+    const word = grip.gripping ? (grip.changing ? `${on}, letting go` : on) : grip.changing ? `${off}, curling` : off;
+    return `${word} (curl ${fixed(grip.curl, 2)}${layerHand ? ', middle, ring and little fingers' : ''})`;
+  };
+  const roleOf = (side: 'Left' | 'Right') => (side === roles.rotator ? 'turns the cube' : 'turns layers');
+  const limitsOf = (side: 'Left' | 'Right') => {
+    const g = side === roles.rotator ? gripRef.current : layerGripRef.current;
+    return `on at curl ${g.enterCurl}, off at ${g.exitCurl}`;
+  };
 
   return (
     <div className="page hands-lab">
       <h1>Hands lab</h1>
       <p className="muted">
-        Hand mode prototype, milestone M2. Curl the fingers of one hand round the imaginary cube and the 3D cube turns with that hand; open it
-        and the cube stays (hand over hand, as with a real cube). Turning the cube this way is never a move. To turn the right layer, grip with
-        both hands, hold the left still and twist the right wrist: rolling the top of the hand away from you is R, towards you R'. Backspace or
-        Undo takes a move back. Development builds only.
+        Hand mode prototype, hand roles (M2.5). Your {rotatorName} hand turns the cube: while it grips, the cube follows its wrist; open it and the
+        cube stays. Your {layerName} hand turns layers and never the cube: curl its middle, ring and little fingers as if on the cube (thumb and
+        index free), then roll the wrist: the top of the hand away from you is R, towards you R', on round to about 180° R2. Backspace or Undo
+        takes a move back. Development builds only.
       </p>
 
       <div className="hands-controls">
@@ -608,6 +649,10 @@ export default function LabHandsPage() {
         <p className="hands-privacy">{PRIVACY}</p>
       </div>
       <div className="hands-options">
+        <label>
+          <input type="checkbox" checked={swapped} disabled={readout?.calibrating != null} onChange={(event) => setSwapped(event.target.checked)} data-stat="swap" />{' '}
+          Swap hands (left-handed): the right hand turns the cube and the left hand turns layers
+        </label>
         <label>
           <input type="checkbox" checked={mirrored} onChange={(event) => setMirrored(event.target.checked)} /> Show the picture mirrored, like a mirror
         </label>
@@ -649,8 +694,8 @@ export default function LabHandsPage() {
           <div className="hands-cube">
             <Cube3D ref={cubeRef} state={cube.state} transition={cube.transition} />
             {running && readout && (
-              <p className={`hands-ready ${READY_SAYS[readout.twistPhase].kind}`} data-stat="ready">
-                {READY_SAYS[readout.twistPhase].text}
+              <p className={`hands-ready ${readySays(readout.twistPhase, layerName).kind}`} data-stat="ready">
+                {readySays(readout.twistPhase, layerName).text}
               </p>
             )}
             {toast && (
@@ -706,9 +751,11 @@ export default function LabHandsPage() {
             <legend>Fitted to your hands</legend>
             {calibration ? (
               <p className="hands-feel-note">
-                Calibrated {new Date(calibration.at).toLocaleString()}: grips at curl {calibration.enterCurl}, lets go at {calibration.exitCurl} (your open
-                hand {calibration.measured.openCurl ?? '–'}, your grip {calibration.measured.gripCurl ?? '–'}); a twist counts at {calibration.twistDegrees}°
-                (your twists {calibration.measured.peakR}° and {calibration.measured.peakRPrime}°).
+                Calibrated {new Date(calibration.at).toLocaleString()}. The {rotatorName} hand grips at curl {calibration.enterCurl}, lets go at{' '}
+                {calibration.exitCurl} (open {calibration.measured.openCurl ?? '–'}, gripping {calibration.measured.gripCurl ?? '–'}). The {layerName} hand is
+                on the cube at {calibration.layerEnterCurl}, off at {calibration.layerExitCurl} (open {calibration.measured.layerOpenCurl ?? '–'}, on{' '}
+                {calibration.measured.layerOnCurl ?? '–'}). A roll counts at {calibration.twistDegrees}° (yours: R {calibration.measured.peakR}°, R'{' '}
+                {calibration.measured.peakRPrime}°) and may turn {calibration.swingMaxDegrees}° off its axis (yours: {calibration.measured.maxSwing}°).
               </p>
             ) : (
               <p className="hands-feel-note">Not calibrated: the defaults are used (grips at curl {GRIP.enterCurl}, a twist counts at 60°).</p>
@@ -733,20 +780,26 @@ export default function LabHandsPage() {
         </div>
       </div>
 
-      <div className={`hands-hold ${following ? 'holding' : mode === 'twist' ? 'layer' : 'not-holding'}`} role="status" data-stat="mode">
+      <div className={`hands-hold ${following ? 'holding' : layerTurning || layerOn ? 'layer' : 'not-holding'}`} role="status" data-stat="mode">
         {status}
       </div>
 
       <dl className="hands-readout">
         <div>
           <dt>
-            Left hand (as you see your own hands; grips at curl {gripRef.current.enterCurl} or more, lets go at {gripRef.current.exitCurl} or less)
+            Left hand (as you see your own hands): {roleOf('Left')}; {limitsOf('Left')}
           </dt>
-          <dd data-stat="grip-left">{readout ? gripText(readout.grips.Left) : '–'}</dd>
+          <dd data-stat="grip-left" data-role={roles.rotator === 'Left' ? 'rotator' : 'layer'}>
+            {readout ? gripText(readout.grips.Left, 'Left') : '–'}
+          </dd>
         </div>
         <div>
-          <dt>Right hand</dt>
-          <dd data-stat="grip-right">{readout ? gripText(readout.grips.Right) : '–'}</dd>
+          <dt>
+            Right hand: {roleOf('Right')}; {limitsOf('Right')}
+          </dt>
+          <dd data-stat="grip-right" data-role={roles.rotator === 'Right' ? 'rotator' : 'layer'}>
+            {readout ? gripText(readout.grips.Right, 'Right') : '–'}
+          </dd>
         </div>
         <div>
           <dt>Turned since you first gripped (the hold lasts while a hand grips)</dt>

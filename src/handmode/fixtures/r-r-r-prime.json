@@ -8,10 +8,10 @@
  ],
  "steps": [
   {
-   "grip": "Right"
+   "grip": "Left"
   },
   {
-   "grip": "Left"
+   "onCube": "Right"
   },
   {
    "hold": 15

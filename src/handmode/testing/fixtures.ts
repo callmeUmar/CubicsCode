@@ -15,10 +15,18 @@ import type { HandsRecording } from '../recorder';
 import type { HandsFrame, Side } from '../types';
 import { NO_TURN, aboutX, aboutY, aboutZ, compose, seededNormal, shaken, syntheticFrame, type HandPose, type Matrix } from './syntheticHands';
 
-/** One line of a script. Turns are about the camera's own axes (x: the line between the palms), eased, after the hand's turn so far. */
+/**
+ * One line of a script. `grip` curls all four fingers (the hand that turns the
+ * cube gripping it); `onCube` curls the middle, ring and little fingers and
+ * leaves the index free (the layer hand on the cube). Turns are about the
+ * camera's own axes (x: the user's left-right, so +x rolls the top of a hand
+ * away; y: up-down; z: towards the screen, a steering wheel), eased, after the
+ * hand's turn so far.
+ */
 export type ScriptStep =
   | { readonly hold: number }
   | { readonly grip: Side }
+  | { readonly onCube: Side }
   | { readonly open: Side }
   | { readonly turn: Side; readonly axis: 'x' | 'y' | 'z'; readonly degrees: number; readonly frames: number }
   | { readonly together: 'x' | 'y' | 'z'; readonly degrees: number; readonly frames: number }
@@ -31,15 +39,21 @@ export interface HandsScript {
   readonly description: string;
   /** The view-relative moves the detector must make, in order (empty: none at all). */
   readonly expected: readonly string[];
-  /** Where nothing may even look like a twist under way (a change of hands, say). */
+  /** Where nothing may even look like a roll under way (a change of hands, say). */
   readonly neverTwisting?: boolean;
+  /** The whole cube must turn here (the hand that turns it did); otherwise it must not. */
+  readonly cubeTurns?: boolean;
+  /** "Swap hands" on: the right hand turns the cube, the left hand turns layers. */
+  readonly swapped?: boolean;
   /** Shake on every landmark, in millimetres (default 2, the level recorded from the real tracker). */
   readonly shakeMm?: number;
   readonly seed?: number;
   readonly steps: readonly ScriptStep[];
 }
 
-export type Fixture = HandsScript | (HandsRecording & { readonly expected: readonly string[]; readonly neverTwisting?: boolean });
+export type Fixture =
+  | HandsScript
+  | (HandsRecording & { readonly expected: readonly string[]; readonly neverTwisting?: boolean; readonly cubeTurns?: boolean; readonly swapped?: boolean });
 
 const FRAME_MS = 1000 / 30;
 const GRIPPED = 0.8;
@@ -49,6 +63,8 @@ const ease = (p: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(
 interface HandNow {
   turn: Matrix;
   curl: number;
+  /** The index finger's curl, if not the others'. */
+  indexCurl?: number;
   at: { x: number; y: number };
   inView: boolean;
 }
@@ -66,13 +82,20 @@ export function fixtureFrames(fixture: Fixture): readonly HandsFrame[] {
   const push = () => {
     const poses: HandPose[] = (['Right', 'Left'] as const)
       .filter((side) => hands[side].inView)
-      .map((side) => ({ side, at: hands[side].at, turn: compose(hands[side].turn, aboutY(side === 'Right' ? -90 : 90)), curl: hands[side].curl }));
+      .map((side) => ({
+        side,
+        at: hands[side].at,
+        turn: compose(hands[side].turn, aboutY(side === 'Right' ? -90 : 90)),
+        curl: hands[side].curl,
+        indexCurl: hands[side].indexCurl,
+      }));
     frames.push(shaken(syntheticFrame(frames.length * FRAME_MS, ...poses), shake, normal));
   };
   for (const step of fixture.steps) {
     if ('hold' in step) for (let k = 0; k < step.hold; k++) push();
-    else if ('grip' in step) hands[step.grip].curl = GRIPPED;
-    else if ('open' in step) hands[step.open].curl = 0;
+    else if ('grip' in step) hands[step.grip] = { ...hands[step.grip], curl: GRIPPED, indexCurl: undefined };
+    else if ('onCube' in step) hands[step.onCube] = { ...hands[step.onCube], curl: GRIPPED, indexCurl: 0 };
+    else if ('open' in step) hands[step.open] = { ...hands[step.open], curl: 0, indexCurl: undefined };
     else if ('away' in step) hands[step.away].inView = false;
     else if ('back' in step) hands[step.back].inView = true;
     else if ('turn' in step || 'together' in step) {

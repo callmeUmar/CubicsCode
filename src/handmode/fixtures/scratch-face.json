@@ -1,13 +1,13 @@
 {
  "format": "cubecode-hands-script-1",
- "description": "Both hands grip; the right hand opens, goes up to the face and out of view, comes back turned 70 degrees about its palm, and grips again. No move.",
+ "description": "The right hand is on the cube; it opens, goes up to the face and out of view, comes back turned 70 degrees about the left-right axis, and goes onto the cube again. No move.",
  "expected": [],
  "steps": [
   {
-   "grip": "Right"
+   "grip": "Left"
   },
   {
-   "grip": "Left"
+   "onCube": "Right"
   },
   {
    "hold": 15
@@ -43,7 +43,7 @@
    "frames": 10
   },
   {
-   "grip": "Right"
+   "onCube": "Right"
   },
   {
    "hold": 20

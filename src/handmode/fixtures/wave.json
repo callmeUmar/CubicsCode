@@ -1,6 +1,6 @@
 {
  "format": "cubecode-hands-script-1",
- "description": "The left hand grips; the right hand, open, waves twice (moving across and turning about the up-down axis); then it grips and waves the same way. No move.",
+ "description": "The left hand grips; the right hand, open, waves twice (moving across and turning about the up-down axis); then it goes onto the cube and waves the same way. No move.",
  "expected": [],
  "steps": [
   {
@@ -58,7 +58,7 @@
    "frames": 6
   },
   {
-   "grip": "Right"
+   "onCube": "Right"
   },
   {
    "hold": 12

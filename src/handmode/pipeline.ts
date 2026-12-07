@@ -1,73 +1,67 @@
 /**
  * One tracked frame through hand mode, in order: smoothing, each hand's grip,
- * the cube following the gripping hands. Pure: the lab page calls it for
- * every frame, and tests and measurements run it on synthetic hands exactly
- * as the page does.
+ * the cube following the rotating hand, and the layer hand's roll. Pure: the
+ * lab page calls it for every frame, and tests and measurements run it on
+ * synthetic hands exactly as the page does.
  *
- * What the cube does (M1.6, M2):
- *   no hand gripping          it stays still
- *   one hand gripping         it turns with that hand
- *   both turning together     it turns with both (the mean of their turns)
- *   both, one twisting        it stays still while twist.ts follows the twist;
- *                             a real one is a layer turn (an R or R' to make)
- *   both, moving otherwise    it stays still ("waits")
- * Each hand that grips starts from wherever it is, so the cube never jumps,
- * whatever order the hands grip and let go in.
+ * Hand roles (the owner's design, M2.5):
+ *   the rotating hand (left, unless swapped)  while it grips, the whole cube
+ *                                             follows its wrist (the palm's
+ *                                             way, not the fingers); open, the
+ *                                             cube stays
+ *   the layer hand (right, unless swapped)    "on the cube" with its middle,
+ *                                             ring and little fingers curled;
+ *                                             it never turns the whole cube; a
+ *                                             roll of its wrist is a layer turn
+ *                                             (twist.ts)
  *
- * The landmarks are smoothed twice. The grips (and the drawing) always get
- * the same smoothing, so that the feel (sensitivity and its switches) cannot
- * change them; the cube's turn gets the feel's own, harder at higher
- * sensitivity (feel.ts). At 1x the two are the same.
+ * The landmarks are smoothed twice. The grips, the roll (and the drawing)
+ * always get the same smoothing, so that the feel (sensitivity and its
+ * switches) cannot change them; the cube's turn gets the feel's own, harder at
+ * higher sensitivity (feel.ts). At 1x the two are the same.
  */
-import { BOTH_HANDS, GRIP, SMOOTHING, TWIST, type GripSettings, type TwistSettings } from './config';
+import { GRIP, LAYER_GRIP, SMOOTHING, TWIST, type GripSettings, type TwistSettings } from './config';
 import { smoothingFor, viewSettingsFor, type Feel } from './feel';
-import { OPEN, bothHands, curlOf, gripsSteadily, handRotation, stepGrip, type HandGrip, type Recent } from './grip';
-import { IDENTITY, inverse, mul, normalize, slerp, type Quat } from './quat';
+import { LAYER_TIPS, OPEN, curlOf, gripsSteadily, handRotation, stepGrip, type HandGrip } from './grip';
+import type { Quat } from './quat';
 import { smoothHands, type SmoothingState } from './smoothing';
 import { IDLE, layerPreview, stepTwist, type TwistFeatures, type TwistOutcome, type TwistState } from './twist';
 import type { HandsFrame, Side, TrackedHand } from './types';
 import { STRAIGHT, stepView, type ViewState } from './view';
 
-/** What turns the cube in this frame: nothing, a hand, both together, nothing while a twist is followed, or nothing while the hands move otherwise. */
-export type Mode = 'none' | 'Left' | 'Right' | 'both' | 'twist' | 'waits';
-
-export interface HandTrack {
-  readonly grip: HandGrip;
-  /**
-   * While the hand grips steadily: its frames over the last moment, oldest
-   * first, from the grips' smoothing (so that what the hands are doing does not
-   * depend on the feel).
-   */
-  readonly recent: Recent;
-  /** While the hand grips steadily: its frame in the last frame, from the cube's smoothing. */
-  readonly lastView: Quat | null;
+/** Which hand does what. */
+export interface Roles {
+  /** Turns the whole cube. */
+  readonly rotator: Side;
+  /** Turns layers. */
+  readonly layer: Side;
 }
 
+export const RIGHT_HANDED: Roles = { rotator: 'Left', layer: 'Right' };
+export const LEFT_HANDED: Roles = { rotator: 'Right', layer: 'Left' };
+
 export interface HandsState {
-  /** The filters' memory for the grips and the drawing (the same smoothing whatever the feel). */
+  /** The filters' memory for the grips, the roll and the drawing (the same smoothing whatever the feel). */
   readonly smoothing: SmoothingState;
   /** The filters' memory for the cube's turn (the feel's smoothing). */
   readonly viewSmoothing: SmoothingState;
-  readonly hands: Readonly<Record<Side, HandTrack>>;
-  /** When a hand last gripped: the hold lasts GRIP.graceMs after the last one lets go. */
+  /** Each hand's grip: for the rotating hand, gripping; for the layer hand, on the cube. */
+  readonly grips: Readonly<Record<Side, HandGrip>>;
+  /** When the rotating hand last gripped: the hold lasts GRIP.graceMs after it lets go. */
   readonly lastGripAt: number | null;
-  /** Both hands turning together: a frame made up from the mean of their turns, for the cube to follow. */
-  readonly both: Quat;
-  readonly mode: Mode;
+  /** The cube follows the rotating hand in this frame. */
+  readonly rotating: boolean;
   readonly view: ViewState;
   /** The layer-turn detector (twist.ts). */
   readonly twist: TwistState;
 }
 
-const NO_HAND: HandTrack = { grip: OPEN, recent: [], lastView: null };
-
 export const START: HandsState = {
   smoothing: {},
   viewSmoothing: {},
-  hands: { Left: NO_HAND, Right: NO_HAND },
+  grips: { Left: OPEN, Right: OPEN },
   lastGripAt: null,
-  both: IDENTITY,
-  mode: 'none',
+  rotating: false,
   view: STRAIGHT,
   twist: IDLE,
 };
@@ -78,10 +72,14 @@ export interface StepOptions {
   readonly feel: Feel;
   /** The 3D camera's rotation now (kept when a hold begins). */
   readonly camera: Quat;
+  /** Which hand does what (default: the left turns the cube, the right turns layers). */
+  readonly roles?: Roles;
   /** The layer-turn detector's thresholds (the lab page can change them while it runs; calibration sets some). */
   readonly twist?: TwistSettings;
-  /** The grip's limits (calibration sets them). */
+  /** The rotating hand's grip limits (calibration sets them). */
   readonly grip?: GripSettings;
+  /** The layer hand's "on the cube" limits (calibration sets them). */
+  readonly layerGrip?: GripSettings;
 }
 
 /** One frame's result. */
@@ -89,15 +87,13 @@ export interface Stepped {
   readonly state: HandsState;
   /** The frame as smoothed for the grips (and for drawing). */
   readonly frame: HandsFrame;
-  /** What the layer-turn detector sees, while both hands grip. */
+  /** What the layer-turn detector sees, while the layer hand is on the cube. */
   readonly twist: TwistFeatures | null;
-  /** A twist that ended in this frame: the view-relative move made, or why it did not count. */
+  /** A roll that ended in this frame: the view-relative move made, or why it did not count. */
   readonly outcome: TwistOutcome | null;
-  /** How far to show the right layer turned beyond the moves made (degrees, + the way of R): the live layer. */
+  /** How far to show the layer turned beyond the moves made (degrees, + the way of R): the live layer. */
   readonly preview: number;
 }
-
-const SIDES: readonly Side[] = ['Left', 'Right'];
 
 /** The frame's hand on that side, unless there is none or two hands were given that side. */
 function handOn(frame: HandsFrame, side: Side): TrackedHand | null {
@@ -108,6 +104,7 @@ function handOn(frame: HandsFrame, side: Side): TrackedHand | null {
 /** The state after one more tracked frame. */
 export function stepHands(state: HandsState, raw: HandsFrame, options: StepOptions): Stepped {
   const t = raw.t;
+  const roles = options.roles ?? RIGHT_HANDED;
   let frame = raw;
   let forView = raw;
   let smoothing: SmoothingState = {};
@@ -117,62 +114,26 @@ export function stepHands(state: HandsState, raw: HandsFrame, options: StepOptio
     ({ frame: forView, state: viewSmoothing } = smoothHands(state.viewSmoothing, raw, smoothingFor(options.feel)));
   }
 
-  // Each hand: its grip, and while it grips steadily, its recent frames and its frame for the cube.
-  const rotations: Partial<Record<Side, Quat>> = {};
-  const steadyFrames: Partial<Record<Side, Quat>> = {};
-  const hands = {} as Record<Side, HandTrack>;
-  for (const side of SIDES) {
-    const hand = handOn(frame, side);
-    const grip = stepGrip(state.hands[side].grip, hand ? curlOf(hand, frame.width, frame.height) : null, t, options.grip ?? GRIP);
-    const rotation = hand ? handRotation(hand, frame.width, frame.height) : null;
-    const seen = handOn(forView, side);
-    const forCube = seen ? handRotation(seen, forView.width, forView.height) : null;
-    if (gripsSteadily(grip) && rotation && forCube) {
-      rotations[side] = forCube;
-      steadyFrames[side] = rotation;
-      hands[side] = { grip, recent: [...state.hands[side].recent.filter((r) => t - r.t <= BOTH_HANDS.windowMs), { t, rotation }], lastView: forCube };
-    } else {
-      hands[side] = { grip, recent: [], lastView: null };
-    }
-  }
+  // The rotating hand: its grip (all four fingers), and while it grips steadily, its frame for the cube.
+  const rotator = handOn(frame, roles.rotator);
+  const rotatorGrip = stepGrip(state.grips[roles.rotator], rotator ? curlOf(rotator, frame.width, frame.height, options.grip ?? GRIP) : null, t, options.grip ?? GRIP);
+  const seen = handOn(forView, roles.rotator);
+  const forCube = gripsSteadily(rotatorGrip) && seen ? handRotation(seen, forView.width, forView.height) : null;
 
-  const anyGrip = SIDES.some((side) => hands[side].grip.gripping);
-  const lastGripAt = anyGrip ? t : state.lastGripAt;
-  const holding = anyGrip || (lastGripAt !== null && t - lastGripAt <= GRIP.graceMs);
+  // The layer hand: on the cube (three fingers), and while it is steadily, its frame for the roll.
+  const layer = handOn(frame, roles.layer);
+  const layerSettings = options.layerGrip ?? LAYER_GRIP;
+  const layerGrip = stepGrip(state.grips[roles.layer], layer ? curlOf(layer, frame.width, frame.height, layerSettings, LAYER_TIPS) : null, t, layerSettings);
+  const layerFrame = gripsSteadily(layerGrip) && layer ? handRotation(layer, frame.width, frame.height) : null;
 
-  // Layer turns: the detector follows the hands as the grips see them (the feel cannot change it).
-  const detected = stepTwist(state.twist, { t, left: steadyFrames.Left ?? null, right: steadyFrames.Right ?? null }, options.twist ?? TWIST);
-  const twisting = detected.state.phase === 'twisting' || detected.state.phase === 'returning';
+  const lastGripAt = rotatorGrip.gripping ? t : state.lastGripAt;
+  const holding = rotatorGrip.gripping || (lastGripAt !== null && t - lastGripAt <= (options.grip ?? GRIP).graceMs);
+  const view = stepView(state.view, { holding, steady: forCube !== null, hands: forCube, camera: options.camera, t, source: 'rotator' }, viewSettingsFor(options.feel));
 
-  // Who turns the cube.
-  const gripping = SIDES.filter((side) => rotations[side]);
-  let mode: Mode = 'none';
-  let source: Quat | null = null;
-  let both = state.both;
-  if (gripping.length === 1) {
-    mode = gripping[0];
-    source = rotations[mode]!;
-  } else if (gripping.length === 2) {
-    const verdict = bothHands(hands.Left.recent, hands.Right.recent);
-    if (twisting) {
-      mode = 'twist';
-    } else if (verdict === 'together') {
-      mode = 'both';
-      // Each hand's turn since its last frame (none on its first), and their mean.
-      const step = (side: Side) => {
-        const before = state.hands[side].lastView;
-        return before ? mul(rotations[side]!, inverse(before)) : IDENTITY;
-      };
-      both = state.mode === 'both' ? normalize(mul(slerp(step('Left'), step('Right'), 0.5), state.both)) : IDENTITY;
-      source = both;
-    } else {
-      mode = 'waits';
-    }
-  }
-
-  const view = stepView(state.view, { holding, steady: source !== null, hands: source, camera: options.camera, t, source: mode }, viewSettingsFor(options.feel));
+  const detected = stepTwist(state.twist, { t, hand: layerFrame }, options.twist ?? TWIST);
+  const grips = { [roles.rotator]: rotatorGrip, [roles.layer]: layerGrip } as Record<Side, HandGrip>;
   return {
-    state: { smoothing, viewSmoothing, hands, lastGripAt, both, mode, view, twist: detected.state },
+    state: { smoothing, viewSmoothing, grips, lastGripAt, rotating: forCube !== null, view, twist: detected.state },
     frame,
     twist: detected.features,
     outcome: detected.outcome,

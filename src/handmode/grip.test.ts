@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { GRIP } from './config';
-import { OPEN, bothHands, curlOf, fingertipReach, gripsSteadily, handRotation, recentTurn, stepGrip, type HandGrip, type Recent } from './grip';
-import { IDENTITY, angleBetween, fromAxes, inverse, mul, type Quat } from './quat';
+import { GRIP, LAYER_GRIP } from './config';
+import { LAYER_TIPS, OPEN, curlOf, fingertipReach, gripsSteadily, handRotation, stepGrip, type HandGrip } from './grip';
+import { angleBetween, fromAxes, inverse, mul, type Quat } from './quat';
 import { IMAGE, NO_TURN, aboutX, aboutY, aboutZ, compose, syntheticHand, type HandPose, type Matrix } from './testing/syntheticHands';
 
 const W = IMAGE.width;
 const H = IMAGE.height;
 const hand = (pose: Partial<HandPose>) => syntheticHand({ side: 'Right', at: { x: 0.5, y: 0.6 }, ...pose });
 const curl = (pose: Partial<HandPose>) => curlOf(hand(pose), W, H)!;
+/** The layer hand's curl: its middle, ring and little fingers only. */
+const layerCurl = (pose: Partial<HandPose>) => curlOf(hand(pose), W, H, LAYER_GRIP, LAYER_TIPS)!;
 const quatOf = (m: Matrix): Quat =>
   fromAxes({ x: m[0][0], y: m[1][0], z: m[2][0] }, { x: m[0][1], y: m[1][1], z: m[2][1] }, { x: m[0][2], y: m[1][2], z: m[2][2] });
 
@@ -91,35 +93,31 @@ describe("a hand's own frame", () => {
   });
 });
 
-describe('both hands gripping', () => {
-  const FRAME = 1000 / 30;
-  /** A hand's recent frames, turning by `degrees` a frame about `axis` for `n` frames. */
-  const turning = (degrees: number, about: (d: number) => Matrix = aboutZ, n = 5, start: Matrix = NO_TURN): Recent =>
-    Array.from({ length: n }, (_, i) => ({ t: i * FRAME, rotation: quatOf(compose(about(i * degrees), start)) }));
-
-  it('measures how far and how fast a hand turned', () => {
-    const r = recentTurn(turning(2, aboutZ, 5))!;
-    expect(r.degrees).toBeCloseTo(8, 9);
-    expect(r.speed).toBeCloseTo(8 / ((4 * FRAME) / 1000), 9);
-    expect(recentTurn(turning(2, aboutZ, 1))).toBeNull();
-    expect(angleBetween(recentTurn([{ t: 0, rotation: IDENTITY }])?.turn ?? IDENTITY, IDENTITY)).toBe(0);
+describe('the layer hand on the cube: its middle, ring and little fingers', () => {
+  it('reads 0 open and 1 as a fist, rising in between', () => {
+    expect(fingertipReach(hand({ curl: 0 }), W, H, LAYER_TIPS)).toBeCloseTo(LAYER_GRIP.openReach, 1);
+    expect(layerCurl({ curl: 0 })).toBeCloseTo(0, 2);
+    expect(layerCurl({ curl: 1 })).toBeCloseTo(1, 2);
+    const curls = [0, 0.2, 0.4, 0.6, 0.8, 1].map((c) => layerCurl({ curl: c }));
+    for (let i = 1; i < curls.length; i++) expect(curls[i]).toBeGreaterThanOrEqual(curls[i - 1]);
   });
 
-  it('both still, or turning the same way together: together', () => {
-    expect(bothHands(turning(0.1), turning(-0.1))).toBe('together');
-    expect(bothHands(turning(3), turning(3, aboutZ, 5, aboutY(180)))).toBe('together');
-    expect(bothHands(turning(4, aboutX), turning(3.5, aboutX))).toBe('together');
+  it('the index finger plays no part: free or curled, the hand is on the cube the same', () => {
+    for (const c of [0.3, 0.6, 0.8]) {
+      expect(layerCurl({ curl: c, indexCurl: 0 })).toBeCloseTo(layerCurl({ curl: c }), 9);
+      expect(layerCurl({ curl: c, indexCurl: 1 })).toBeCloseTo(layerCurl({ curl: c }), 9);
+    }
+    // Three fingers curled with the index free is on the cube, with a margin; the same hand read from all four fingers is less curled.
+    expect(layerCurl({ curl: 0.7, indexCurl: 0 })).toBeGreaterThan(LAYER_GRIP.enterCurl + 0.1);
+    expect(curl({ curl: 0.7, indexCurl: 0 })).toBeLessThan(layerCurl({ curl: 0.7, indexCurl: 0 }));
+    // Fingers slightly bent, as a hand at rest: off the cube, with a margin.
+    expect(layerCurl({ curl: 0.25, indexCurl: 0 })).toBeLessThan(LAYER_GRIP.exitCurl);
   });
 
-  it('one still while the other twists: a layer turn', () => {
-    expect(bothHands(turning(0.1), turning(4))).toBe('layer');
-    expect(bothHands(turning(4, aboutY), turning(0))).toBe('layer');
-  });
-
-  it('both turning, but differently: not clear, so the cube waits', () => {
-    expect(bothHands(turning(3), turning(-3))).toBe('unclear');
-    expect(bothHands(turning(3, aboutZ), turning(3, aboutX))).toBe('unclear');
-    // One just past still, the other twisting: neither together nor clearly a layer turn.
-    expect(bothHands(turning(1), turning(4))).toBe('unclear');
+  it('is the same whichever way the hand is turned, however far from the camera, and for either hand', () => {
+    const base = layerCurl({ curl: 0.7, indexCurl: 0 });
+    for (const turn of [aboutY(-90), aboutZ(70), compose(aboutX(50), aboutY(30))]) expect(layerCurl({ curl: 0.7, indexCurl: 0, turn })).toBeCloseTo(base, 9);
+    expect(layerCurl({ curl: 0.7, indexCurl: 0, pixelsPerMetre: 400 })).toBeCloseTo(base, 9);
+    expect(layerCurl({ curl: 0.7, indexCurl: 0, side: 'Left' })).toBeCloseTo(base, 9);
   });
 });

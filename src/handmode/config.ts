@@ -142,53 +142,45 @@ export const GRIP: GripSettings = {
   graceMs: 250,
 };
 
-/** Both hands gripping: turning together, or one still and the other twisting (a layer turn, from M2). */
-export interface BothHandsSettings {
-  /** The hands' turns are measured over this long. */
-  readonly windowMs: number;
-  /**
-   * The hands turn together while they turn relative to each other slower
-   * than this (degrees per second). Shake alone gives about 10 to 20; a
-   * layer twist 90 or more.
-   */
-  readonly togetherSpeed: number;
-  /** Otherwise, a hand turning slower than this (degrees per second) is the still one of a layer turn. */
-  readonly stillSpeed: number;
-}
-
-export const BOTH_HANDS: BothHandsSettings = {
-  windowMs: 150,
-  togetherSpeed: 45,
-  stillSpeed: 25,
+/**
+ * The layer hand "on the cube" (hand roles): its middle, ring and little
+ * fingers curled, the thumb and index left free. Measured from those three
+ * fingertips only, on their own scale (stand-in hands: 1.08 hand lengths
+ * open, 0.35 a fist).
+ */
+export const LAYER_GRIP: GripSettings = {
+  openReach: 1.08,
+  fistReach: 0.35,
+  enterCurl: 0.45,
+  exitCurl: 0.3,
+  enterMs: 100,
+  exitMs: 150,
+  graceMs: 0,
 };
 
 /**
- * Layer turns (M2, twist.ts): both hands grip, one holds still and the other
- * twists its layer. Starting values from the spec where it gives them (a
- * twist of about 60 degrees, a cooldown of about 300 ms), to be tuned on the
- * owner's camera (they can be changed on the lab page while it runs).
+ * Layer turns (twist.ts): the layer hand, on the cube, rolls its wrist.
+ * Starting values from the spec where it gives them (a roll of about 60
+ * degrees), to be tuned on the owner's camera (they can be changed on the lab
+ * page while it runs; calibration sets some).
  */
 export interface TwistSettings {
-  /** Both hands must grip, quietly, this long before a twist can start (so that a change of hands is never one). */
+  /** The layer hand must be on the cube, quietly, this long before a roll can start. */
   readonly armMs: number;
   /**
-   * "Quietly": the hands turning relative to each other slower than this
-   * (degrees per second, over 200 ms). Shake reads up to about 25 (2 mm, the
-   * recorded level) to 50 (3 mm); a twist 150 or more.
+   * "Quietly": the hand turning slower than this (degrees per second, over
+   * 200 ms). Shake reads up to about 25 (2 mm, the recorded level); a roll
+   * 150 or more.
    */
   readonly quietSpeed: number;
-  /** A twist starts once the twisting hand has turned this far (degrees) relative to the other. */
+  /** A roll starts once the hand has turned this far (degrees) about the user's left-right axis... */
   readonly startDegrees: number;
   /** ...and counts as a move once it has turned this far... */
   readonly twistDegrees: number;
   /** ...within this long of starting. */
   readonly maxTwistMs: number;
-  /** The twisting hand may turn at most this far other than about its own palm (degrees). */
+  /** The hand may turn at most this far other than about the left-right axis (degrees). */
   readonly swingMaxDegrees: number;
-  /** The still hand may turn at most this far while the other twists (degrees)... */
-  readonly otherMaxDegrees: number;
-  /** ...and, when the twist counts, at most this share of the twist. */
-  readonly otherShare: number;
   /** After a move, the twisting hand must come back within this far of where it started (or let go)... */
   readonly returnDegrees: number;
   /** ...and no move can follow sooner than this (ms). */
@@ -211,9 +203,7 @@ export const TWIST: TwistSettings = {
   startDegrees: 15,
   twistDegrees: 60,
   maxTwistMs: 600,
-  swingMaxDegrees: 35,
-  otherMaxDegrees: 25,
-  otherShare: 0.25,
+  swingMaxDegrees: 50,
   returnDegrees: 25,
   cooldownMs: 100,
   doubleDegrees: 150,

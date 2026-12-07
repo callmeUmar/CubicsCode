@@ -478,6 +478,35 @@ written:
 >
 > Keep starting each report with the 3-sentence plain-language summary.
 
+The owner's answer to the report on M2.5 Part A (2026-12-06), as written:
+
+> Part A works much better on my camera. Main issue: it doesn't
+> always clearly tell when the right hand is twisting; mostly [missed
+> twists / false twists / both]. Approved; commit and push Part A.
+>
+> Next: make twist detection learn from my real hands.
+>
+> 1. Add a guided recording mode on /lab/hands (local only, landmarks only,
+>    no video): it asks me for 20 R, 20 R', 10 R2, then about a minute each
+>    of "not a twist" (adjusting grip, moving the right hand, resting,
+>    index-finger flicks). Each clip is saved with its label. I'll record
+>    two separate sessions.
+> 2. Using session 1 to tune/train and session 2 to test, compare:
+>    a) the current rules with thresholds tuned to my data
+>    b) a small trained classifier (twist / not twist, then direction), light
+>       enough to run in the existing worker. No new dependency without my
+>       approval.
+>    Report misses and false moves for each on session 2, in plain language,
+>    and recommend one.
+> 3. Then build Part C (live layer while I twist, highlight when a move
+>    lands; the renderer change is approved), so I can see what the
+>    detector thinks in real time.
+>
+> Stop after step 1 so I can record, and again after step 2 with the
+> comparison.
+>
+> Start the report with the 3-sentence plain-language summary.
+
 ## 2. Decisions
 
 - **Branch.** `hand-mode`, from `stage-3` after the optimization commit
@@ -593,8 +622,36 @@ written:
   since you first gripped") lasts while a hand grips and 0.25 s after the
   last one lets go, so a quick change of hands is not letting go. What the
   hands are doing is read from the grips' smoothing, so the feel cannot change
-  it; the cube's turn uses the feel's.
-- **Layer turns: R and R'** (M2). Both hands grip; the left holds still and
+  it; the cube's turn uses the feel's. (Replaced by hand roles in M2.5:
+  only the rotating hand turns the cube now; the curl, its limits and the
+  0.25 s hold are kept for that hand.)
+- **Hand roles** (the owner, 2026-12-05, built in M2.5 Part A; replaces the
+  two-hand rule below). The left hand turns the whole cube; the right hand
+  turns layers and never the cube. "Swap hands" on the lab page swaps them
+  for left-handed users (remembered in the browser,
+  `cubecode.handmode.swap.v1`); the moves keep their meaning (a roll of the
+  layer hand's top away is R either way).
+  - The rotating hand: while it grips (all four fingers, the limits above),
+    the cube follows its own frame (palm direction and wrist to middle
+    knuckle, as in M1.6); open, the cube stays. Hand over hand is this one
+    hand gripping, turning, letting go and coming back.
+  - The layer hand is "on the cube" when its middle, ring and little fingers
+    are curled: their tips' mean distance from the middle of the palm, as a
+    curl from 0 (1.08 hand lengths, open) to 1 (0.35, a fist), on at 0.45
+    kept for 0.1 s, off at 0.30 kept for 0.15 s. The thumb and index play no
+    part, so they stay free (for U and U' in Part B).
+  - R and R' (`twist.ts`): while the layer hand is on the cube, its own turn
+    since a starting point, about the user's left-right axis (the camera's
+    x), whatever way the hand is held: + (top away, towards the screen) is R,
+    − R'. The protections are M2's, for this one hand: quiet (under 60
+    degrees a second over 0.2 s) for 0.1 s before the first roll; the
+    starting point follows a quiet hand (no slow drift adds up); counts at 60
+    degrees within 0.6 s of passing 15, turning at most 50 degrees off the
+    axis; back within 25 degrees (or off the cube) and 0.1 s before the next,
+    then ready again at once; on to 150 degrees within a second makes R2. The
+    other hand plays no part (M2's "left hand still" condition is gone).
+- **Layer turns: R and R'** (M2; replaced by hand roles above, kept as
+  history). Both hands grip; the left holds still and
   the right twists: rolling the top of the right hand away from the user
   (towards the screen) is R, towards the user R'. The twist is the right
   hand's turn relative to the left (so turning the whole cube with both
@@ -633,21 +690,27 @@ written:
   twist that goes on the same way to 150 degrees within a second of its start
   makes the move a half turn: R2, one move, the same way the key "2" does on
   any page.
-- **Calibration** (M2.5, `calibration.ts`): open hands (2.5 s), grip (3 s),
-  one R and one R' (5 s at most each). The grip's limits are set between the
-  user's open and gripping curl (at 60% and 35% of the way), the twist that
-  counts at 70% of their smaller twist (kept within 40 to 75 degrees).
+- **Calibration** (M2.5, `calibration.ts`; for hand roles from Part A): open
+  hands (2.5 s), grip (3 s: the left hand round the cube, the right hand on
+  it with three fingers), one R and one R' roll (5 s at most each). Each
+  hand's limits are set between its own open and gripping curl (at 60% and
+  35% of the way), the roll that counts at 70% of the smaller roll (kept
+  within 40 to 75 degrees), and how far a roll may turn off its axis at half
+  as much again as the user's own did at its peak (kept within 35 to 70).
   Whatever cannot be measured well enough keeps its default, and the page
-  says why. Kept in the browser (`cubecode.handmode.calibration.v1`, through
-  the storage module), with "Recalibrate" and "Use the defaults".
-- **Feedback** (M2.5): a small "ready" indicator by the cube (grip with both
-  hands / hold still / ready / twisting / bring the hand back), and a soft
+  says why. Kept in the browser (`cubecode.handmode.calibration.v2`, through
+  the storage module; a first-part one is not read), with "Recalibrate" and
+  "Use the defaults". The flicks for U and U' join it in Part B.
+- **Feedback** (M2.5): a small "ready" indicator by the cube (three fingers of
+  the layer hand on the cube / hold it still / ready: roll your right wrist /
+  rolling / bring the hand back), and a soft
   click when a move lands (made by the browser, no sound file; off by
   default; the switch is remembered).
 - **The live layer and the layer highlight** (M2.5) need a change to the 3x3
-  renderer: proposed to the owner first, as setView was, and not made until
-  approved. Until then the detector's live-layer angle is shown in the
-  panel.
+  renderer: proposed to the owner first, as setView was, and approved on
+  2026-12-05 for Part C (previewLayer, highlightLayer, with the
+  pixel-for-pixel check). Until then the detector's live-layer angle is
+  shown in the panel.
 - **The layer highlight** the spec asks for with each move is not built: it
   needs another change to the 3x3 renderer, which the owner approves first.
   Each move shows its notation over the cube for 1.4 s, and the renderer
@@ -676,14 +739,16 @@ src/handmode/
   trackerClient.ts   the page's side: start the worker, hand over frames, get hands
   frames.ts          the tracker's result in our own terms (pure)
   palm.ts            which way a palm faces, where it is, the hand's size (pure)
-  grip.ts            each hand's grip and own frame; what two gripping hands do (pure)
+  grip.ts            each hand's curl (four fingers, or the layer hand's three),
+                     its grip over time, and its own frame (pure)
+  roles.ts           which hand does what; "Swap hands", kept in the browser
   smoothing.ts       the One Euro filter on every landmark (pure)
   quat.ts            rotations as quaternions (pure)
   view.ts            the cube following the hands, with sensitivity, dead zone
                      and snap (pure)
   feel.ts            sensitivity, acceleration and snapping; kept in the browser
-  twist.ts           layer turns from a twist of the right hand: R, R', R2; the
-                     live layer's angle (pure)
+  twist.ts           layer turns from a roll of the layer hand's wrist: R, R',
+                     R2; the live layer's angle (pure)
   calibration.ts     the 15-second setup; kept in the browser
   sound.ts           the soft click when a move lands
   moves.ts           view-relative moves to the engine's (pure)
@@ -719,7 +784,9 @@ from the grip (a curled claw). Not built.
 
 One hand turns the whole cube, the other turns layers. In the owner's testing
 this felt more convenient than turning the cube with both hands together.
-Not built.
+Chosen by the owner on 2026-12-05 (section 1) and being built in M2.5 (Part
+A: the roles and R/R'); see "Hand roles" in section 2. Plan B is replaced by
+it.
 
 ### Experiment F: turning the cube with the fingers (a later idea)
 
@@ -1245,3 +1312,86 @@ approved for the third part of that work.
   passed; `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83
   (4.7 s); `npm run build` passes; the first page of a normal build is
   unchanged (245.09 kB).
+
+### 2026-12-06 – M2.5 Part A: hand roles, R and R' from the right wrist (approved 2026-12-06)
+
+Approved after the owner's camera test: "Part A works much better on my
+camera." The issue left: it does not always tell clearly when the right hand
+is twisting (whether as missed or false twists was left unfilled in the
+answer). Next, at the owner's word: twist detection that learns from the
+owner's own recorded hands (section 1), before Part C.
+
+- Diagnosis of M2's failure, as asked: no saved hand-data file was found on
+  this computer (Downloads, Desktop, Documents and a Spotlight search for the
+  lab page's `hands-….json` files), so the owner's attempts could not be
+  replayed. From the code, the conditions most likely to have blocked them:
+  the twist was measured about the right palm's own direction, so a natural
+  roll about the left-right axis, with the palm not exactly side-on, counted
+  largely as "off the axis" (limit 35 degrees) or never reached 60; both
+  hands had to be quiet together for 0.2 s before anything could start; the
+  left hand had to stay within 25 degrees during the twist; and the right
+  hand's grip used all four fingers, so a hand with the index out could lose
+  its grip mid-twist. Hand roles remove each of these: the roll is measured
+  about the user's left-right axis whatever way the palm faces, the left hand
+  plays no part, and the right hand's grip uses three fingers only.
+- Built as section 2 describes ("Hand roles"; calibration and feedback for
+  the roles). The lab page shows each hand's role and state (the left
+  "gripping" or "open", the right "on the cube" or "off the cube", with its
+  curl and limits), a "Swap hands" switch, the status of both hands at once,
+  and a calibration summary for both hands and the roll. The two-hand rule's
+  code is gone from the layer-turn path (and from `grip.ts`). Saved hand
+  data now says when the hands were swapped.
+- Measured on the page's own step with stand-in hands (smoothing on, the
+  default feel, 30 frames a second; 6 seeds, both ways, so 12 per cell): the
+  left hand grips, the right hand is on the cube and rolls A degrees in D
+  seconds, holds, comes back. "Untidy" also turns about 18 degrees off the
+  axis; "rough" about 29.
+
+  | Roll | 0.2 s | 0.3 s | 0.45 s | 0.6 s | 0.8 s |
+  | --- | --- | --- | --- | --- | --- |
+  | 70 degrees, clean | 11/12 | 6/12 | 12/12 | 10/12 | 11/12 |
+  | 70 degrees, rough | 7/12 | 9/12 | 6/12 | 7/12 | 9/12 |
+  | 80, 90, 110 degrees, clean, untidy or rough | 12/12 | 12/12 | 12/12 | 12/12 | 12/12 |
+
+  (shake 2 mm; at 3 mm, and with the hands swapped, the same for 80 and
+  more.) Never the wrong way, never two moves for one roll; a move a median
+  of 33 to 67 ms after the hand passes 60 degrees, at most about 330. No
+  false move in 5.8 minutes, at either shake level or swapped, of: hand over
+  hand with the left about all three axes with the right on the cube, the
+  left turning the cube with the right still on it, resting, a slow drift,
+  waving and then on the cube, putting the right hand on and off the cube
+  eight times with a small roll, and the right hand sliding about. R R' R R'
+  right down to 0.27 s a half swing; R R, R2 and "120 is still just R" at
+  every speed down to 0.2 s.
+- The lab page end to end (dev server, a stand-in tracker worker):
+  calibration ran its four steps with the new instructions and kept the
+  left hand's grip at 0.5 / 0.29, the right hand on the cube at 0.45 /
+  0.26, a roll counts at 50 (the stand-in hands rolled 76 and 71) and 35
+  off the axis; then R, R2, and a quick R R' ("4 moves: R R2 R R'"); the
+  left hand turned the whole cube 175 degrees with the right hand on it:
+  no move. After "Swap hands" (kept in the browser) the labels and the ready
+  indicator named the other hands, and a roll of the left wrist made a move
+  (the cube's B, as the cube had been tipped over). No errors.
+- Tests: 209 hand-mode tests (192 before). Rewritten for the roles: the
+  detector (20, one hand: both ways, whatever way the hand is held, untidy
+  rolls, the off-axis limit as a setting), the pipeline (25: only the left
+  hand turns the cube, the right never does, hand over hand with one hand,
+  no move while the left turns the cube, sliding, swap, limits passed
+  through, the right hand on the cube does not keep the hold), calibration
+  (11), the fixtures (16 scripts: 9 rewritten, `together.json` replaced by
+  `left-turns-cube.json`, and new ones for R2, R then R', the left hand
+  rolling alone, the right hand steering or sliding on the cube, and
+  swapped hands). New: "Swap hands" (2), the three-finger curl (3; the
+  stand-in hands can now keep the index straight). Removed: the four tests
+  of the two-hand rule in `grip.ts`. Edited beyond the roles: the shake test
+  said the cube moves exactly 0 degrees in 10 s at 2x; that held only for
+  its one noise draw (over 12 draws either hand creeps up to about 1.5
+  degrees, with no step over 0.5), so it now checks 6 draws for each hand,
+  under 2 degrees at 2x and none at 10x. 18 deliberate breakages: 17 caught
+  at once; 1 (the hold kept by the right hand) after its test was added.
+- Checks: `npm test` 1,556 passed in 74 files; the 26 Stage 2 test files
+  588 passed; `npm run test:slow` 60 passed; `npm run validate` exit 0, all
+  83 (4.8 s); `npm run build` passes. The first page of a normal build is
+  244.85 kB (77.52 kB gzipped), byte for byte the same as the last commit
+  built the same way today; the 245.09 kB recorded before does not match
+  today's build of that same commit, and why was not found.

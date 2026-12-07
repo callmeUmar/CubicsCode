@@ -1,0 +1,47 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "\"Swap hands\" on: the right hand grips the cube; the left hand is on it and rolls its top away, then back, and then the right hand rolls the same way. One R (from the left hand); the right hand's roll turns the cube.",
+ "expected": [
+  "R"
+ ],
+ "cubeTurns": true,
+ "swapped": true,
+ "steps": [
+  {
+   "grip": "Right"
+  },
+  {
+   "onCube": "Left"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 9
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": -90,
+   "frames": 9
+  },
+  {
+   "hold": 12
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 9
+  },
+  {
+   "hold": 12
+  }
+ ]
+}

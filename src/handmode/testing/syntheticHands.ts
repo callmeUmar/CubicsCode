@@ -107,14 +107,16 @@ export interface HandPose {
    * its three joints. The thumb does not move.
    */
   readonly curl?: number;
+  /** How curled the index finger is, if not as the others (the layer hand on the cube keeps it free: 0). */
+  readonly indexCurl?: number;
 }
 
-/** The reference right hand with its four fingers bent by `curl` (see HandPose). */
-function curled(curl: number): readonly Point[] {
-  if (curl === 0) return RIGHT_HAND;
+/** The reference right hand with its four fingers bent by `curl`, the index by `indexCurl` (see HandPose). */
+function curled(curl: number, indexCurl: number = curl): readonly Point[] {
+  if (curl === 0 && indexCurl === 0) return RIGHT_HAND;
   const points = [...RIGHT_HAND];
-  const bends = [70, 100, 70].map((d) => d * curl);
   for (const knuckle of [5, 9, 13, 17]) {
+    const bends = [70, 100, 70].map((d) => d * (knuckle === 5 ? indexCurl : curl));
     let at = RIGHT_HAND[knuckle];
     let bent = 0;
     for (let j = 0; j < 3; j++) {
@@ -135,7 +137,7 @@ const PIXELS_PER_METRE = 940;
 
 export function syntheticHand(pose: HandPose): TrackedHand {
   const mirror = pose.side === 'Left' ? -1 : 1;
-  const world = curled(pose.curl ?? 0).map((p) => apply(pose.turn ?? NO_TURN, { x: p.x * mirror, y: p.y, z: p.z }));
+  const world = curled(pose.curl ?? 0, pose.indexCurl ?? pose.curl ?? 0).map((p) => apply(pose.turn ?? NO_TURN, { x: p.x * mirror, y: p.y, z: p.z }));
   const scale = pose.pixelsPerMetre ?? PIXELS_PER_METRE;
   const image = world.map((p) => ({
     x: pose.at.x + (p.x * scale) / IMAGE.width,

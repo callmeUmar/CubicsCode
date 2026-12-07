@@ -507,6 +507,39 @@ The owner's answer to the report on M2.5 Part A (2026-12-06), as written:
 >
 > Start the report with the 3-sentence plain-language summary.
 
+The owner's choice after the first look at the recordings (2026-12-06), as
+written:
+
+> Option 2: I start now with what we have. I'd tune and train on half of the
+> new session 1's R and R' clips and test on the other half. For false moves
+> and R2, I'd use the old session 2's R2 clips and its three usable minutes
+> (moving the hand, resting, flicks). It's a weaker test: fewer clips, and
+> part of it uses your old way.
+
+The owner's answer to the comparison (2026-12-06), as written:
+
+> Agreed: apply (a), the tuned rules, as the layer hand's defaults, and stop
+> calibration from overriding the off-axis and roll-angle settings. I'm done
+> with recording sessions for now; we'll validate further with testers in M5.
+>
+> Also:
+> - When a roll is ignored for being too slow, show a short hint on the page
+>   ("twist a little quicker") so new users understand why nothing happened.
+> - Move the comparison scripts (s33-) into the repo as a re-runnable
+>   evaluation: one command that replays any saved recording through the
+>   detector and reports hits, misses, wrong-way and false moves. Document
+>   it in the README.
+> - Commit and push steps 1 and 2 and the tuned defaults.
+>
+> Then go straight on to Part C: the live layer turning while I twist, and
+> a highlight when a move lands (the renderer change is approved), with the
+> pixel-for-pixel check. In Part B later, make sure an index flick can never
+> count as an R, since the off-axis check is now effectively off.
+>
+> Stop after Part C with a short camera checklist focused on feel.
+>
+> Start the report with the 3-sentence plain-language summary.
+
 ## 2. Decisions
 
 - **Branch.** `hand-mode`, from `stage-3` after the optimization commit
@@ -720,6 +753,27 @@ The owner's answer to the report on M2.5 Part A (2026-12-06), as written:
   asked, for the owner to send: real recordings become fixtures (section 8
   of the brief). Synthetic fixtures are short scripts of what each hand
   does, made into frames when the tests run.
+- **Guided recording** (learning from real hands, step 1; `recordingSession.ts`).
+  "Record your hands" on the lab page asks for one thing at a time, over the
+  top of the camera picture: 20 R, 20 R', 10 R2 (each "Get ready" for 1.5 s,
+  then "Go" for 2.5 s, 3 s for R2: one roll and back), then a minute each of
+  adjusting the grip, moving the layer hand about, resting, and index-finger
+  flicks (5 s to read each first). About seven and a half minutes without
+  pauses. Each clip keeps its label, its number, when the ask came up, when
+  "Go" came and when it ended, and every frame from the ask to the end, so
+  the clips follow on from each other and can be replayed as one stream.
+  Pause drops the clip under way and asks for it again on resuming (3 s to
+  get the hands back); "Redo the last one" drops the last clip and asks for
+  it again; Stop ends early and keeps the clips so far. A layer-turn clip in
+  which the layer hand was in view for less than half of its "Go" is asked
+  for again at once. While recording, no move is made and the ready
+  indicator and move notice are hidden, so that the hands move as they would
+  without the detector. Saved, on request only, as one file per session
+  (`hands-session-N-….json`, format `cubecode-hands-session-1`): the
+  settings the detector had (roles, smoothing, feel, calibration, grip and
+  twist limits) and the clips, landmarks packed as lists of numbers to 4
+  decimals (about 25 MB for a whole session). These files stay out of the
+  repository.
 - **Handedness.** The tracker is given the camera's own (unmirrored) picture;
   the library's documentation says it then names each hand as its owner would.
   The screen shows the picture mirrored, like a mirror, unless switched off.
@@ -755,6 +809,8 @@ src/handmode/
   pipeline.ts        one tracked frame through all of it, as the page runs it (pure)
   freeCube.ts        the lab page's cube: one entry point for every move, undo
   recorder.ts        the last 30 s of hand points, saved as a file on request
+  recordingSession.ts guided recording: what is asked, labelled clips, the
+                     session file and reading it back (pure)
   TwistPanel.tsx     the lab page's panel for layer turns (thresholds, log)
   fixtures/          the detector's fixtures (scripts now; recordings later)
   rate.ts            frames per second and durations (pure)
@@ -1395,3 +1451,118 @@ owner's own recorded hands (section 1), before Part C.
   244.85 kB (77.52 kB gzipped), byte for byte the same as the last commit
   built the same way today; the 245.09 kB recorded before does not match
   today's build of that same commit, and why was not found.
+
+### 2026-12-06 – Learning from real hands, step 1: guided recording (waiting for the owner's two sessions)
+
+- Built as section 2 describes ("Guided recording"): "Record your hands, to
+  tune the detector" on /lab/hands, with a choice of session 1 (to tune or
+  train on) or session 2 (to test on), Start, Pause / Resume, "Redo the last
+  one", Stop, Save and Discard. 54 clips in a fixed order: 20 R, 20 R',
+  10 R2, then a minute each of grip, moving the layer hand, resting and
+  index-finger flicks. The asks name the other hand when the hands are
+  swapped, and "Swap hands", "Calibrate" and the session choice are locked
+  while a session runs. Turning the camera off pauses it. Leaving the page
+  with clips not saved asks first. Recording files are kept out of git
+  (`.gitignore`: `hands-session-*.json` and the 30-second `hands-20….json`).
+- Chosen where the owner's words left it open: the clips come in blocks, in
+  the order asked (not mixed), so that each ask is predictable and a wrong
+  roll is less likely; the "not a twist" minute for moving the hand includes
+  lifting it off and putting it back; turning the whole cube with the left
+  hand while the right is on it is not one of the four, and can be added as
+  a fifth.
+- The lab page end to end (dev server, a stand-in tracker worker; the script
+  rolled the right wrist in each "Go"): Get ready 3 s then Go 2.5 s for the
+  first clip, then 1.5 s and 2.5 s; with the right hand hidden for a whole
+  "Go", the same clip came again with "Your right hand was out of view: that
+  one again"; Pause held still for 2 s; "Redo the last one" asked for clip 3
+  again; Stop kept 3 clips; Save wrote a 0.9 MB file for 15 s of two hands.
+  No move was made while recording ("1 moves: R" before and after), and the
+  first roll after Stop made one ("2 moves: R R"). No errors. The file read
+  back (`parseSession`) and its clips replayed through the pipeline with
+  their recorded settings found R in each clip, 333 ms after its "Go".
+- Tests: 17 new (`recordingSession.test.ts`): what is asked and in what
+  order, how long each part lasts; clips with label, number, times and
+  every frame, following on from each other; the out-of-view repeat, and the
+  swapped hand; a minute of anything else kept even with the hand out of
+  view at times; pause, resume, redo (also after the end and while paused),
+  stop; packing to 4 decimals and back; landmarks only in the file; reading
+  a file back, and seven ways a broken file is refused with what is wrong.
+  No existing test edited. 17 deliberate breakages of the session's logic:
+  all 17 caught.
+- Checks: `npm test` 1,573 passed in 75 files; the 26 Stage 2 test files 588
+  passed; `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83
+  (4.7 s); `npm run build` passes, no hand-mode file in the normal build, and
+  its first page is unchanged at 244.85 kB (77.52 kB gzipped).
+- Next: the owner records session 1 and, separately, session 2, and says
+  where the two files are. Then step 2: the rules with limits tuned on
+  session 1 against a small trained classifier, both tested on session 2.
+
+### 2026-12-06 – What the owner's two recordings show (before step 2)
+
+- Files (kept out of git): `hands-session-1-2026-12-07T03-27-38-212Z.json`
+  (stopped after 31 clips: 20 R, 11 R'; no R2, no "not a twist" minutes) and
+  `hands-session-2-2026-12-07T03-39-32-499Z.json` (all 54 clips; started 19 s
+  after session 1 was saved). Both read back without error.
+- The current detector, replayed with the settings they were recorded with:
+  session 1: R 19 of 20 right, 1 missed; R' 0 of 11 (10 came out as R).
+  Session 2: R 15 of 20 (3 the wrong way, 2 missed); R' 1 of 20 (19 came out
+  as R); R2 8 of 10; no move in the four minutes of anything else.
+- Why R' fails, from the hand's roll measured against one fixed pose: the
+  owner's R' starts with the wrist already rolled away (about +100 degrees),
+  rolls towards the body to about 0, and goes back to +100. The R' itself is
+  the same motion as the way back from an R, and getting ready for it is the
+  same motion as an R. The detector counts a roll the moment it passes 60
+  degrees from where the hand last rested, so getting ready makes an R and
+  the R' is taken for coming back. Changing thresholds cannot fix this. The
+  owner's calibration also measured only 24 degrees for R' from the resting
+  pose, which suggests the wrist cannot roll much further towards the body.
+- In the "adjusting the grip" minute the right hand was not in the picture at
+  all (only the left hand was tracked, in its usual place), so that minute
+  holds no layer-hand data.
+
+### 2026-12-06 – Learning from real hands, step 2: tuned rules against a trained classifier (waiting for the owner's choice)
+
+- Data, as the owner chose (option 2): the new session 1 (fingers off the cube
+  between moves; `hands-session-1-2026-12-07T04-01-29-550Z.json`), R 1–10 and
+  R' 1–10 to tune or train on, R 11–20 and R' 11–20 to test; session 2's R2
+  1–5 and the first 30 s of the moving-the-hand, resting and flicks minutes to
+  tune or train on, R2 6–10 and the last 30 s of each to test. A clip counts
+  as right when the asked move is made in it (from its "Get ready" to its
+  end); every other move in a clip or a minute is a false move. Each session
+  is replayed as one stream, frames smoothed as the page smooths them.
+- (a) The current rules, every threshold of the roll and of "on the cube"
+  tuned on the train half (coordinate descent from 12 starts, seeded), then
+  three values put back where the tuned ones broke the synthetic fixtures
+  (quick R R R' and R then R'): the half turn at 150 degrees within 1 s,
+  "back" within 25 degrees, 100 ms between moves, and a roll within 600 ms.
+  Result: on the cube at curl 0.35 (off at 0.25) after 66 ms; ready at once,
+  with the hand counting as still below 180 degrees a second; a roll starts at
+  20 degrees and counts at 55; off its axis up to 120 degrees (in effect no
+  limit).
+- (b) A 23-16-3 network (435 weights): the hand's roll over the last half
+  second in 50 ms steps, its turn off the axis, the three fingers' curl over
+  the last 0.4 s; trained on frames labelled from the asked move at its
+  fastest 300 ms; a move when R or R' passes a threshold, with waiting times
+  and the half turn tuned on the train half like (a). Three seeds; also a
+  23-4-3 network.
+- Test half (25 clips: 10 R, 10 R', 5 R2; 1.5 minutes of no layer turns):
+
+  | | Clips with their move | Missed | Wrong way | False moves (of them in the 1.5 min) |
+  | --- | --- | --- | --- | --- |
+  | The detector as it ran | 12 | 8 | 5 | 6 (0) |
+  | (a) tuned rules | 24 | 0 | 1 | 1 (0) |
+  | (b) classifier, best of 6 runs | 22 | 1 | 2 | 3 (1) |
+  | (b) classifier, worst of 6 runs | 21 | 0 | 4 | 9 (4) |
+
+  The classifier got there only by allowing no move the other way for 1.6 s
+  after a move, which would stop a quick R R'. Train half: (a) 25 of 25 and
+  no false move. With the halves swapped, (a) tuned again on the other half
+  also got all 25 of the first half, and the first tuned set did too. On R
+  clips used for nothing else (fingers on, the earlier recordings): old
+  session 2, 17 of 20 and no false move (before: 15, 3 the wrong way); the
+  first session 1, 20 of 20 and one extra move (before: 19).
+- All 16 synthetic fixtures give their expected moves with the set in (a).
+- Recommended: (a). Not applied: the defaults in `config.ts` and what
+  calibration sets (the roll that counts, the limit off the axis) are
+  unchanged until the owner says so. The comparison scripts are in the
+  session's scratch folder (`s33-*.ts`).

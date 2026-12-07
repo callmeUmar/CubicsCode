@@ -12,6 +12,10 @@
  * (moves.ts) through the same entry point as the move buttons and the keys
  * (freeCube.ts).
  *
+ * "Record your hands" (recordingSession.ts) asks for layer turns and for a
+ * minute each of anything but, and keeps each clip with what was asked, for
+ * tuning the detector to the user's own hands. While it runs, no move is made.
+ *
  * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
  * runtime and the model: about 10 MB to fetch the first time from a server
  * that compresses, 23 MB from one that does not) is loaded only when the
@@ -47,6 +51,7 @@ import { loadSwapped, rolesFor, saveSwapped } from './roles';
 import { IDENTITY, angleBetween, type Quat } from './quat';
 import { DurationMeter, RateMeter } from './rate';
 import { HandsRecorder } from './recorder';
+import { CLIP_LABELS, RecordingSession, SESSION_COUNTS, SESSION_PLAN, type ClipLabel, type SessionView } from './recordingSession';
 import { Clicker, loadClick, saveClick } from './sound';
 import type { TwistFeatures, TwistOutcome, TwistPhase } from './twist';
 import { TwistPanel, type Detection } from './TwistPanel';
@@ -195,6 +200,16 @@ export default function LabHandsPage() {
   const [log, setLog] = useState<readonly Detection[]>([]);
   const [toast, setToast] = useState<Toast | null>(null);
   const recorderRef = useRef(new HandsRecorder());
+  /** Guided recording: the session under way (or last stopped), what it shows, and whether its clips are saved. */
+  const sessionRef = useRef<RecordingSession | null>(null);
+  const [recording, setRecording] = useState<{ readonly view: SessionView; readonly now: number } | null>(null);
+  const [sessionNumber, setSessionNumber] = useState<1 | 2>(1);
+  const [sessionSaved, setSessionSaved] = useState<string | null>(null);
+  const unsavedRef = useRef(false);
+  const showSession = useCallback((now: number) => {
+    const session = sessionRef.current;
+    setRecording(session ? { view: session.view(), now } : null);
+  }, []);
 
   // Keep the cube's layers turning (for measuring), through the same entry point as every other move.
   useEffect(() => {
@@ -262,7 +277,12 @@ export default function LabHandsPage() {
     canvas?.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
     setPhase((phase) => (phase === 'failed' ? phase : 'off'));
     setReadout(null);
-  }, [show]);
+    // A recording waits for the camera to come back.
+    if (sessionRef.current?.active) {
+      sessionRef.current.pause();
+      showSession(performance.now());
+    }
+  }, [show, showSession]);
 
   /** Close the tracker's worker; the next start makes a new one. */
   const dropTracker = () => {
@@ -403,8 +423,14 @@ export default function LabHandsPage() {
       twistSeen = stepped.twist;
       previewSeen = stepped.preview;
       recorderRef.current.add(result.frame);
+      const session = sessionRef.current;
+      if (session?.step(result.frame)) {
+        unsavedRef.current = true;
+        showSession(performance.now());
+      }
       if (calibratingRef.current) onCalibrating(stepped.state, stepped.twist?.twist ?? null, stepped.twist?.swing ?? null, frame.t);
-      else if (stepped.outcome) onTwist(stepped.outcome);
+      // While recording, the detector says nothing, so that the hands move as they would without it.
+      else if (stepped.outcome && !session?.inProgress) onTwist(stepped.outcome);
       hands = frame.hands.length === 0 ? 'none' : frame.hands.map((hand) => `${hand.side.toLowerCase()} (${hand.sideScore.toFixed(2)})`).join(', ');
       drawHands(ctx, frame, tracker.bones, mirroredRef.current);
       pageWork.add(handOffMs + performance.now() - before, before);
@@ -546,6 +572,7 @@ export default function LabHandsPage() {
         twist: twistSeen,
         recorded: recorderRef.current.seconds(),
       });
+      if (sessionRef.current?.inProgress) showSession(now);
     }, READOUT_MS);
     run.stops.push(() => window.clearInterval(readouts));
   };
@@ -574,6 +601,69 @@ export default function LabHandsPage() {
     setClickState(on);
     saveClick(on);
   };
+
+  /** Start a guided recording (the camera must be on). */
+  const startRecording = () => {
+    const before = sessionRef.current;
+    if (before && unsavedRef.current && before.clipCount > 0) {
+      if (!window.confirm(`Session ${before.session} has ${before.clipCount} clips that are not saved. Start again and drop them?`)) return;
+    }
+    calibratingRef.current = null;
+    sessionRef.current = new RecordingSession(sessionNumber, performance.now(), rolesRef.current.layer);
+    unsavedRef.current = false;
+    setSessionSaved(null);
+    showSession(performance.now());
+  };
+  const sessionDo = (what: 'pause' | 'resume' | 'redo' | 'stop') => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const now = performance.now();
+    if (what === 'pause') session.pause();
+    else if (what === 'resume') session.resume(now);
+    else if (what === 'redo') session.redo(now);
+    else session.stop();
+    unsavedRef.current = true;
+    showSession(now);
+  };
+  const discardRecording = () => {
+    const session = sessionRef.current;
+    if (session && unsavedRef.current && session.clipCount > 0 && !window.confirm(`Drop the ${session.clipCount} clips of session ${session.session}?`)) return;
+    sessionRef.current = null;
+    unsavedRef.current = false;
+    setSessionSaved(null);
+    showSession(performance.now());
+  };
+  /** Save the session's clips (landmarks only) as a file the user keeps. */
+  const saveSession = () => {
+    const session = sessionRef.current;
+    if (!session) return;
+    const hands = swapped ? ' Hands swapped: the right hand turns the cube, the left turns layers.' : '';
+    const savedAt = new Date();
+    const file = session.file(
+      { swapped, smooth, feel, calibration, grip: gripRef.current, layerGrip: layerGripRef.current, twist: twistSettings },
+      `Session ${session.session}, guided recording on /lab/hands. Landmarks only, no image.${hands}`,
+      savedAt,
+    );
+    const text = JSON.stringify(file);
+    const name = `hands-session-${session.session}-${savedAt.toISOString().replace(/[:.]/g, '-')}.json`;
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(url);
+    unsavedRef.current = false;
+    setSessionSaved(`Saved ${file.clips.length} clips${file.finished ? ' (the whole session)' : ''} as ${name}, ${(text.length / 1e6).toFixed(1)} MB.`);
+  };
+
+  // Leaving the page with clips not saved asks first.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsavedRef.current && (sessionRef.current?.clipCount ?? 0) > 0) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
 
   const straighten = () => {
     viewRef.current = STRAIGHT;
@@ -620,6 +710,10 @@ export default function LabHandsPage() {
     const word = grip.gripping ? (grip.changing ? `${on}, letting go` : on) : grip.changing ? `${off}, curling` : off;
     return `${word} (curl ${fixed(grip.curl, 2)}${layerHand ? ', middle, ring and little fingers' : ''})`;
   };
+  const session = recording?.view ?? null;
+  const recordingOn = session !== null && (session.stage === 'ready' || session.stage === 'go' || session.stage === 'paused');
+  const sessionLeft = session && session.stageMs > 0 ? Math.max(0, Math.ceil((session.since + session.stageMs - (recording?.now ?? 0)) / 1000)) : 0;
+  const labelName = (label: ClipLabel) => (label === 'grip' ? 'grip' : label === 'move' ? 'moving the hand' : label === 'rest' ? 'resting' : label === 'flick' ? 'flicks' : label);
   const roleOf = (side: 'Left' | 'Right') => (side === roles.rotator ? 'turns the cube' : 'turns layers');
   const limitsOf = (side: 'Left' | 'Right') => {
     const g = side === roles.rotator ? gripRef.current : layerGripRef.current;
@@ -650,7 +744,7 @@ export default function LabHandsPage() {
       </div>
       <div className="hands-options">
         <label>
-          <input type="checkbox" checked={swapped} disabled={readout?.calibrating != null} onChange={(event) => setSwapped(event.target.checked)} data-stat="swap" />{' '}
+          <input type="checkbox" checked={swapped} disabled={readout?.calibrating != null || recordingOn} onChange={(event) => setSwapped(event.target.checked)} data-stat="swap" />{' '}
           Swap hands (left-handed): the right hand turns the cube and the left hand turns layers
         </label>
         <label>
@@ -678,6 +772,54 @@ export default function LabHandsPage() {
           <video ref={videoRef} muted playsInline />
           <canvas ref={canvasRef} />
           {!running && <p className="hands-stage-empty">The camera is off.</p>}
+          {session && (recordingOn || session.stage === 'done') && (
+            <div className={`hands-calibrating hands-recording ${session.stage}`} role="status" data-stat="recording">
+              {session.stage === 'done' ? (
+                <p>Session {session.session} done: all {session.total} clips. Save it below.</p>
+              ) : session.task ? (
+                <>
+                  <p className="hands-recording-step">
+                    {session.stage === 'paused' ? 'Paused' : session.stage === 'ready' ? 'Get ready' : 'Go'} · {session.of > 1 ? `${session.n} of ${session.of} · ` : ''}
+                    clip {session.index + 1} of {session.total}
+                  </p>
+                  <p className="hands-recording-title" data-stat="recording-title">
+                    {forHands(session.task.title, swapped)}
+                  </p>
+                  <p className="hands-recording-ask">{forHands(session.task.ask, swapped)}</p>
+                  {session.note && <p className="hands-recording-note">{session.note}</p>}
+                  {session.stage !== 'paused' && (
+                    <div className="hands-calibrating-bar">
+                      <span
+                        key={`${session.index}-${session.stage}-${session.since}`}
+                        className="hands-recording-fill"
+                        style={{ animationDuration: `${session.stageMs}ms` }}
+                      />
+                    </div>
+                  )}
+                  {session.stage === 'go' && session.stageMs > 10_000 && <p className="hands-recording-step">{sessionLeft} s left</p>}
+                </>
+              ) : null}
+              <div className="hands-cube-buttons">
+                {session.stage === 'paused' ? (
+                  <button type="button" className="button small" onClick={() => sessionDo('resume')} disabled={!running}>
+                    Resume
+                  </button>
+                ) : session.stage !== 'done' ? (
+                  <button type="button" className="button small" onClick={() => sessionDo('pause')}>
+                    Pause
+                  </button>
+                ) : null}
+                <button type="button" className="button small" onClick={() => sessionDo('redo')} disabled={!running || session.clips === 0}>
+                  Redo the last one
+                </button>
+                {session.stage !== 'done' && (
+                  <button type="button" className="button small" onClick={() => sessionDo('stop')}>
+                    Stop
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           {readout?.calibrating && (
             <div className="hands-calibrating" role="status" data-stat="calibrating">
               <p>{readout.calibrating.ask}</p>
@@ -693,12 +835,12 @@ export default function LabHandsPage() {
         <div className="hands-cube-column">
           <div className="hands-cube">
             <Cube3D ref={cubeRef} state={cube.state} transition={cube.transition} />
-            {running && readout && (
+            {running && readout && !recordingOn && (
               <p className={`hands-ready ${readySays(readout.twistPhase, layerName).kind}`} data-stat="ready">
                 {readySays(readout.twistPhase, layerName).text}
               </p>
             )}
-            {toast && (
+            {toast && !recordingOn && (
               <p className={`hands-toast${toast.made ? '' : ' refused'}`} role="status" data-stat="toast" key={toast.id}>
                 {toast.text}
               </p>
@@ -766,7 +908,7 @@ export default function LabHandsPage() {
               </p>
             ))}
             <div className="hands-cube-buttons">
-              <button type="button" className="button small" onClick={calibrate} disabled={!running || !!readout?.calibrating}>
+              <button type="button" className="button small" onClick={calibrate} disabled={!running || !!readout?.calibrating || recordingOn}>
                 {calibration ? 'Recalibrate' : 'Calibrate (15 s)'}
               </button>
               {calibration && (
@@ -775,6 +917,50 @@ export default function LabHandsPage() {
                 </button>
               )}
             </div>
+            {!running && <p className="hands-feel-note">Turn the camera on first.</p>}
+          </fieldset>
+          <fieldset className="hands-feel" data-stat="record">
+            <legend>Record your hands, to tune the detector</legend>
+            <p className="hands-feel-note">
+              About 8 minutes. The page asks for {SESSION_COUNTS.R} R, {SESSION_COUNTS["R'"]} R' and {SESSION_COUNTS.R2} R2, one at a time ("Get ready", then
+              "Go": one roll and back), then about a minute each of anything but a layer turn: adjusting your grip, moving your {layerName} hand about,
+              resting, and index-finger flicks. Each clip is kept with what was asked. While it records, no move is made. Pause, or redo the last
+              one, at any time.
+            </p>
+            <p className="hands-feel-note">
+              Landmarks only (21 points per hand, as numbers), never an image; kept in this page until you save them as a file, and sent nowhere.
+            </p>
+            <div className="hands-session-choice" role="radiogroup" aria-label="Which session">
+              {([1, 2] as const).map((n) => (
+                <label key={n}>
+                  <input type="radio" name="hands-session" checked={sessionNumber === n} disabled={recordingOn} onChange={() => setSessionNumber(n)} /> Session {n}
+                  {n === 1 ? ' (to tune on)' : ' (to test on; record it separately, another time)'}
+                </label>
+              ))}
+            </div>
+            <div className="hands-cube-buttons">
+              <button type="button" className="button small" onClick={startRecording} disabled={!running || recordingOn || !!readout?.calibrating} data-stat="record-start">
+                Start session {sessionNumber} ({SESSION_PLAN.length} clips)
+              </button>
+              {session && session.clips > 0 && (
+                <button type="button" className="button small primary" onClick={saveSession} data-stat="record-save">
+                  Save session {session.session}
+                </button>
+              )}
+              {session && !recordingOn && (
+                <button type="button" className="button small" onClick={discardRecording}>
+                  Discard
+                </button>
+              )}
+            </div>
+            {session && (
+              <p className="hands-feel-note" data-stat="record-summary">
+                Session {session.session}: {session.clips} of {session.total} clips (
+                {CLIP_LABELS.map((label) => `${labelName(label)} ${session.recorded[label]}`).join(', ')}), {fixed(session.seconds, 0)} s of hand data
+                {session.stage === 'stopped' ? '; stopped' : session.stage === 'done' ? '; done' : ''}.
+              </p>
+            )}
+            {sessionSaved && <p className="hands-feel-note" data-stat="record-saved">{sessionSaved}</p>}
             {!running && <p className="hands-feel-note">Turn the camera on first.</p>}
           </fieldset>
         </div>

@@ -383,3 +383,56 @@
   height: 100%;
   background: #22c55e;
 }
+
+/* Guided recording: what to do now, big, over the camera picture. */
+/* Guided recording: what to do now, big, over the top of the camera picture (the hands are usually lower down). */
+.hands-calibrating.hands-recording {
+  top: 1rem;
+  bottom: auto;
+}
+
+.hands-recording .hands-recording-step {
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.hands-recording .hands-recording-title {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.hands-recording.go .hands-recording-title {
+  color: #4ade80;
+}
+
+.hands-recording .hands-recording-ask {
+  font-weight: 400;
+}
+
+.hands-recording .hands-recording-note {
+  color: #fbbf24;
+}
+
+.hands-recording.ready .hands-calibrating-bar span {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.hands-recording-fill {
+  width: 0;
+  animation-name: hands-recording-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes hands-recording-fill {
+  to {
+    width: 100%;
+  }
+}
+
+.hands-session-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}

@@ -38,6 +38,9 @@ Other scripts:
   `npm run answer-problems`, `npm run hard-problems`, `npm run mosaic-problem`
   and `npm run starter-problems` (see
   [Reference solutions](#reference-solutions-found-by-computer)).
+- Hand mode (a prototype, development builds only): `npm run hands:eval`
+  replays hand data saved on `/lab/hands` through the layer-turn detector (see
+  [Hand mode: replaying recorded hands](#hand-mode-replaying-recorded-hands)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
 shows every problem's picture at once, and `/mix` makes practice puzzles on the
@@ -246,6 +249,47 @@ backwards (Hard on the 5x5 to 7x7), or a solution found by the puzzle's solver
 (Hard on the 3x3 and the 4x4). The 4x4's is long; the page says that it is
 nowhere near the shortest and how it was found (see "Solvers and their
 labels").
+
+## Hand mode: replaying recorded hands
+
+Hand mode (`src/handmode/`, plan in `docs/hand-mode-plan.md`) is a prototype
+that turns the cube from a webcam, on `/lab/hands` in development builds only.
+The lab page can save hand data as a file: only the 21 tracked points of each
+hand as numbers, never an image, and only when you press Save. There are two
+kinds of file:
+
+- a guided session ("Record your hands"): `hands-session-N-….json`, with every
+  clip labelled with what was asked (R, R', R2, or a minute of grip
+  adjusting, moving the hand, resting or flicks);
+- the last 30 seconds ("Save the last … s of hand data"): `hands-….json`.
+
+These files are personal and large (a session is about 25 MB), so git ignores
+them. To see what the detector makes of them:
+
+```bash
+npm run hands:eval -- hands-session-1-….json hands-session-2-….json
+npm run hands:eval -- --recorded hands-session-1-….json   # with the settings it was recorded with
+npm run hands:eval -- --clips hands-session-1-….json      # every clip's moves too
+```
+
+Each file is replayed through the same steps as the lab page (smoothing, each
+hand's grip, the roll of the layer hand), with the detector's defaults as they
+are now, or with `--recorded`, the settings it had while it was recorded. For a
+session it prints, for each label:
+
+- **hits**: clips in which the asked move was made;
+- **missed**: clips with no move at all;
+- **wrong way**: clips with only other moves (an R' for an R, say);
+- **false moves**: every move nobody asked for, in a layer-turn clip beyond the
+  asked one, or in a minute of "not a twist";
+- **"quicker"**: rolls too slow to count, where the page says "Twist a little
+  quicker".
+
+A clip runs from its "Get ready" to its end. A gap of more than half a second
+in the frames (a pause, a clip done again) starts the detector afresh, as
+turning the camera off and on would. A 30-second file prints its moves, and
+whether they are the ones it expects if it lists them; a wrong one makes the
+command exit with an error. The scoring is in `src/handmode/evaluate.ts`.
 
 ## Project layout
 

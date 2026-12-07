@@ -146,23 +146,24 @@ export const GRIP: GripSettings = {
  * The layer hand "on the cube" (hand roles): its middle, ring and little
  * fingers curled, the thumb and index left free. Measured from those three
  * fingertips only, on their own scale (stand-in hands: 1.08 hand lengths
- * open, 0.35 a fist).
+ * open, 0.35 a fist). The limits were tuned on the owner's recorded hands
+ * (2026-12-06; was 0.45 / 0.3 after 100 ms): on the cube sooner, so that
+ * fingers curled on and a roll at the same moment still count.
  */
 export const LAYER_GRIP: GripSettings = {
   openReach: 1.08,
   fistReach: 0.35,
-  enterCurl: 0.45,
-  exitCurl: 0.3,
-  enterMs: 100,
+  enterCurl: 0.35,
+  exitCurl: 0.25,
+  enterMs: 66,
   exitMs: 150,
   graceMs: 0,
 };
 
 /**
  * Layer turns (twist.ts): the layer hand, on the cube, rolls its wrist.
- * Starting values from the spec where it gives them (a roll of about 60
- * degrees), to be tuned on the owner's camera (they can be changed on the lab
- * page while it runs; calibration sets some).
+ * Tuned on the owner's recorded hands (they can be changed on the lab page
+ * while it runs; calibration does not change them).
  */
 export interface TwistSettings {
   /** The layer hand must be on the cube, quietly, this long before a roll can start. */
@@ -192,18 +193,27 @@ export interface TwistSettings {
 }
 
 /**
- * M2.5 shortened the wait after gripping (200 to 100 ms) and the cooldown
- * (300 to 100 ms): on the bench, no false move at 60 and 50 ms either, and R
- * R' R R' counted right at a half swing of 0.27 s (0.5 s with 300 ms); a
- * margin is kept because the bench's hands are synthetic.
+ * Tuned on the owner's recorded hands (2026-12-06, "learning from real hands",
+ * docs/hand-mode-plan.md): every threshold tuned on half the recordings, then
+ * the half turn, "back", the cooldown and the time a roll may take put back
+ * where the tuned values broke quick R R R' in the synthetic fixtures. On the
+ * other half: 24 of 25 clips right, one false move (the old values: 12, and
+ * 6). Was: ready after 100 ms quiet below 60 degrees a second, a roll from
+ * 15 counting at 60 degrees, at most 50 off its axis. A roll slower than
+ * quietSpeed is taken as the hand resting (and the page says to twist a
+ * little quicker); the off-axis limit is in effect off, as the owner's rolls
+ * turn a long way off the axis. As the slow start of every roll counts as the
+ * hand resting, a real roll must go about 85 to 90 degrees to count (stand-in
+ * hands, through the whole pipeline; about 70 to 75 before), well within the
+ * owner's own rolls of 100 to 140.
  */
 export const TWIST: TwistSettings = {
-  armMs: 100,
-  quietSpeed: 60,
-  startDegrees: 15,
-  twistDegrees: 60,
+  armMs: 0,
+  quietSpeed: 180,
+  startDegrees: 20,
+  twistDegrees: 55,
   maxTwistMs: 600,
-  swingMaxDegrees: 50,
+  swingMaxDegrees: 120,
   returnDegrees: 25,
   cooldownMs: 100,
   doubleDegrees: 150,

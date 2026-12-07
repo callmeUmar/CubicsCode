@@ -5,7 +5,6 @@ import {
   CALIBRATION_STEPS,
   calibratedGrip,
   calibratedLayerGrip,
-  calibratedTwist,
   calibrationProgress,
   calibrationResult,
   loadCalibration,
@@ -15,7 +14,7 @@ import {
   type CalibrationInput,
   type CalibrationState,
 } from './calibration';
-import { GRIP, LAYER_GRIP, TWIST } from './config';
+import { GRIP, LAYER_GRIP } from './config';
 
 const FRAME = 1000 / 30;
 
@@ -71,7 +70,7 @@ describe('calibration (hand roles)', () => {
     expect(state.since).toBeLessThan(2500 + 3000 + 2 * 1500);
   });
 
-  it('sets each hand\'s limits between its own open and gripping curl, and the roll at 70% of the smaller roll', () => {
+  it('sets each hand\'s limits between its own open and gripping curl', () => {
     const { calibration, notes } = result({ peak: 80, open: 0.1, grip: 0.8, layerOpen: 0.05, layerOn: 0.7 });
     expect(notes).toEqual([]);
     expect(calibration.enterCurl).toBe(twoDecimals(0.1 + 0.6 * 0.7));
@@ -80,17 +79,18 @@ describe('calibration (hand roles)', () => {
     expect(calibration.layerExitCurl).toBe(twoDecimals(0.05 + 0.35 * 0.65));
     expect(calibration.measured).toMatchObject({ openCurl: 0.1, gripCurl: 0.8, layerOpenCurl: 0.05, layerOnCurl: 0.7 });
     expect(calibration.measured.peakR).toBeGreaterThan(75);
-    expect(calibration.twistDegrees).toBe(Math.round(0.7 * Math.min(calibration.measured.peakR, calibration.measured.peakRPrime)));
     expect(calibration.at).toBe('2026-12-05T10:00:00.000Z');
   });
 
-  it('allows a roll half as much again off its axis as the user\'s own, within 35 to 70 degrees', () => {
-    const tidy = result({ peak: 80, swing: 10 }).calibration;
-    expect(tidy.measured.maxSwing).toBe(10);
-    expect(tidy.swingMaxDegrees).toBe(35);
-    const untidy = result({ peak: 80, swing: 30 }).calibration;
-    expect(untidy.swingMaxDegrees).toBe(45);
-    expect(result({ peak: 80, swing: 60 }).calibration.swingMaxDegrees).toBe(70);
+  it('measures the rolls and how far they turn off their axis, but sets nothing of the roll (its settings are the same for everyone)', () => {
+    const { calibration, notes } = result({ peak: 80, swing: 30 });
+    expect(calibration.measured.maxSwing).toBe(30);
+    expect(calibration.measured.peakR).toBeGreaterThan(75);
+    expect(calibration.measured.peakRPrime).toBeGreaterThan(75);
+    expect(Object.keys(calibration).sort()).toEqual(['at', 'enterCurl', 'exitCurl', 'layerEnterCurl', 'layerExitCurl', 'measured']);
+    expect(notes).toEqual([]);
+    // Rolls not seen at all are no reason for a note any more.
+    expect(calibrationResult(run(() => ({ rotatorCurl: 0.5, layerCurl: 0.5, twist: null }))).notes.some((n) => /roll/.test(n))).toBe(false);
   });
 
   it('counts the turn off the axis only around the roll\'s peak, not as the hand comes back', () => {
@@ -126,25 +126,6 @@ describe('calibration (hand roles)', () => {
     expect(unseen.calibration.enterCurl).toBe(GRIP.enterCurl);
     expect(unseen.calibration.exitCurl).toBe(GRIP.exitCurl);
     expect(unseen.notes[0]).toMatch(/hand that turns the cube was not in view/);
-    expect(unseen.calibration.twistDegrees).toBe(TWIST.twistDegrees);
-    expect(unseen.calibration.swingMaxDegrees).toBe(TWIST.swingMaxDegrees);
-    expect(unseen.notes[unseen.notes.length - 1]).toMatch(/not seen clearly/);
-  });
-
-  it('keeps the roll threshold within 40 to 75 degrees', () => {
-    expect(result({ peak: 45 }).calibration.twistDegrees).toBe(40);
-    expect(result({ peak: 160 }).calibration.twistDegrees).toBe(75);
-  });
-
-  it('sets the roll that counts from the smaller of the two rolls, so both ways are reached', () => {
-    const state = run((s, t) => {
-      const base = user({ peak: 100 })(s, t);
-      return s.step === "R'" && base.twist !== null ? { ...base, twist: base.twist * 0.7 } : base;
-    });
-    const { calibration } = calibrationResult(state);
-    expect(calibration.measured.peakR).toBeGreaterThan(95);
-    expect(calibration.measured.peakRPrime).toBeLessThan(75);
-    expect(calibration.twistDegrees).toBe(Math.round(0.7 * calibration.measured.peakRPrime));
   });
 
   it('reports its progress from 0 to 1', () => {
@@ -154,14 +135,23 @@ describe('calibration (hand roles)', () => {
     expect(calibrationProgress(run(user({ peak: 80 })), 99999)).toBe(1);
   });
 
-  it('applies to both grips and the roll, and without a calibration the defaults stay', () => {
+  it('applies to both grips, and without a calibration the defaults stay', () => {
     const { calibration } = result({ peak: 80, swing: 30 });
     expect(calibratedGrip(calibration)).toEqual({ ...GRIP, enterCurl: calibration.enterCurl, exitCurl: calibration.exitCurl });
     expect(calibratedLayerGrip(calibration)).toEqual({ ...LAYER_GRIP, enterCurl: calibration.layerEnterCurl, exitCurl: calibration.layerExitCurl });
-    expect(calibratedTwist(calibration)).toEqual({ ...TWIST, twistDegrees: calibration.twistDegrees, swingMaxDegrees: calibration.swingMaxDegrees });
     expect(calibratedGrip(null)).toBe(GRIP);
     expect(calibratedLayerGrip(null)).toBe(LAYER_GRIP);
-    expect(calibratedTwist(null)).toBe(TWIST);
+  });
+
+  it('applies a hand\'s limits only where it measured that hand, so a hand it could not see follows the defaults as they are now', () => {
+    // The layer hand read too alike open and on the cube: its limits were kept as the defaults of the day.
+    const { calibration } = result({ peak: 80, layerOpen: 0.3, layerOn: 0.42 });
+    expect(calibratedLayerGrip(calibration)).toBe(LAYER_GRIP);
+    expect(calibratedGrip(calibration)).toEqual({ ...GRIP, enterCurl: calibration.enterCurl, exitCurl: calibration.exitCurl });
+    // One saved when the defaults were different, with neither hand seen open: the defaults now, not the old ones it kept.
+    const old = { ...calibration, enterCurl: 0.45, exitCurl: 0.3, layerEnterCurl: 0.45, layerExitCurl: 0.3, measured: { ...calibration.measured, openCurl: null, layerOpenCurl: null } };
+    expect(calibratedGrip(old)).toBe(GRIP);
+    expect(calibratedLayerGrip(old)).toBe(LAYER_GRIP);
   });
 
   it('is kept in the browser, read back, and ignored when it makes no sense', () => {
@@ -171,6 +161,9 @@ describe('calibration (hand roles)', () => {
     saveCalibration(calibration, storage);
     expect([...items.keys()]).toEqual([CALIBRATION_KEY]);
     expect(loadCalibration(storage)).toEqual(calibration);
+    // One saved before the roll's settings left calibration still loads (they are left unused).
+    items.set(CALIBRATION_KEY, JSON.stringify({ ...calibration, twistDegrees: 60, swingMaxDegrees: 50 }));
+    expect(loadCalibration(storage)).toMatchObject(calibration);
     saveCalibration(null, storage);
     expect(loadCalibration(storage)).toBeNull();
     const { layerEnterCurl: _dropped, ...firstPart } = calibration;
@@ -179,8 +172,6 @@ describe('calibration (hand roles)', () => {
       '{}',
       JSON.stringify({ ...calibration, exitCurl: 0.9, enterCurl: 0.5 }),
       JSON.stringify({ ...calibration, layerExitCurl: 0.9, layerEnterCurl: 0.5 }),
-      JSON.stringify({ ...calibration, twistDegrees: 10 }),
-      JSON.stringify({ ...calibration, swingMaxDegrees: 5 }),
       // One from before hand roles has no layer hand.
       JSON.stringify(firstPart),
     ]) {

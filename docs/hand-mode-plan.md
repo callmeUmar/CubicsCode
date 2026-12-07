@@ -734,6 +734,10 @@ The owner's answer to the comparison (2026-12-06), as written:
   says why. Kept in the browser (`cubecode.handmode.calibration.v2`, through
   the storage module; a first-part one is not read), with "Recalibrate" and
   "Use the defaults". The flicks for U and U' join it in Part B.
+  *Changed 2026-12-06, at the owner's word:* calibration no longer sets the
+  roll that counts or the off-axis limit (it still measures and shows the
+  user's rolls), and a hand's grip limits apply only where it measured that
+  hand, so a hand it could not see follows the defaults as they are now.
 - **Feedback** (M2.5): a small "ready" indicator by the cube (three fingers of
   the layer hand on the cube / hold it still / ready: roll your right wrist /
   rolling / bring the hand back), and a soft
@@ -774,6 +778,23 @@ The owner's answer to the comparison (2026-12-06), as written:
   twist limits) and the clips, landmarks packed as lists of numbers to 4
   decimals (about 25 MB for a whole session). These files stay out of the
   repository.
+- **Layer-hand defaults tuned on recorded hands** (2026-12-06, the owner's
+  choice of (a) in step 2). On the cube at curl 0.35, off at 0.25, after
+  66 ms; ready at once; the hand counts as resting below 180 degrees a second
+  (so the slow start of a roll does not count, and a real roll must go about
+  85 to 90 degrees); a roll from 20 counts at 55 degrees within 600 ms; the
+  off-axis limit 120 (in effect off); R2 at 150 within a second. Part B must
+  make sure an index flick can never count as an R, since the off-axis check
+  no longer guards against it.
+- **"Twist a little quicker"** (2026-12-06). A roll too slow to count (in
+  "ready", a roll mostly about the axis as far as a move, slower than a
+  roll; or a roll that takes longer than 600 ms) shows that hint instead of
+  "No move: …", except within 3 seconds of a move, when it is most likely
+  the hand going back.
+- **Replaying recorded hands** (2026-12-06): `npm run hands:eval` replays any
+  saved session or 30-second file through the pipeline and reports hits,
+  misses, wrong-way and false moves (`evaluate.ts`, README "Hand mode:
+  replaying recorded hands").
 - **Handedness.** The tracker is given the camera's own (unmirrored) picture;
   the library's documentation says it then names each hand as its owner would.
   The screen shows the picture mirrored, like a mirror, unless switched off.
@@ -811,6 +832,8 @@ src/handmode/
   recorder.ts        the last 30 s of hand points, saved as a file on request
   recordingSession.ts guided recording: what is asked, labelled clips, the
                      session file and reading it back (pure)
+  evaluate.ts        saved hand data replayed through the detector and
+                     scored (pure); scripts/hands-eval.ts prints it
   TwistPanel.tsx     the lab page's panel for layer turns (thresholds, log)
   fixtures/          the detector's fixtures (scripts now; recordings later)
   rate.ts            frames per second and durations (pure)
@@ -1566,3 +1589,40 @@ owner's own recorded hands (section 1), before Part C.
   calibration sets (the roll that counts, the limit off the axis) are
   unchanged until the owner says so. The comparison scripts are in the
   session's scratch folder (`s33-*.ts`).
+
+### 2026-12-06 – Learning from real hands: the tuned defaults applied, the "quicker" hint, `npm run hands:eval`
+
+- The owner chose (a) (section 1). `config.ts`: the layer hand's limits and
+  the roll's settings as tuned (section 2). Calibration sets neither the roll
+  that counts nor the off-axis limit any more; it still measures the rolls
+  and the page shows them.
+- Found while building the evaluation: the owner's saved calibration had
+  kept the then-default layer limits (0.45 / 0.3) because it could not see
+  the hand open, and would have overridden the tuned ones on the page. A
+  hand's limits now apply only where calibration measured that hand.
+- "Twist a little quicker": first built for every roll too slow to count;
+  replayed on the owner's sessions it came up 11 times in the 40
+  fingers-off clips and 53 times in the old session, nearly all one to three
+  seconds after a move (the hand going back). Now not within 3 s of a move:
+  none on the fingers-off session, 20 on the old one (made with the fingers
+  on the cube throughout, where the hand often goes back slowly later).
+- `npm run hands:eval -- <files>` (README): the new session 1, defaults now:
+  39 of 40 (one R the wrong way), 1 false move, no hint. The old session 2:
+  R 17 of 20, R' 14 of 20 (made the old way), R2 10 of 10, 3 false moves (2
+  in 4.3 minutes of no layer turns, both while moving the hand).
+- Measured with stand-in hands through the whole pipeline: a roll now counts
+  from about 85 to 90 degrees (out in 0.2 to 0.45 s), against 70 to 75
+  before.
+- Tests: twist.test.ts, 5 edited (rules first tested with the settings
+  before tuning now say so: the waving, leaving-the-cube, slow-half-turn,
+  time-limit and already-rolling cases; the waving case also checks the new
+  defaults make no move; the already-rolling case checks the hint) and 4
+  new (the hint once, either way; none for a short slow roll, a slow turn
+  about another axis, or the hand going back after a move). calibration.test.ts,
+  5 edited and 1 new (the roll is measured but not set; limits only where
+  measured; an old saved calibration with the roll's settings still loads).
+  evaluate.test.ts, 6 new.
+- Checks: `npm test` 1,580 of 1,581 in the full run (the 7x7 starter
+  problem's validator test timed out at 5.02 s of 5; 65 of 65 run alone);
+  `npm run test:slow` 60; `npm run validate` exit 0, all 83 (4.7 s); `npm run
+  build` passes, no hand-mode file in it, first page 244.85 kB.

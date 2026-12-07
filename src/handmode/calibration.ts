@@ -9,13 +9,14 @@
  *   R      one roll of the layer hand's wrist, top away (R), and back
  *   R'     one the other way
  *
- * Each hand's limits are set between its own open and gripping curl; the roll
- * that counts at 70% of the smaller of the two rolls; how far a roll may go
- * off its axis from how far the user's own did. Whatever cannot be measured
- * well enough keeps its default, and the result says why.
+ * Each hand's limits are set between its own open and gripping curl.
+ * Whatever cannot be measured well enough keeps its default, and the result
+ * says why. The rolls are measured and shown, but set nothing: the roll's
+ * settings were tuned on recorded hands and are the same for everyone
+ * (config.ts, TWIST).
  */
 import { browserStorage, type KeyValueStorage } from '../storage/localStorageStore';
-import { GRIP, LAYER_GRIP, TWIST, type GripSettings, type TwistSettings } from './config';
+import { GRIP, LAYER_GRIP, type GripSettings } from './config';
 
 export type CalibrationStep = 'open' | 'grip' | 'R' | "R'" | 'done';
 
@@ -112,9 +113,6 @@ export interface Calibration {
   /** The layer hand on the cube. */
   readonly layerEnterCurl: number;
   readonly layerExitCurl: number;
-  /** The roll that counts, and how far off its axis a roll may turn. */
-  readonly twistDegrees: number;
-  readonly swingMaxDegrees: number;
   readonly measured: {
     readonly openCurl: number | null;
     readonly gripCurl: number | null;
@@ -163,16 +161,6 @@ export function calibrationResult(state: CalibrationState, at: Date = new Date()
   const rotator = limitsBetween(openCurl, gripCurl, 'hand that turns the cube', notes);
   const layer = limitsBetween(layerOpenCurl, layerOnCurl, 'hand that turns layers', notes);
 
-  let twistDegrees = TWIST.twistDegrees;
-  let swingMaxDegrees = TWIST.swingMaxDegrees;
-  const smaller = Math.min(state.peakR, state.peakRPrime);
-  if (smaller < TWIST_SEEN_DEGREES) {
-    notes.push(`A roll each way was not seen clearly (largest R ${Math.round(state.peakR)}°, R' ${Math.round(state.peakRPrime)}°): the roll keeps its default (${TWIST.twistDegrees}°).`);
-  } else {
-    twistDegrees = Math.min(75, Math.max(40, Math.round(0.7 * smaller)));
-    // Room for the user's own way of rolling: half as much again as they turned off the axis, within 35 to 70 degrees.
-    swingMaxDegrees = Math.min(70, Math.max(35, Math.round(1.5 * state.maxSwing)));
-  }
 
   return {
     calibration: {
@@ -180,8 +168,6 @@ export function calibrationResult(state: CalibrationState, at: Date = new Date()
       exitCurl: rotator?.exit ?? GRIP.exitCurl,
       layerEnterCurl: layer?.enter ?? LAYER_GRIP.enterCurl,
       layerExitCurl: layer?.exit ?? LAYER_GRIP.exitCurl,
-      twistDegrees,
-      swingMaxDegrees,
       measured: {
         openCurl: openCurl === null ? null : round(openCurl),
         gripCurl: gripCurl === null ? null : round(gripCurl),
@@ -197,17 +183,23 @@ export function calibrationResult(state: CalibrationState, at: Date = new Date()
   };
 }
 
-/** The grips and the roll's settings with a calibration applied (or the defaults, without one). */
+/** A hand's limits were measured (not kept as the defaults of the day, which may have changed since). */
+const measuredFrom = (open: number | null, on: number | null) => open !== null && on !== null && on - open >= MIN_GRIP_SPREAD;
+
+/**
+ * The grips with a calibration applied, for each hand only where it measured that hand; otherwise (or without one) the
+ * defaults as they are now.
+ */
 export function calibratedGrip(calibration: Calibration | null, base: GripSettings = GRIP): GripSettings {
-  return calibration ? { ...base, enterCurl: calibration.enterCurl, exitCurl: calibration.exitCurl } : base;
+  return calibration && measuredFrom(calibration.measured.openCurl, calibration.measured.gripCurl)
+    ? { ...base, enterCurl: calibration.enterCurl, exitCurl: calibration.exitCurl }
+    : base;
 }
 
 export function calibratedLayerGrip(calibration: Calibration | null, base: GripSettings = LAYER_GRIP): GripSettings {
-  return calibration ? { ...base, enterCurl: calibration.layerEnterCurl, exitCurl: calibration.layerExitCurl } : base;
-}
-
-export function calibratedTwist(calibration: Calibration | null, base: TwistSettings = TWIST): TwistSettings {
-  return calibration ? { ...base, twistDegrees: calibration.twistDegrees, swingMaxDegrees: calibration.swingMaxDegrees } : base;
+  return calibration && measuredFrom(calibration.measured.layerOpenCurl, calibration.measured.layerOnCurl)
+    ? { ...base, enterCurl: calibration.layerEnterCurl, exitCurl: calibration.layerExitCurl }
+    : base;
 }
 
 /** Where the lab page keeps the calibration in the browser (v2: hand roles; an M2.5 first-part one is not read). */
@@ -223,8 +215,7 @@ export function loadCalibration(storage: KeyValueStorage | null = browserStorage
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<Calibration>;
     if (!value || !sensibleGrip(value.enterCurl, value.exitCurl) || !sensibleGrip(value.layerEnterCurl, value.layerExitCurl)) return null;
-    if (!isNumber(value.twistDegrees) || value.twistDegrees < 30 || value.twistDegrees > 90) return null;
-    if (!isNumber(value.swingMaxDegrees) || value.swingMaxDegrees < 20 || value.swingMaxDegrees > 90) return null;
+    // One saved before 2026-12-06 also has the roll's settings it used to set: they are left unused.
     return value as Calibration;
   } catch {
     return null;

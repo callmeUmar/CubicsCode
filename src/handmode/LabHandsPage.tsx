@@ -27,12 +27,11 @@ import { MoveButtons } from '../components/MoveButtons';
 import { formatMove, parseMoves, type Move } from '../engine';
 import { useMoveKeys } from '../session/useMoveKeys';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
-import { GRIP, type GripSettings, type TwistSettings } from './config';
+import { GRIP, TWIST, type GripSettings, type TwistSettings } from './config';
 import {
   CALIBRATION_STEPS,
   calibratedGrip,
   calibratedLayerGrip,
-  calibratedTwist,
   calibrationProgress,
   calibrationResult,
   loadCalibration,
@@ -53,7 +52,7 @@ import { DurationMeter, RateMeter } from './rate';
 import { HandsRecorder } from './recorder';
 import { CLIP_LABELS, RecordingSession, SESSION_COUNTS, SESSION_PLAN, type ClipLabel, type SessionView } from './recordingSession';
 import { Clicker, loadClick, saveClick } from './sound';
-import type { TwistFeatures, TwistOutcome, TwistPhase } from './twist';
+import { TOO_SLOW, type TwistFeatures, type TwistOutcome, type TwistPhase } from './twist';
 import { TwistPanel, type Detection } from './TwistPanel';
 import type { TrackedFrame, TrackerClient } from './trackerClient';
 import { STRAIGHT, describeAxis, shownCube, turnSinceHold, type ViewState } from './view';
@@ -190,7 +189,7 @@ export default function LabHandsPage() {
   const [swapped, setSwappedState] = useState(() => loadSwapped());
   const rolesRef = useRef<Roles>(rolesFor(swapped));
   rolesRef.current = rolesFor(swapped);
-  const [twistSettings, setTwistSettings] = useState<TwistSettings>(() => calibratedTwist(calibration));
+  const [twistSettings, setTwistSettings] = useState<TwistSettings>(TWIST);
   const [click, setClickState] = useState(() => loadClick());
   const clickRef = useRef(click);
   clickRef.current = click;
@@ -461,7 +460,6 @@ export default function LabHandsPage() {
         setCalibrationNotes(notes);
         gripRef.current = calibratedGrip(found);
         layerGripRef.current = calibratedLayerGrip(found);
-        setTwistSettings((current) => ({ ...current, twistDegrees: found.twistDegrees, swingMaxDegrees: found.swingMaxDegrees }));
       }
     };
 
@@ -497,7 +495,8 @@ export default function LabHandsPage() {
       setToast({
         id,
         made: made !== null,
-        text: made ? (made === handsMade ? made : `${handsMade} (the cube's ${made})`) : `No move: ${reason}`,
+        // A roll too slow to count says what to do about it, for anyone new to this.
+        text: made ? (made === handsMade ? made : `${handsMade} (the cube's ${made})`) : reason === TOO_SLOW ? 'Twist a little quicker' : `No move: ${reason}`,
       });
     };
 
@@ -589,7 +588,6 @@ export default function LabHandsPage() {
     setCalibrationNotes([]);
     gripRef.current = calibratedGrip(null);
     layerGripRef.current = calibratedLayerGrip(null);
-    setTwistSettings((current) => calibratedTwist(null, current));
   };
   const setSwapped = (next: boolean) => {
     setSwappedState(next);
@@ -896,11 +894,11 @@ export default function LabHandsPage() {
                 Calibrated {new Date(calibration.at).toLocaleString()}. The {rotatorName} hand grips at curl {calibration.enterCurl}, lets go at{' '}
                 {calibration.exitCurl} (open {calibration.measured.openCurl ?? '–'}, gripping {calibration.measured.gripCurl ?? '–'}). The {layerName} hand is
                 on the cube at {calibration.layerEnterCurl}, off at {calibration.layerExitCurl} (open {calibration.measured.layerOpenCurl ?? '–'}, on{' '}
-                {calibration.measured.layerOnCurl ?? '–'}). A roll counts at {calibration.twistDegrees}° (yours: R {calibration.measured.peakR}°, R'{' '}
-                {calibration.measured.peakRPrime}°) and may turn {calibration.swingMaxDegrees}° off its axis (yours: {calibration.measured.maxSwing}°).
+                {calibration.measured.layerOnCurl ?? '–'}). Your rolls: R {calibration.measured.peakR}°, R' {calibration.measured.peakRPrime}°, up to{' '}
+                {calibration.measured.maxSwing}° off their axis (a roll counts at {TWIST.twistDegrees}° for everyone; it is not fitted to your hands).
               </p>
             ) : (
-              <p className="hands-feel-note">Not calibrated: the defaults are used (grips at curl {GRIP.enterCurl}, a twist counts at 60°).</p>
+              <p className="hands-feel-note">Not calibrated: the defaults are used (grips at curl {GRIP.enterCurl}, a roll counts at {TWIST.twistDegrees}°).</p>
             )}
             {calibrationNotes.map((note) => (
               <p key={note} className="hands-feel-note">

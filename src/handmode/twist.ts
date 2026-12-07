@@ -19,7 +19,10 @@
  *   idle       the layer hand is not on the cube
  *   arming     it is: it must stay quiet for armMs first
  *   ready      waiting; while the hand is quiet the starting point follows
- *              it, so a slow drift never adds up to a roll
+ *              it, so a slow drift never adds up to a roll; a slow roll as
+ *              far as a move ends "too slow" (no move: the page says to twist
+ *              a little quicker), unless it is the hand going back after a
+ *              move
  *   twisting   it has rolled startDegrees: it must reach twistDegrees within
  *              maxTwistMs, mostly about the left-right axis (the rest of its
  *              turn at most swingMaxDegrees)
@@ -65,9 +68,36 @@ export interface TwistState {
   readonly fired: 0 | 1 | -1;
   /** This roll's move has already been made a half turn. */
   readonly doubled: boolean;
+  /** While ready: where the hand last stood still, and when, to tell a slow roll (null: from the hand now). */
+  readonly slowFrom: Quat | null;
+  readonly slowSince: number;
 }
 
-export const IDLE: TwistState = { phase: 'idle', since: 0, reference: null, peak: 0, recent: [], lastMoveAt: null, startedAt: 0, fired: 0, doubled: false };
+export const IDLE: TwistState = {
+  phase: 'idle',
+  since: 0,
+  reference: null,
+  peak: 0,
+  recent: [],
+  lastMoveAt: null,
+  startedAt: 0,
+  fired: 0,
+  doubled: false,
+  slowFrom: null,
+  slowSince: 0,
+};
+
+/** Why a roll did not count when it was too slow (the page turns it into a hint). */
+export const TOO_SLOW = 'too slow';
+/** The same, so soon after a move that it is most likely the hand going back (no hint). */
+export const TOO_SLOW_AFTER_MOVE = 'too slow, just after a move';
+/** Below this the hand counts as standing still (degrees per second; shake reads up to about 25). */
+export const STILL_SPEED = 30;
+/**
+ * No word of a slow roll this soon after a move (ms): the hand going back slowly after one is not a failed twist (on the
+ * owner's recordings, most slow rolls came one to three seconds after a move).
+ */
+export const NO_HINT_AFTER_MOVE_MS = 3000;
 
 /** What the detector sees in a frame, for the lab page and the log. */
 export interface TwistFeatures {
@@ -152,10 +182,26 @@ export function stepTwist(
     case 'ready': {
       const seen = measure(state.reference!);
       if (Math.abs(seen.twist) >= settings.startDegrees) {
-        return { state: next({ phase: 'twisting', since: t, startedAt: t, peak: seen.twist, fired: 0, doubled: false }), features: seen, outcome: null };
+        return { state: next({ phase: 'twisting', since: t, startedAt: t, peak: seen.twist, fired: 0, doubled: false, slowFrom: null }), features: seen, outcome: null };
       }
       // Quiet: the starting point follows the hand, so that slow drift never adds up.
-      if (quiet) return { state: next({ reference: hand }), features: { ...seen, twist: 0, swing: 0 }, outcome: null };
+      if (quiet) {
+        // But a slow roll, mostly about the axis, as far as a move would be: it says so (once), so that the user knows why nothing happened.
+        const justMoved = state.lastMoveAt !== null && t - state.lastMoveAt < NO_HINT_AFTER_MOVE_MS;
+        const still = speed < STILL_SPEED || justMoved;
+        const from = still ? hand : (state.slowFrom ?? hand);
+        const fromSince = still || !state.slowFrom ? t : state.slowSince;
+        const slow = twistAbout(mul(hand, inverse(from)), ACROSS);
+        const slowTwist = slow.twist / DEGREE;
+        if (Math.abs(slowTwist) >= settings.twistDegrees && slow.swing / DEGREE < Math.abs(slowTwist)) {
+          return {
+            state: next({ reference: hand, slowFrom: hand, slowSince: t }),
+            features: { ...seen, twist: 0, swing: 0 },
+            outcome: { t, move: null, reason: TOO_SLOW, peak: slowTwist, swing: slow.swing / DEGREE, ms: t - fromSince },
+          };
+        }
+        return { state: next({ reference: hand, slowFrom: from, slowSince: fromSince }), features: { ...seen, twist: 0, swing: 0 }, outcome: null };
+      }
       return { state: next({}), features: seen, outcome: null };
     }
 
@@ -163,6 +209,7 @@ export function stepTwist(
       const seen = measure(state.reference!);
       const peak = Math.abs(seen.twist) > Math.abs(state.peak) ? seen.twist : state.peak;
       const ms = t - state.since;
+      const tooSlow = state.lastMoveAt !== null && t - state.lastMoveAt < NO_HINT_AFTER_MOVE_MS ? TOO_SLOW_AFTER_MOVE : TOO_SLOW;
       const end = (move: ViewMove | null, reason: string | null): { state: TwistState; features: TwistFeatures; outcome: TwistOutcome } => ({
         state: next({ phase: 'returning', since: t, peak, lastMoveAt: move ? t : state.lastMoveAt, fired: move === 'R' ? 1 : move ? -1 : 0, doubled: false }),
         features: seen,
@@ -170,10 +217,10 @@ export function stepTwist(
       });
       if (seen.swing > settings.swingMaxDegrees) return end(null, 'the hand turned the wrong way (not a roll of the wrist)');
       if (Math.abs(seen.twist) >= settings.twistDegrees) {
-        if (ms > settings.maxTwistMs) return end(null, 'too slow');
+        if (ms > settings.maxTwistMs) return end(null, tooSlow);
         return end(seen.twist > 0 ? 'R' : "R'", null);
       }
-      if (ms > settings.maxTwistMs) return end(null, 'too slow');
+      if (ms > settings.maxTwistMs) return end(null, tooSlow);
       if (Math.abs(seen.twist) < settings.startDegrees) {
         // Came back before reaching the threshold: not a move; ready again.
         return {

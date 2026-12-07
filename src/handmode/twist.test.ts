@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TWIST } from './config';
 import { handRotation } from './grip';
 import { IMAGE, NO_TURN, aboutX, aboutY, aboutZ, compose, syntheticHand, type Matrix } from './testing/syntheticHands';
-import { IDLE, PREVIEW_MIN_DEGREES, layerPreview, stepTwist, type TwistFeatures, type TwistOutcome, type TwistState } from './twist';
+import { IDLE, PREVIEW_MIN_DEGREES, TOO_SLOW, layerPreview, stepTwist, type TwistFeatures, type TwistOutcome, type TwistState } from './twist';
 
 const FRAME = 1000 / 30;
 /** The right hand on the cube's right face (palm to the left), first turned by `base` (how the user holds it), then by `turn`. */
@@ -24,6 +24,13 @@ function run(steps: readonly Step[], settings = TWIST, base: Matrix = NO_TURN) {
   });
   return { outcomes, moves: outcomes.filter((o) => o.move).map((o) => o.move), phases, state };
 }
+
+/**
+ * The defaults before they were tuned on recorded hands (2026-12-06), which some rules were first tested with: quiet below
+ * 60 degrees a second for 100 ms, a roll from 15 counting at 60, at most 50 off its axis. The tuned defaults (quiet below
+ * 180, no wait, in effect no off-axis limit) take the slow start of a roll as the hand resting, which hides those rules.
+ */
+const QUIET_60 = { ...TWIST, armMs: 100, quietSpeed: 60, startDegrees: 15, twistDegrees: 60, swingMaxDegrees: 50 };
 
 const still = (n: number, turn: Matrix = NO_TURN): Step[] => Array.from({ length: n }, () => turn);
 const ease = (p: number) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, p)));
@@ -82,8 +89,11 @@ describe('layer turns from a roll of the layer hand\'s wrist (hand roles)', () =
   });
 
   it('a turn mostly not about the left-right axis (waving, say) is no move', () => {
-    // 70 degrees of roll with 60 about the up-down axis: past the threshold, but far off its axis.
-    const { moves, outcomes } = run([...still(12), ...roll(0, 70, 9, (k) => aboutY((60 * (k + 1)) / 9)), ...still(5)]);
+    // 70 degrees of roll with 60 about the up-down axis: no move with the defaults (whose off-axis limit is in effect off)...
+    const waving = [...still(12), ...roll(0, 70, 9, (k) => aboutY((60 * (k + 1)) / 9)), ...still(5)];
+    expect(run(waving).moves).toEqual([]);
+    // ...and with an off-axis limit set, refused for being far off its axis.
+    const { moves, outcomes } = run(waving, QUIET_60);
     expect(moves).toEqual([]);
     expect(outcomes[0]?.reason).toMatch(/wrong way/);
     // Turning only about the up-down axis, or only about the axis to the screen, never even starts a roll.
@@ -104,12 +114,12 @@ describe('layer turns from a roll of the layer hand\'s wrist (hand roles)', () =
 
   it('the hand leaving the cube during a roll ends it with no move; back on the cube, it must be quiet first', () => {
     const steps: Step[] = [...still(12), ...roll(0, 40, 4), null, null];
-    const { moves, outcomes, state } = run(steps);
+    const { moves, outcomes, state } = run(steps, QUIET_60);
     expect(moves).toEqual([]);
     expect(outcomes.map((o) => o.reason)).toEqual(['the hand left the cube during the roll']);
     expect(state.phase).toBe('idle');
     // Back on the cube already turned, and rolling at once: not armed yet, so no move.
-    expect(run([...steps, ...roll(40, 100, 5), ...still(3, aboutX(100))]).moves).toEqual([]);
+    expect(run([...steps, ...roll(40, 100, 5), ...still(3, aboutX(100))], QUIET_60).moves).toEqual([]);
   });
 
   it('no move within the cooldown, even if the hand comes back and rolls again at once', () => {
@@ -138,7 +148,7 @@ describe('layer turns from a roll of the layer hand\'s wrist (hand roles)', () =
     ]);
     // 120 degrees is still a plain R; and a half turn made too slowly stays one.
     expect(run([...still(12), ...roll(0, 120, 9), ...still(5, aboutX(120))]).outcomes.map((o) => o.double ?? false)).toEqual([false]);
-    expect(run([...still(12), ...roll(0, 180, 12), ...still(5, aboutX(180))], { ...TWIST, maxDoubleMs: 200 }).outcomes.map((o) => o.double ?? false)).toEqual([false]);
+    expect(run([...still(12), ...roll(0, 180, 12), ...still(5, aboutX(180))], { ...QUIET_60, maxDoubleMs: 200 }).outcomes.map((o) => o.double ?? false)).toEqual([false]);
   });
 
   it('a hand still settling as it comes onto the cube is not quiet, so it cannot start a roll', () => {
@@ -152,16 +162,57 @@ describe('layer turns from a roll of the layer hand\'s wrist (hand roles)', () =
     // Past the start at once, then a frame to each of 30, 45, 55 and 70 degrees: the threshold is passed 133 ms in, on the
     // first frame past a limit of 110 ms.
     const steps: Step[] = [...still(12), ...[20, 30, 45, 55, 70].map((d): Step => aboutX(d)), ...still(5, aboutX(70))];
-    expect(run(steps, { ...TWIST, maxTwistMs: 110 }).outcomes.map((o) => o.reason)).toEqual(['too slow']);
-    expect(run(steps, { ...TWIST, maxTwistMs: 200 }).moves).toEqual(['R']);
+    expect(run(steps, { ...QUIET_60, maxTwistMs: 110 }).outcomes.map((o) => o.reason)).toEqual(['too slow']);
+    expect(run(steps, { ...QUIET_60, maxTwistMs: 200 }).moves).toEqual(['R']);
   });
 
   it('a hand already rolling as it comes onto the cube is not a roll: it must be quiet first', () => {
     // On the cube at once, rolling steadily at 100 degrees a second for 1.2 seconds.
     const steps: Step[] = [...Array.from({ length: 36 }, (_, k): Step => aboutX((120 * (k + 1)) / 36)), ...still(5, aboutX(120))];
-    const { outcomes, phases } = run(steps);
-    expect(outcomes).toEqual([]);
+    const strict = run(steps, QUIET_60);
+    expect(strict.outcomes).toEqual([]);
+    expect(strict.phases).not.toContain('twisting');
+    // With the defaults, 100 degrees a second counts as the hand at rest: no roll either, but it is a roll too slow to count.
+    const { moves, outcomes, phases } = run(steps);
+    expect(moves).toEqual([]);
     expect(phases).not.toContain('twisting');
+    expect(outcomes.map((o) => o.reason)).toEqual([TOO_SLOW]);
+  });
+
+  it('a roll too slow to count says so once (the page asks to twist a little quicker), and makes no move', () => {
+    // 90 degrees in 1.2 s (about 75 a second): slower than a roll, so the starting point follows the hand.
+    const slow = run([...still(12), ...roll(0, 90, 36), ...still(30, aboutX(90))]);
+    expect(slow.moves).toEqual([]);
+    expect(slow.phases).not.toContain('twisting');
+    expect(slow.outcomes).toHaveLength(1);
+    expect(slow.outcomes[0]).toMatchObject({ move: null, reason: TOO_SLOW });
+    expect(Math.abs(slow.outcomes[0].peak)).toBeGreaterThanOrEqual(TWIST.twistDegrees);
+    // Either way; and a quick roll after it still counts.
+    expect(run([...still(12), ...roll(0, -90, 36), ...still(10, aboutX(-90))]).outcomes.map((o) => o.reason)).toEqual([TOO_SLOW]);
+    expect(run([...still(12), ...roll(0, 90, 36), ...still(10, aboutX(90)), ...roll(90, 180, 6), ...still(5, aboutX(180))]).moves).toEqual(['R']);
+  });
+
+  it('says nothing of the hand going back slowly after a move, but does of a slow roll once a few seconds have passed', () => {
+    const afterMove = [...still(12), ...roll(0, 90, 6), ...still(10, aboutX(90)), ...roll(90, 0, 36), ...still(10)];
+    const back = run(afterMove);
+    expect(back.moves).toEqual(['R']);
+    expect(back.outcomes.filter((o) => o.reason === TOO_SLOW)).toEqual([]);
+    // Nor of the hand going back too slowly for a roll after a move (an R, and back in 0.8 s, past the start of a roll).
+    const backRoll = run([...still(12), ...roll(0, 90, 6), ...still(10, aboutX(90)), ...roll(90, 40, 24), ...still(10, aboutX(40))], QUIET_60);
+    expect(backRoll.moves).toEqual(['R']);
+    expect(backRoll.outcomes.map((o) => o.reason)).not.toContain(TOO_SLOW);
+    // Three seconds later, a slow roll is one again.
+    const later = run([...afterMove, ...still(90), ...roll(0, 90, 36), ...still(10, aboutX(90))]);
+    expect(later.outcomes.filter((o) => o.reason === TOO_SLOW)).toHaveLength(1);
+  });
+
+  it('says nothing of a slow roll that stops short, a slow turn about another axis, or a hand that keeps still now and then', () => {
+    expect(run([...still(12), ...roll(0, 45, 30), ...still(10, aboutX(45))]).outcomes).toEqual([]);
+    const sideways = Array.from({ length: 36 }, (_, k): Step => aboutY((90 * (k + 1)) / 36));
+    expect(run([...still(12), ...sideways, ...still(10, aboutY(90))]).outcomes).toEqual([]);
+    // 30 degrees slowly, a still moment, 30 more: each part is short of a move.
+    const steps = [...still(12), ...roll(0, 30, 15), ...still(10, aboutX(30)), ...roll(30, 60, 15), ...still(10, aboutX(60))];
+    expect(run(steps).outcomes).toEqual([]);
   });
 });
 

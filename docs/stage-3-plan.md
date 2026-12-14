@@ -1423,7 +1423,7 @@ and its label; and the identity of the (?) puzzles.
   Recorded as "Stage 3 – Step 1.8a: Problem index and lazy problem data". The
   first load of 312.54 kB is the baseline for R9 from here on.
 
-### 2026-10-11 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7
+### 2026-10-11 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7 (approved)
 
 - Go-ahead: "Go for it", after Step 1.8a, for the approved list with the owner's
   additions (kept as written under Step 1.8).
@@ -1492,3 +1492,155 @@ and its label; and the identity of the (?) puzzles.
   index rows and five loaders). New files fetched on demand: the five tracks, 8
   to 10 kB each.
 - Not in this step: the README (Step 1.9).
+- Approved ("go for it"). The owner committed the work as 2801ee2 ("New cubes
+  in"). Recorded as "Stage 3 – Step 1.8b: Starter sets for 2x2, 4x4, 5x5, 6x6, 7x7".
+
+### 2026-10-11 – Step 1.9: Wave 1 gate (approved)
+
+- Go-ahead: "go for it", after Step 1.8b.
+- Up to the review, no code changed in this step; the one file changed was
+  `README.md`. The removal of the old engine came after approval (below).
+- The gate, item by item:
+  - Every existing 3x3 test passes on the new core. Stage 2 ended at commit
+    05d230a with 26 test files; all 26 exist today and pass, 588 tests. Since
+    then one of them was edited, `src/problems/__tests__/problems.test.ts` (5
+    lines added, 1 removed, all in Step 1.6: the unknown-puzzle message, and
+    `puzzle` and `rating` in two summary rows). No import path needed changing.
+  - The 2x2 optimal solver is verified. `npm run test:slow` lists all 3,674,160
+    positions with their distances (by distance from 0 to 11: 1, 9, 54, 321,
+    1847, 9992, 50136, 227536, 870072, 1887748, 623800, 2644) and the solver's
+    answer has the listed length on 1,000 random positions and on 300 held
+    another way. Run again today with `npm run solver-report`: the same numbers.
+  - 7x7 drag-to-turn is smooth, measured again. On a build at production speed
+    (Apple M2, headless Chrome, ANGLE Metal): 60 moves played, 17 layers dragged
+    (17 of 17 turned) and the view dragged round all ran at a median of 16.7 ms
+    a frame (60 a second), longest frame 16.8 ms, no main-thread task over
+    50 ms, two draw calls; the same with the processor slowed four times. On the
+    real page of problem 83 in the production build, 100 moves played and the
+    view dragged: the same figures. Not measured: a phone (touch was tested by
+    emulation only), and frame rates above the screen's 60.
+  - The puzzle suite passes for 2x2 to 7x7: 27 tests a puzzle in `npm test` (13
+    on moves, notation and pictures, 10 on random positions, 4 on the solver),
+    and `npm run test:slow` (60 tests: every 2x2 position, 20 random positions
+    solved on each cube, the search depths, Mix at every level, the eleven
+    proven problems). One clause of R10 is met only for the 3x3: an independent
+    implementation to compare with. The other cubes have none installed
+    (cubing.js, question K4, is still open); their checks are internal.
+  - The size budget holds: first load 314.13 kB (101.19 kB gzipped), 1.59 kB
+    over the 312.54 kB baseline, of the 15 kB allowed. It was 415.82 kB when the
+    stage began.
+  - The README covers the model, how to add a puzzle, notation per puzzle,
+    metrics, and solvers with their labels, in a new section "The puzzles: one
+    model"; and the rest of it was brought up to date (the other cubes on the
+    page, Mix per puzzle, the layout and layers, tracks, a problem on another
+    cube, the validator's rules for the other cubes, the problem index and the
+    first load, review mode and the sandbox, storage). Every figure in it was
+    read from the code or printed by a script today.
+- The old 3x3 engine (`src/oracle/engine3x3` and the two test files that use
+  it: 495 lines, 19 tests, nothing in the build): proposed for removal, not
+  removed. Evidence gathered for the decision: ten deliberate breakages of the
+  code the 3x3 gets its numbering and move tables from (six in the shared core,
+  four in the 3x3's own layout file). The oracle's tests caught 10 of 10, and so
+  did the Stage 2 tests without it, mostly through their comparison with cubejs
+  (18 moves and 300 random sequences). One breakage was caught by only 2 of the
+  588 Stage 2 tests; the puzzle suite catches that one widely (36 tests).
+- A slip of mine: the first run of that experiment had no hard time limit, and
+  one breakage made a Stage 2 test file run without end; it sat for an hour
+  before I stopped it. The changed source file was put back and the working tree
+  checked (only `README.md` differs from the last commit). The run was repeated
+  with a limit.
+- Checks, before the removal below: `npm test` 1,340 passed in 58 files (26 s);
+  `npm run test:slow` 60 passed in 4 files (74 s); `npm run validate` exit 0, all
+  83 problems and 8 samples, 4.9 s; `npm run build` passes; `npm run
+  problem-index -- --check` and `npm run starter-problems` report nothing stale.
+- Left for the owner at the gate: whether to remove the old engine; whether the
+  3x3 keeps its own code path (D.4); cubing.js as a dev-only oracle (K4);
+  `CLAUDE.md`, which still describes Stage 2 (text proposed in the report).
+- Approved on 2026-11-09: "Giving you permission to finish everything, evaluate
+  and get done. I will implement my "Own" changes later". Taken as approval of the
+  gate report and of its proposals. Done after it:
+  - The old 3x3 engine is removed: `src/oracle/engine3x3` (four files and its
+    test file) and `src/core/puzzles/cube3x3.differential.test.ts`, 495 lines and
+    19 tests. The 3x3's comparison with an independent implementation is now the
+    Stage 2 cross-check with cubejs (`src/cube3x3/crossCheck.test.ts`); the
+    README says so.
+  - The 3x3 keeps its own code path (D.4): nothing to change.
+  - Not decided, so not done: cubing.js as a dev-only oracle (K4) needs an
+    explicit yes under R12. `CLAUDE.md` is left to the owner (R14), as the
+    message says.
+  - A stray `# CubicsCode` heading at the end of the README, there since the
+    first commit, is removed.
+  - Checks after the removal: `npm test` 1,321 passed in 56 files (19 fewer
+    tests, all of them the removed ones); the 26 Stage 2 files 588 passed;
+    `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83; `npm run
+    build` passes; first load 314.13 kB, unchanged.
+  - Committed as "Stage 3 – Step 1.9: Wave 1 gate". Wave 1's gate has passed.
+    Wave 2 is not started: it waits for the owner's go-ahead, and its Step 2.1
+    asks the owner to confirm the 3x3x2 cuboid (R6).
+
+### 2026-11-09 – Optimization: a smaller first page (approved)
+
+- Asked for by the owner after the Wave 1 gate: "Now, optimize". Not a step of the
+  plan; done as one, and nothing of Wave 2 is started. The three biggest
+  first-load savings named in Step 1.8a were the starting point.
+- First load: 314.13 kB (101.19 kB gzipped, five files) before, 245.07 kB (76.65
+  kB gzipped, two files) after: 69 kB less, 22%. React (219 kB) is now nine
+  tenths of it.
+  - The router is the site's own (`src/router/`): about 3 kB where react-router
+    was 38 kB. `react-router-dom` is removed from the dependencies (with
+    `react-router`, `cookie` and `set-cookie-parser`, which only it used; the
+    lock file loses those four entries and nothing else). It keeps react-router's
+    behaviour: navigations are transitions, a link to the page already shown
+    replaces the history entry, only plain left clicks are taken over, NavLink's
+    active rule. Checked once against react-router itself while it was still
+    installed: 629 cases of route choice, page parameters and active links; all
+    that the app sees agreed (the 4 differences were in react-router's
+    lower-level `matchPath`, which decodes nothing by itself). 15 tests keep it.
+  - The gallery is no longer in the first load. It is fetched once the list is on
+    screen and the browser is idle, so opening it stays as quick as before.
+  - three.js is a file of its own (`vite.config.ts`), so a browser keeps it when
+    only the site's code changes, and the pages of the other cubes no longer
+    fetch the 3x3 page's code with it. Its size is unchanged (573 kB): the
+    renderer needs most of the library.
+- One addition for safety: a page whose code does not arrive used to blank the
+  whole site (the problem and Mix pages already, the gallery now too). It now
+  shows the existing "Reload the page" notice under the header, and the other
+  pages keep working (`PageBoundary` in `src/App.tsx`).
+- Browser checks, the build before against the build after: 86 of 86
+  observations the same (17 addresses opened directly, including odd ones;
+  moving around with the nav, links, Back and Forward; history entries; Cmd-click;
+  the list's filters and search; Mix's picker; no console errors). On a slow
+  connection (1.44 Mbit/s, 562 ms round trip, empty cache): the list appears
+  about 0.17 s sooner (1.85 s to 1.68 s); the gallery opens in about 0.06 s as
+  before; a 3x3 problem in about 1.55 s as before; no "Loading…" flash anywhere.
+- Edited existing tests: `src/firstLoad.test.ts` (Stage 3's own), for the
+  deliberate change: the gallery, its cards, the still pictures and the problem
+  loader moved from "in the first load" to "fetched later", and the router was
+  added to what the first load must contain. No Stage 2 test was edited.
+- Checks: `npm test` 1,340 passed in 57 files; the 26 Stage 2 files 588 passed;
+  `npm run test:slow` 60 passed; `npm run validate` exit 0, all 83; `npm run
+  build` passes.
+- Not done, needs the owner: React itself (219 kB) could be replaced by a much
+  smaller library such as Preact, but that is a new dependency (R12). Fetching
+  three.js while idle on the list would make the first problem page open about
+  1 s sooner on a slow connection, at 150 kB gzipped for every visitor.
+- Approved on 2026-12-01 ("Commit the stage-3 optimization first"). Recorded as
+  "Stage 3 – Optimization: a smaller first page".
+
+### 2026-12-13 – Stage 3 on GitHub Pages: the router under /CubicsCode/, and main merged in
+
+- The site's own router (the optimization above) did not know the path the
+  site is served from, which main gained on 2026-12-06 with the Pages
+  workflow. `<BrowserRouter basename>` now takes it (`src/router`): the
+  address bar and the links' `href` have it, pages and routes do not. At "/"
+  nothing changes.
+- main merged into stage-3. One conflict, `vite.config.ts`: both sides had only
+  added settings (the base path and 404.html; three.js in its own file), and
+  both are kept. The owner's commit "New cubes in" (2801ee2) was already in
+  both branches, unchanged, so it needed nothing.
+- The build for `/CubicsCode`, served as Pages serves it, walked in Chrome:
+  links, Back and Forward, a refresh on a problem, addresses opened directly,
+  10 problems, Mix; every link under the site path, no errors.
+- Checks: `npm test` 1,346 passed; `npm run validate` exit 0, all 83; `npm run
+  build` passes, no hand-mode file in it. New tests: 4 in
+  `src/router/paths.test.ts`. No existing test edited.

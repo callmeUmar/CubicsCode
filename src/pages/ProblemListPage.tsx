@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from '../router';
 import { TrackHeader } from '../components/TrackHeader';
 import { PROBLEM_INDEX as PROBLEMS, TAGS_IN_USE as ALL_TAGS, type ProblemSummary as Problem } from '../problems/catalog';
 import { DIFFICULTIES } from '../problems/types';

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router';
 import { formatMove, type Move } from '../engine';
 import type { ProblemNav } from '../pages/problemNav';
 import type { SessionState } from '../session/session';

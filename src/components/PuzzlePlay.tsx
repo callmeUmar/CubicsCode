@@ -7,7 +7,7 @@
  * page that plays such a puzzle.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router';
 import { type PuzzleMove } from '../core/frame';
 import { simplifyMoves } from '../core/metric';
 import { formatMove as formatFaceTurn, type Move } from '../engine';

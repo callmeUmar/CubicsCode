@@ -9,7 +9,7 @@
  * toolkit, the solution from its solver.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from '../router';
 import { Puzzle3D, type Puzzle3DHandle, type PuzzleTransition } from '../components/Puzzle3D';
 import { allMoves, isWholeTurn } from '../core/frame';
 import { isReachable, randomState } from '../core/group/toolkit';

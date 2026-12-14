@@ -4,7 +4,7 @@
  * None of them has a cube that can be turned before the answer is given.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from '../router';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { CubePictures } from '../components/CubePictures';
 import { GoalNet } from '../components/GoalNet';

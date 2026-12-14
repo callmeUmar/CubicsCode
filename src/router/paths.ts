@@ -121,3 +121,29 @@ export function resolveTarget(to: string, current: string): string {
   const url = new URL(to, new URL(current, 'http://site.invalid'));
   return url.pathname + url.search + url.hash;
 }
+
+/**
+ * The site's own path, as the router keeps it: no slash at the end, and '' for
+ * a site at the root of its address. "/CubicsCode/" gives "/CubicsCode".
+ */
+export function baseOf(basename: string): string {
+  const trimmed = basename.replace(/^\/+|\/+$/g, '');
+  return trimmed === '' ? '' : `/${trimmed}`;
+}
+
+/**
+ * The path within the site of a path in the address bar: "/CubicsCode/mix"
+ * gives "/mix" on a site at "/CubicsCode". A path that is not under the site's
+ * is left as it is. Case does not matter, as for routes.
+ */
+export function withoutBase(pathname: string, base: string): string {
+  if (base === '' || !pathname.toLowerCase().startsWith(base.toLowerCase())) return pathname;
+  const rest = pathname.slice(base.length);
+  if (rest === '') return '/';
+  return rest.startsWith('/') ? rest : pathname;
+}
+
+/** The other way round: what the address bar, and a link's href, say for a target within the site. "?tag=x" is left as it is. */
+export function withBase(to: string, base: string): string {
+  return to.startsWith('/') ? base + to : to;
+}

@@ -5,7 +5,7 @@
  * active link agreed). These tests keep them as they were.
  */
 import { describe, expect, it } from 'vitest';
-import { isActiveLink, isPlainLeftClick, matchRoute, pathnameOf, resolveTarget, searchParamsFrom } from './paths';
+import { baseOf, isActiveLink, isPlainLeftClick, matchRoute, pathnameOf, resolveTarget, searchParamsFrom, withBase, withoutBase } from './paths';
 
 /** The app's routes, in the order App.tsx writes them. */
 const APP = ['/', '/gallery', '/problems/:id', '/mix', '/samples/*', '/sandbox', '*'];
@@ -116,5 +116,41 @@ describe('addresses', () => {
     expect(pathnameOf('/mix?puzzle=4x4')).toBe('/mix');
     expect(pathnameOf('/gallery#x')).toBe('/gallery');
     expect(pathnameOf('/')).toBe('/');
+  });
+});
+
+describe('a site served from a path of its own (GitHub Pages: /CubicsCode/)', () => {
+  const base = baseOf('/CubicsCode/');
+
+  it('the base is kept without a slash at its end, and is nothing at the root', () => {
+    for (const given of ['/CubicsCode/', '/CubicsCode', 'CubicsCode']) expect(baseOf(given), given).toBe('/CubicsCode');
+    for (const given of ['/', '']) expect(baseOf(given), given).toBe('');
+  });
+
+  it('each page at its own path under it, as at the root', () => {
+    const under = (pathname: string) => shown(withoutBase(pathname, base));
+    expect(under('/CubicsCode/')).toBe('/');
+    expect(under('/CubicsCode')).toBe('/');
+    expect(under('/cubicscode/gallery')).toBe('/gallery');
+    expect(under('/CubicsCode/problems/one-twist-away')).toBe('/problems/:id');
+    expect(under('/CubicsCode/nothing')).toBe('*');
+    // Not under the site's path, or only beginning with the same letters.
+    expect(withoutBase('/gallery', base)).toBe('/gallery');
+    expect(withoutBase('/CubicsCodeX/gallery', base)).toBe('/CubicsCodeX/gallery');
+  });
+
+  it('links and the address bar have it, queries on their own do not', () => {
+    expect(withBase('/', base)).toBe('/CubicsCode/');
+    expect(withBase('/mix?puzzle=4x4', base)).toBe('/CubicsCode/mix?puzzle=4x4');
+    expect(withBase('?tag=x', base)).toBe('?tag=x');
+    // A query on its own keeps the page it is on: from the list, and from the list without its last slash.
+    for (const at of ['/CubicsCode/', '/CubicsCode']) expect(withBase(resolveTarget('?tag=x', withoutBase(at, base)), base)).toBe('/CubicsCode/?tag=x');
+  });
+
+  it('changes nothing at the root', () => {
+    for (const path of ['/', '/mix', '/problems/x']) {
+      expect(withoutBase(path, '')).toBe(path);
+      expect(withBase(path, '')).toBe(path);
+    }
   });
 });

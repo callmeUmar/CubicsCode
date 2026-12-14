@@ -1626,3 +1626,21 @@ and its label; and the identity of the (?) puzzles.
   1 s sooner on a slow connection, at 150 kB gzipped for every visitor.
 - Approved on 2026-12-01 ("Commit the stage-3 optimization first"). Recorded as
   "Stage 3 – Optimization: a smaller first page".
+
+### 2026-12-13 – Stage 3 on GitHub Pages: the router under /CubicsCode/, and main merged in
+
+- The site's own router (the optimization above) did not know the path the
+  site is served from, which main gained on 2026-12-06 with the Pages
+  workflow. `<BrowserRouter basename>` now takes it (`src/router`): the
+  address bar and the links' `href` have it, pages and routes do not. At "/"
+  nothing changes.
+- main merged into stage-3. One conflict, `vite.config.ts`: both sides had only
+  added settings (the base path and 404.html; three.js in its own file), and
+  both are kept. The owner's commit "New cubes in" (2801ee2) was already in
+  both branches, unchanged, so it needed nothing.
+- The build for `/CubicsCode`, served as Pages serves it, walked in Chrome:
+  links, Back and Forward, a refresh on a problem, addresses opened directly,
+  10 problems, Mix; every link under the site path, no errors.
+- Checks: `npm test` 1,346 passed; `npm run validate` exit 0, all 83; `npm run
+  build` passes, no hand-mode file in it. New tests: 4 in
+  `src/router/paths.test.ts`. No existing test edited.

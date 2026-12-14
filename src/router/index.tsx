@@ -19,6 +19,10 @@
  *
  * Link targets are absolute paths ("/problems/x", "/mix?puzzle=4x4") or a query
  * on its own ("?tag=x"), which keeps the current path.
+ *
+ * The site may be served from a path of its own (GitHub Pages: "/CubicsCode/").
+ * Only the address bar and the href of links have that path in them: every
+ * other path here, in the pages and in the routes is within the site.
  */
 import {
   Children,
@@ -35,7 +39,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import { isActiveLink, isPlainLeftClick, matchRoute, resolveTarget, searchParamsFrom, type Params, type SearchInit } from './paths';
+import { baseOf, isActiveLink, isPlainLeftClick, matchRoute, resolveTarget, searchParamsFrom, withBase, withoutBase, type Params, type SearchInit } from './paths';
 
 export interface Location {
   readonly pathname: string;
@@ -48,7 +52,10 @@ interface NavigateOptions {
 }
 
 interface RouterState {
+  /** The address shown, within the site. */
   readonly location: Location;
+  /** The site's own path ('' at the root). */
+  readonly base: string;
   navigate(to: string, options?: NavigateOptions): void;
 }
 
@@ -56,7 +63,7 @@ const RouterContext = createContext<RouterState | null>(null);
 /** The parameters of the routes matched so far, and the path routes nested inside them match against. */
 const RouteContext = createContext<{ readonly params: Params; readonly rest: string } | null>(null);
 
-const here = (): Location => ({ pathname: window.location.pathname, search: window.location.search, hash: window.location.hash });
+const here = (base: string): Location => ({ pathname: withoutBase(window.location.pathname, base), search: window.location.search, hash: window.location.hash });
 const pathOf = (location: Location) => location.pathname + location.search + location.hash;
 
 function useRouter(): RouterState {
@@ -65,19 +72,20 @@ function useRouter(): RouterState {
   return router;
 }
 
-/** Keeps the page in step with the address bar. Put it around the whole app. */
-export function BrowserRouter({ children }: { children?: ReactNode }) {
-  const [location, setLocation] = useState(here);
+/** Keeps the page in step with the address bar. Put it around the whole app. `basename` is the path the site is served from. */
+export function BrowserRouter({ basename = '/', children }: { basename?: string; children?: ReactNode }) {
+  const base = baseOf(basename);
+  const [location, setLocation] = useState(() => here(base));
 
   // Back and Forward.
   useLayoutEffect(() => {
-    const onPop = () => startTransition(() => setLocation(here()));
+    const onPop = () => startTransition(() => setLocation(here(base)));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [base]);
 
   const navigate = useCallback((to: string, options: NavigateOptions = {}) => {
-    const target = resolveTarget(to, pathOf(here()));
+    const target = withBase(resolveTarget(to, pathOf(here(base))), base);
     try {
       if (options.replace) window.history.replaceState(null, '', target);
       else window.history.pushState(null, '', target);
@@ -87,10 +95,10 @@ export function BrowserRouter({ children }: { children?: ReactNode }) {
       else window.location.assign(target);
       return;
     }
-    startTransition(() => setLocation(here()));
-  }, []);
+    startTransition(() => setLocation(here(base)));
+  }, [base]);
 
-  const router = useMemo(() => ({ location, navigate }), [location, navigate]);
+  const router = useMemo(() => ({ location, base, navigate }), [location, base, navigate]);
   return <RouterContext.Provider value={router}>{children}</RouterContext.Provider>;
 }
 
@@ -153,7 +161,7 @@ export interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>,
 
 /** A link that changes the page without reloading it. A click with a modifier key is left to the browser. */
 export function Link({ to, replace, onClick, target, ...rest }: LinkProps) {
-  const { location, navigate } = useRouter();
+  const { location, base, navigate } = useRouter();
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(event);
     if (event.defaultPrevented || !isPlainLeftClick(event, target)) return;
@@ -161,7 +169,7 @@ export function Link({ to, replace, onClick, target, ...rest }: LinkProps) {
     const current = pathOf(location);
     navigate(to, { replace: replace ?? resolveTarget(to, current) === current });
   };
-  return <a {...rest} href={to} target={target} onClick={handleClick} />;
+  return <a {...rest} href={withBase(to, base)} target={target} onClick={handleClick} />;
 }
 
 export interface NavLinkProps extends LinkProps {

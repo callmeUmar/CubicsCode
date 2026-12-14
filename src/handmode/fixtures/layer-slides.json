@@ -1,0 +1,35 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "The right hand, on the cube, slides quickly across and down the picture and back, without rolling. No move; nothing even starts.",
+ "expected": [],
+ "neverTwisting": true,
+ "steps": [
+  {
+   "grip": "Left"
+  },
+  {
+   "onCube": "Right"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "shift": "Right",
+   "dx": -0.15,
+   "dy": 0.1,
+   "frames": 8
+  },
+  {
+   "hold": 4
+  },
+  {
+   "shift": "Right",
+   "dx": 0.15,
+   "dy": -0.1,
+   "frames": 8
+  },
+  {
+   "hold": 12
+  }
+ ]
+}

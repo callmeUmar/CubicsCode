@@ -1,0 +1,36 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "One roll of the right wrist on to about 180 degrees in 0.4 s, then back: one half turn, R2.",
+ "expected": [
+  "R2"
+ ],
+ "steps": [
+  {
+   "grip": "Left"
+  },
+  {
+   "onCube": "Right"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": 180,
+   "frames": 12
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": -180,
+   "frames": 18
+  },
+  {
+   "hold": 12
+  }
+ ]
+}

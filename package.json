@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "find-references": "tsx scripts/find-references.ts",
     "validate": "tsx scripts/validate.ts",
+    "hands:eval": "tsx scripts/hands-eval.ts",
     "pattern-references": "tsx scripts/pattern-references.ts",
     "decompose-problems": "tsx scripts/decompose-problems.ts",
     "tool-problems": "tsx scripts/tool-problems.ts",
@@ -27,6 +28,7 @@
     "starter-problems": "tsx scripts/starter-problems.ts"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.3",
     "cubejs": "^1.3.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

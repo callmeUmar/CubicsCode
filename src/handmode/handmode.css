@@ -1,0 +1,438 @@
+/* Hand mode's lab page. Loaded only with that page. */
+
+.hands-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.hands-privacy {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  max-width: 34rem;
+}
+
+.hands-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-bottom: 0.75rem;
+}
+
+.hands-options label {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* The camera and the cube side by side; one above the other on a narrow screen. */
+.hands-views {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  max-width: 1200px;
+}
+
+@media (max-width: 760px) {
+  .hands-views {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.hands-cube {
+  position: relative;
+  background: var(--stage);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.hands-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--stage);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.hands-stage video,
+.hands-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.hands-stage video {
+  visibility: hidden;
+}
+
+.hands-stage.live video {
+  visibility: visible;
+}
+
+/* The video and the drawing are mirrored together, so they line up; the tracker always sees the camera's own picture. */
+.hands-stage.mirrored video,
+.hands-stage.mirrored canvas {
+  transform: scaleX(-1);
+}
+
+.hands-stage-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted);
+}
+
+.hands-hold {
+  max-width: 1200px;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.hands-hold.holding {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.hands-readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.5rem 1.25rem;
+  max-width: 1200px;
+  margin: 0;
+}
+
+.hands-readout div {
+  min-width: 0;
+}
+
+.hands-readout dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.hands-readout dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* The cube and its button. */
+.hands-cube-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.hands-cube-column .hands-cube {
+  width: 100%;
+}
+
+/* Sensitivity and its two switches, under the cube. */
+.hands-feel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.25rem 0 0;
+  padding: 0.6rem 0.75rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.hands-feel legend {
+  padding: 0 0.3rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.hands-feel label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+  font-size: 0.9rem;
+}
+
+.hands-feel .hands-sensitivity {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+}
+
+.hands-sensitivity input[type='range'] {
+  width: 100%;
+}
+
+.hands-feel-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Both hands gripping, one still and the other twisting: a layer turn, from M2. */
+.hands-hold.layer {
+  background: #b45309;
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+/* M2: the move notice over the cube, the buttons and moves under it, the layer-turn panel. */
+.hands-toast {
+  position: absolute;
+  top: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0.3rem 0.8rem;
+  border-radius: 8px;
+  background: #15803d;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.4rem;
+  pointer-events: none;
+  animation: hands-toast 1.4s ease-out forwards;
+}
+
+.hands-toast.refused {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-size: 0.9rem;
+  font-weight: 600;
+  max-width: 90%;
+  text-align: center;
+}
+
+@keyframes hands-toast {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.hands-cube-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.hands-moves {
+  margin: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.hands-panel {
+  max-width: 1200px;
+  margin: 1rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.hands-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.hands-panel .hands-readout {
+  margin: 0.6rem 0;
+}
+
+.hands-panel-title {
+  font-size: 1rem;
+  margin: 0.8rem 0 0.4rem;
+}
+
+.hands-thresholds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 0.4rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.hands-thresholds legend {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.hands-thresholds label {
+  display: grid;
+  grid-template-columns: 1fr 5.5rem auto;
+  gap: 0.4rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.hands-thresholds input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hands-log-wrap {
+  overflow-x: auto;
+}
+
+.hands-log {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  min-width: 36rem;
+}
+
+.hands-log th,
+.hands-log td {
+  text-align: left;
+  padding: 0.2rem 0.6rem 0.2rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.hands-record {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin-top: 0.8rem;
+  font-size: 0.85rem;
+}
+
+/* M2.5: the "ready" indicator by the cube, and the setup over the camera. */
+.hands-ready {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  margin: 0;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.hands-ready.ready {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.hands-ready.twisting {
+  background: #b45309;
+  border-color: #b45309;
+  color: #ffffff;
+}
+
+.hands-calibrating {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  width: min(90%, 32rem);
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.hands-calibrating p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.hands-calibrating-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.hands-calibrating-bar span {
+  display: block;
+  height: 100%;
+  background: #22c55e;
+}
+
+/* Guided recording: what to do now, big, over the camera picture. */
+/* Guided recording: what to do now, big, over the top of the camera picture (the hands are usually lower down). */
+.hands-calibrating.hands-recording {
+  top: 1rem;
+  bottom: auto;
+}
+
+.hands-recording .hands-recording-step {
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.hands-recording .hands-recording-title {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.hands-recording.go .hands-recording-title {
+  color: #4ade80;
+}
+
+.hands-recording .hands-recording-ask {
+  font-weight: 400;
+}
+
+.hands-recording .hands-recording-note {
+  color: #fbbf24;
+}
+
+.hands-recording.ready .hands-calibrating-bar span {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.hands-recording-fill {
+  width: 0;
+  animation-name: hands-recording-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes hands-recording-fill {
+  to {
+    width: 100%;
+  }
+}
+
+.hands-session-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}

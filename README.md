@@ -38,6 +38,9 @@ Other scripts:
   `npm run answer-problems`, `npm run hard-problems`, `npm run mosaic-problem`
   and `npm run starter-problems` (see
   [Reference solutions](#reference-solutions-found-by-computer)).
+- Hand mode (a prototype, development builds only): `npm run hands:eval`
+  replays hand data saved on `/lab/hands` through the layer-turn detector (see
+  [Hand mode: replaying recorded hands](#hand-mode-replaying-recorded-hands)).
 
 Pages: `/` is the problem list, `/problems/<id>` is one problem, `/gallery`
 shows every problem's picture at once, and `/mix` makes practice puzzles on the
@@ -246,6 +249,97 @@ backwards (Hard on the 5x5 to 7x7), or a solution found by the puzzle's solver
 (Hard on the 3x3 and the 4x4). The 4x4's is long; the page says that it is
 nowhere near the shortest and how it was found (see "Solvers and their
 labels").
+
+## Hand mode (experimental)
+
+Turn the cube with your hands, in front of a webcam. It is a prototype, off by
+default: the published site does not have it. The plan, the decisions and what
+was measured are in `docs/hand-mode-plan.md`.
+
+<!-- Demo GIF: save it as docs/media/hand-mode-demo.gif, then replace the line below with
+     ![Turning the cube with two hands in front of a webcam](docs/media/hand-mode-demo.gif) -->
+*Demo GIF: to come.*
+
+**What works now**, on a 3x3 on its own page (`/lab/hands`):
+
+- Your left hand holds the cube: while it grips, the whole cube follows your
+  wrist; open it and the cube stays where it is.
+- Your right hand turns the right layer: curl three fingers as if on the cube
+  and roll your wrist for R, R' or R2. The layer turns with your wrist, and
+  lights up when the move lands. A roll too slow to count says "Twist a little
+  quicker".
+- Swap hands for left-handers, adjustable sensitivity, a 15-second calibration,
+  undo, and the buttons and keyboard as always.
+- So far it has been tuned and tested on one person's hands only.
+
+**What's next**: U and U' from a flick of the index finger, then a whole
+algorithm (the Sune) on a real problem page, then tests with more people. The
+other layers have no gesture yet.
+
+**How it works**: [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)'s
+hand tracker, with its model, runs in your browser, in a Web Worker so that the
+cube keeps moving smoothly. It gives 21 points for each hand, and plain rules
+in `src/handmode/` turn those into grips, the cube's rotation and layer turns.
+Every move goes through the same code as a button or a key.
+
+**Privacy**: no video leaves your browser. No camera image is stored or sent
+anywhere, and the tracker and its model are files of this app, not fetched from
+another site. The camera starts only when you press "Turn on camera".
+
+**Run it locally**: development builds always have it.
+
+```bash
+npm install
+npm run dev        # then open http://localhost:5173/lab/hands
+```
+
+Any other build has it only when made with the flag `VITE_HANDMODE=1`:
+
+```bash
+VITE_HANDMODE=1 npm run build
+npm run preview    # then open http://localhost:4173/lab/hands
+```
+
+Browsers allow the camera only on `localhost` or over HTTPS.
+
+### Hand mode: replaying recorded hands
+
+The lab page can save hand data as a file: only the 21 tracked points of each
+hand as numbers, never an image, and only when you press Save. There are two
+kinds of file:
+
+- a guided session ("Record your hands"): `hands-session-N-….json`, with every
+  clip labelled with what was asked (R, R', R2, or a minute of grip
+  adjusting, moving the hand, resting or flicks);
+- the last 30 seconds ("Save the last … s of hand data"): `hands-….json`.
+
+These files are personal and large (a session is about 25 MB), so git ignores
+them. To see what the detector makes of them:
+
+```bash
+npm run hands:eval -- hands-session-1-….json hands-session-2-….json
+npm run hands:eval -- --recorded hands-session-1-….json   # with the settings it was recorded with
+npm run hands:eval -- --clips hands-session-1-….json      # every clip's moves too
+```
+
+Each file is replayed through the same steps as the lab page (smoothing, each
+hand's grip, the roll of the layer hand), with the detector's defaults as they
+are now, or with `--recorded`, the settings it had while it was recorded. For a
+session it prints, for each label:
+
+- **hits**: clips in which the asked move was made;
+- **missed**: clips with no move at all;
+- **wrong way**: clips with only other moves (an R' for an R, say);
+- **false moves**: every move nobody asked for, in a layer-turn clip beyond the
+  asked one, or in a minute of "not a twist";
+- **"quicker"**: rolls too slow to count, where the page says "Twist a little
+  quicker".
+
+A clip runs from its "Get ready" to its end. A gap of more than half a second
+in the frames (a pause, a clip done again) starts the detector afresh, as
+turning the camera off and on would. A 30-second file prints its moves, and
+whether they are the ones it expects if it lists them; a wrong one makes the
+command exit with an error. The scoring is in `src/handmode/evaluate.ts`.
 
 ## Project layout
 

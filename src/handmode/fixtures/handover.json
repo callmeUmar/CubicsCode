@@ -1,0 +1,138 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "Hand over hand with the left hand, four strokes about the left-right axis (top away), as a real cube is tipped over: grip, turn, let go, come back open. The right hand stays on the cube. The cube turns; no move.",
+ "expected": [],
+ "neverTwisting": true,
+ "cubeTurns": true,
+ "steps": [
+  {
+   "onCube": "Right"
+  },
+  {
+   "hold": 10
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": -30,
+   "frames": 4
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": -30,
+   "frames": 4
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": -30,
+   "frames": 4
+  },
+  {
+   "hold": 3
+  },
+  {
+   "grip": "Left"
+  },
+  {
+   "hold": 6
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 30,
+   "frames": 10
+  },
+  {
+   "hold": 3
+  },
+  {
+   "open": "Left"
+  },
+  {
+   "hold": 8
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": -30,
+   "frames": 4
+  },
+  {
+   "hold": 3
+  },
+  {
+   "hold": 10
+  }
+ ]
+}

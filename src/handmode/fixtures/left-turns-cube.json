@@ -1,0 +1,45 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "The right hand stays still on the cube while the left hand turns the whole cube: 90 degrees top away (about the left-right axis, as for R), then 60 like a steering wheel, then 45 about the up-down axis. The cube turns; no move.",
+ "expected": [],
+ "neverTwisting": true,
+ "cubeTurns": true,
+ "steps": [
+  {
+   "grip": "Left"
+  },
+  {
+   "onCube": "Right"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Left",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 15
+  },
+  {
+   "hold": 10
+  },
+  {
+   "turn": "Left",
+   "axis": "z",
+   "degrees": -60,
+   "frames": 12
+  },
+  {
+   "hold": 10
+  },
+  {
+   "turn": "Left",
+   "axis": "y",
+   "degrees": 45,
+   "frames": 12
+  },
+  {
+   "hold": 10
+  }
+ ]
+}

@@ -30,6 +30,12 @@ const SamplesPage = import.meta.env.DEV ? lazy(() => import('./dev/SamplesPage')
  * An ordinary `npm run build` leaves it out.)
  */
 const SandboxPage = import.meta.env.DEV || import.meta.env.VITE_SANDBOX === '1' ? lazy(() => import('./dev/SandboxPage')) : null;
+/**
+ * Hand mode's lab page: a prototype (docs/hand-mode-plan.md). Development
+ * builds only, or a build made with VITE_HANDMODE=1; any other build leaves out
+ * the page, the tracker and its files.
+ */
+const LabHandsPage = import.meta.env.DEV || import.meta.env.VITE_HANDMODE === '1' ? lazy(() => import('./handmode/LabHandsPage')) : null;
 
 /** Run a task when the browser is idle (or soon, where it cannot say). */
 function whenIdle(task: () => void): () => void {
@@ -110,6 +116,11 @@ export function App() {
               Sandbox
             </NavLink>
           )}
+          {LabHandsPage && (
+            <NavLink to="/lab/hands" title="Hand mode prototype">
+              Hands
+            </NavLink>
+          )}
         </nav>
       </header>
       <main>
@@ -122,6 +133,7 @@ export function App() {
           <Route path="/mix" element={<MixPage />} />
           {SamplesPage && <Route path="/samples/*" element={<SamplesPage />} />}
           {SandboxPage && <Route path="/sandbox" element={<SandboxPage />} />}
+          {LabHandsPage && <Route path="/lab/hands" element={<LabHandsPage />} />}
           <Route
             path="*"
             element={

@@ -1,0 +1,43 @@
+{
+ "format": "cubecode-hands-script-1",
+ "description": "R, then straight on back through the middle to R' in one swing of the wrist, and back: two moves.",
+ "expected": [
+  "R",
+  "R'"
+ ],
+ "steps": [
+  {
+   "grip": "Left"
+  },
+  {
+   "onCube": "Right"
+  },
+  {
+   "hold": 15
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 6
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": -180,
+   "frames": 9
+  },
+  {
+   "hold": 4
+  },
+  {
+   "turn": "Right",
+   "axis": "x",
+   "degrees": 90,
+   "frames": 9
+  },
+  {
+   "hold": 12
+  }
+ ]
+}

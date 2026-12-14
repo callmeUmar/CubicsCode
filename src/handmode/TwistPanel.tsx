@@ -77,7 +77,7 @@ export function TwistPanel({ phase, features, settings, onSettings, log, recorde
           <dd data-stat="swing">{features ? `${n(features.swing)}°` : '–'}</dd>
         </div>
         <div>
-          <dt>Live layer (the right layer shown turned along; shown on the cube itself from Part C)</dt>
+          <dt>Live layer (how far the layer on your right is shown turned on the cube, beyond the moves made)</dt>
           <dd data-stat="preview">{n(preview)}°</dd>
         </div>
         <div>

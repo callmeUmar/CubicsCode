@@ -34,8 +34,9 @@
  *              of its start makes the move a half turn (R2).
  *
  * layerPreview says how far the layer should be shown turned while the hand
- * rolls (the live layer): it follows the wrist, springs back when a roll does
- * not count, and after a move shows only the part beyond it.
+ * rolls (the live layer): it follows the wrist, so that the layer is a quarter
+ * turn round just as the move lands, springs back when a roll does not count,
+ * and after a move shows only the part beyond it.
  */
 import { TWIST, type TwistSettings } from './config';
 import { angleBetween, inverse, mul, twistAbout, type Quat } from './quat';
@@ -71,6 +72,11 @@ export interface TwistState {
   /** While ready: where the hand last stood still, and when, to tell a slow roll (null: from the hand now). */
   readonly slowFrom: Quat | null;
   readonly slowSince: number;
+  /**
+   * After a roll, until the hand keeps still: it is most likely going back to where it rests, which need not be where
+   * the roll was measured from, so the live layer is not shown (layerPreview), not even if that starts a roll.
+   */
+  readonly settling: boolean;
 }
 
 export const IDLE: TwistState = {
@@ -85,6 +91,7 @@ export const IDLE: TwistState = {
   doubled: false,
   slowFrom: null,
   slowSince: 0,
+  settling: false,
 };
 
 /** Why a roll did not count when it was too slow (the page turns it into a hint). */
@@ -182,25 +189,30 @@ export function stepTwist(
     case 'ready': {
       const seen = measure(state.reference!);
       if (Math.abs(seen.twist) >= settings.startDegrees) {
-        return { state: next({ phase: 'twisting', since: t, startedAt: t, peak: seen.twist, fired: 0, doubled: false, slowFrom: null }), features: seen, outcome: null };
+        return {
+          state: next({ phase: 'twisting', since: t, startedAt: t, peak: seen.twist, fired: 0, doubled: false, slowFrom: null }),
+          features: seen,
+          outcome: null,
+        };
       }
       // Quiet: the starting point follows the hand, so that slow drift never adds up.
       if (quiet) {
         // But a slow roll, mostly about the axis, as far as a move would be: it says so (once), so that the user knows why nothing happened.
         const justMoved = state.lastMoveAt !== null && t - state.lastMoveAt < NO_HINT_AFTER_MOVE_MS;
         const still = speed < STILL_SPEED || justMoved;
+        const settled = speed < STILL_SPEED ? { settling: false } : {};
         const from = still ? hand : (state.slowFrom ?? hand);
         const fromSince = still || !state.slowFrom ? t : state.slowSince;
         const slow = twistAbout(mul(hand, inverse(from)), ACROSS);
         const slowTwist = slow.twist / DEGREE;
         if (Math.abs(slowTwist) >= settings.twistDegrees && slow.swing / DEGREE < Math.abs(slowTwist)) {
           return {
-            state: next({ reference: hand, slowFrom: hand, slowSince: t }),
+            state: next({ reference: hand, slowFrom: hand, slowSince: t, ...settled }),
             features: { ...seen, twist: 0, swing: 0 },
             outcome: { t, move: null, reason: TOO_SLOW, peak: slowTwist, swing: slow.swing / DEGREE, ms: t - fromSince },
           };
         }
-        return { state: next({ reference: hand, slowFrom: from, slowSince: fromSince }), features: { ...seen, twist: 0, swing: 0 }, outcome: null };
+        return { state: next({ reference: hand, slowFrom: from, slowSince: fromSince, ...settled }), features: { ...seen, twist: 0, swing: 0 }, outcome: null };
       }
       return { state: next({}), features: seen, outcome: null };
     }
@@ -224,7 +236,7 @@ export function stepTwist(
       if (Math.abs(seen.twist) < settings.startDegrees) {
         // Came back before reaching the threshold: not a move; ready again.
         return {
-          state: next({ phase: 'ready', since: t, reference: hand, peak: 0 }),
+          state: next({ phase: 'ready', since: t, reference: hand, peak: 0, settling: true }),
           features: seen,
           outcome: { t, move: null, reason: 'not far enough', peak, swing: seen.swing, ms },
         };
@@ -244,8 +256,12 @@ export function stepTwist(
         };
       }
       if (Math.abs(seen.twist) <= settings.returnDegrees && cooled) {
-        // Back, still on the cube: ready for the next at once, measured from the same starting point.
-        return { state: next({ phase: 'ready', since: t, peak: 0, fired: 0, doubled: false }), features: seen, outcome: null };
+        // Back, still on the cube: ready for the next at once, measured from the same starting point (so that turns can
+        // follow one another). But after a roll that made no move, with the hand standing still here, from here: a hand
+        // resting between startDegrees and returnDegrees from the old one would otherwise start a roll again at once,
+        // over and over (and, 3 s after a move, say "too slow" each time).
+        const reference = state.fired === 0 && speed < STILL_SPEED ? hand : state.reference;
+        return { state: next({ phase: 'ready', since: t, reference, peak: 0, fired: 0, doubled: false, settling: true }), features: seen, outcome: null };
       }
       return { state: next({}), features: seen, outcome: null };
     }
@@ -258,21 +274,31 @@ export const PREVIEW_MIN_DEGREES = 8;
 /**
  * How far to show the right layer turned, in degrees, beyond the moves
  * already made (+ the way of R), while the hand rolls: following the wrist
- * from PREVIEW_MIN_DEGREES; nothing (so it springs back) once a roll ends
- * without a move; after a move, only the part beyond its quarter (or half)
- * turn, until the hand comes back.
+ * from PREVIEW_MIN_DEGREES (measured), scaled so that the layer is a quarter
+ * turn round when the roll reaches twistDegrees, where the move lands (the
+ * roll measured is less than the wrist's own, so this is about the wrist's
+ * angle); nothing (so it springs back) once a roll ends without a move, nor
+ * after a roll until the hand has kept still (it is going back to rest).
+ * After a quarter turn, nothing while the hand goes on as an ordinary roll
+ * does, then from halfway to doubleDegrees on, the second quarter, so that the
+ * layer is a half turn round just as the half turn lands; after a half turn,
+ * nothing more.
  */
-export function layerPreview(state: TwistState, features: TwistFeatures | null): number {
-  if (!features) return 0;
-  const shown = (degrees: number) => (Math.abs(degrees) >= PREVIEW_MIN_DEGREES ? degrees : 0);
+export function layerPreview(state: TwistState, features: TwistFeatures | null, settings: TwistSettings = TWIST): number {
+  if (!features || Math.abs(features.twist) < PREVIEW_MIN_DEGREES) return 0;
+  const turned = (features.twist * 90) / settings.twistDegrees;
+  const upTo = (degrees: number, most: number) => Math.max(-most, Math.min(most, degrees));
   switch (state.phase) {
     case 'ready':
     case 'twisting':
-      return shown(features.twist);
+      // Just after a roll, the hand going back to rest is not shown, even when it goes past the starting point far enough
+      // to start a roll the other way (until it keeps still).
+      return state.settling ? 0 : upTo(turned, 90);
     case 'returning': {
-      if (state.fired === 0) return 0;
-      const beyond = features.twist * state.fired - (state.doubled ? 180 : 90);
-      return beyond > 0 ? state.fired * shown(beyond) : 0;
+      if (state.fired === 0 || state.doubled) return 0;
+      const halfway = (settings.twistDegrees + settings.doubleDegrees) / 2;
+      const beyond = ((features.twist * state.fired - halfway) * 90) / (settings.doubleDegrees - halfway);
+      return beyond > 0 ? state.fired * upTo(beyond, 90) : 0;
     }
     default:
       return 0;

@@ -16,6 +16,10 @@
  * minute each of anything but, and keeps each clip with what was asked, for
  * tuning the detector to the user's own hands. While it runs, no move is made.
  *
+ * While the hand rolls, the layer is shown turning with it on the cube itself
+ * (the live layer, twist.ts's layerPreview); when a move lands, its layer
+ * lights up for a moment (the renderer's previewLayer and highlightLayer).
+ *
  * The tracker runs in its own thread (tracker.worker.ts). It (the library, its
  * runtime and the model: about 10 MB to fetch the first time from a server
  * that compresses, 23 MB from one that does not) is loaded only when the
@@ -24,7 +28,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Cube3D, type Cube3DHandle } from '../components/Cube3D';
 import { MoveButtons } from '../components/MoveButtons';
-import { formatMove, parseMoves, type Move } from '../engine';
+import { FACES, formatMove, parseMoves, type Face, type Move } from '../engine';
 import { useMoveKeys } from '../session/useMoveKeys';
 import { cameraUnavailable, describeCameraError, startCamera, stopCamera } from './camera';
 import { GRIP, TWIST, type GripSettings, type TwistSettings } from './config';
@@ -59,6 +63,13 @@ import { STRAIGHT, describeAxis, shownCube, turnSinceHold, type ViewState } from
 import './handmode.css';
 
 const PRIVACY = 'Hand tracking runs entirely in this browser: no camera image or video is ever stored or sent anywhere.';
+/** How long a layer stays lit once its move lands (ms). */
+const HIGHLIGHT_MS = 400;
+/**
+ * After a move, the live layer is left alone this long (ms): the move's own turn carries the layer on from where the
+ * wrist had it, and the page's render of that move comes a frame or two after the move is made.
+ */
+const PREVIEW_HOLD_MS = 250;
 /** How often the numbers on the page are refreshed. The drawing follows every tracked frame. */
 const READOUT_MS = 250;
 /** What the cube turns through when asked to keep turning (six times round brings it back). */
@@ -269,6 +280,8 @@ export default function LabHandsPage() {
       stopCamera(run.stream, videoRef.current);
       run.stream = null;
     }
+    // A layer shown turned with the wrist goes back.
+    for (const face of FACES) cubeRef.current?.previewLayer(face, 0);
     // The cube stays where it is (at the end of a snap, if one was under way); the next hold starts afresh.
     viewRef.current = { cube: viewRef.current.cube, hold: null, grip: null, snap: null };
     show(performance.now());
@@ -380,6 +393,9 @@ export default function LabHandsPage() {
     let previewSeen = 0;
     /** The engine's move the current twist made, for a half turn to double. */
     let lastHandMove: Move | null = null;
+    /** The layer shown turned with the wrist now (the live layer), and until when to leave it to a move's own turn. */
+    let layerShown: Face | null = null;
+    let holdPreviewUntil = 0;
     let detections = 0;
     let hands = '–';
     let lastVideoTime = -1;
@@ -422,6 +438,7 @@ export default function LabHandsPage() {
       twistSeen = stepped.twist;
       previewSeen = stepped.preview;
       recorderRef.current.add(result.frame);
+      showLayer(stepped.preview, before);
       const session = sessionRef.current;
       if (session?.step(result.frame)) {
         unsavedRef.current = true;
@@ -438,6 +455,31 @@ export default function LabHandsPage() {
         skipped = false;
         handOver(performance.now());
       }
+    };
+
+    /**
+     * The live layer: the layer on the user's right shown turned by `degrees` (+ the way of R) on the cube itself, display
+     * only. Not while recording or calibrating (the hands should move as they would without it), nor when it is not clear
+     * which face is on the right.
+     */
+    const showLayer = (degrees: number, now: number) => {
+      const shown3d = cubeRef.current;
+      if (!shown3d || now < holdPreviewUntil) return;
+      const off = degrees === 0 || sessionRef.current?.inProgress || calibratingRef.current !== null;
+      const camera = shown3d.cameraRotation() ?? IDENTITY;
+      const mapped = off ? null : engineMove('R', 1, shownRef.current, camera, defaultCameraRef.current ?? camera);
+      const face = mapped?.move ? mapped.face : null;
+      if (layerShown && layerShown !== face) shown3d.previewLayer(layerShown, 0);
+      layerShown = face;
+      // Clockwise, seen from outside the face, is a negative turn about its outward axis.
+      if (face) shown3d.previewLayer(face, (-degrees * Math.PI) / 180);
+    };
+
+    /** A move landed: its layer lights up, and the live layer is left to the move's own turn for a moment. */
+    const landed = (face: Face) => {
+      holdPreviewUntil = performance.now() + PREVIEW_HOLD_MS;
+      layerShown = null;
+      cubeRef.current?.highlightLayer(face, HIGHLIGHT_MS);
     };
 
     /** One frame of the setup; at its end, the limits it found are kept and used. */
@@ -472,6 +514,7 @@ export default function LabHandsPage() {
         if (lastHandMove) {
           double();
           made = formatMove({ face: lastHandMove.face, turns: 2 });
+          landed(lastHandMove.face);
           lastHandMove = null;
         } else {
           reason = 'no move to make a half turn of';
@@ -483,6 +526,7 @@ export default function LabHandsPage() {
           move(mapped.move);
           made = formatMove(mapped.move);
           lastHandMove = mapped.move;
+          landed(mapped.move.face);
         } else {
           reason = mapped.reason;
         }

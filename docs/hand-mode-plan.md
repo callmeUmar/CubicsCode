@@ -743,15 +743,20 @@ The owner's answer to the comparison (2026-12-06), as written:
   rolling / bring the hand back), and a soft
   click when a move lands (made by the browser, no sound file; off by
   default; the switch is remembered).
-- **The live layer and the layer highlight** (M2.5) need a change to the 3x3
-  renderer: proposed to the owner first, as setView was, and approved on
-  2026-12-05 for Part C (previewLayer, highlightLayer, with the
-  pixel-for-pixel check). Until then the detector's live-layer angle is
-  shown in the panel.
-- **The layer highlight** the spec asks for with each move is not built: it
-  needs another change to the 3x3 renderer, which the owner approves first.
-  Each move shows its notation over the cube for 1.4 s, and the renderer
-  turns the layer as it does for any move.
+- **The live layer and the layer highlight** (M2.5 Part C, built
+  2026-12-06): the 3x3 renderer's previewLayer and highlightLayer, approved
+  on 2026-12-05 with the pixel-for-pixel check (pages that do not call them
+  draw exactly as before). While the wrist rolls, the layer on the user's
+  right turns with it on the cube, display only, and is a quarter turn round
+  just as the move lands (the roll measured is about 0.6 of the wrist's, so
+  the layer is shown at the roll times 90 / twistDegrees). The move's own
+  turn carries on from where the live layer is. After a move: nothing while
+  the hand goes on as an ordinary roll does, then the second quarter from
+  halfway to the half turn. A roll that does not count springs back, and the
+  hand going back to rest after a roll is not shown (until it keeps still).
+  Off while recording or calibrating. When a move lands its layer (centre
+  included) is lit, its colours 40% of the way to white, for 0.4 s; each
+  move also shows its notation over the cube for 1.4 s.
 - **Recording hands** (M2). The lab page keeps the last 30 seconds of the
   tracker's points (no image) in memory and saves them as a file only when
   asked, for the owner to send: real recordings become fixtures (section 8
@@ -1590,7 +1595,7 @@ owner's own recorded hands (section 1), before Part C.
   unchanged until the owner says so. The comparison scripts are in the
   session's scratch folder (`s33-*.ts`).
 
-### 2026-12-06 – Learning from real hands: the tuned defaults applied, the "quicker" hint, `npm run hands:eval`
+### 2026-12-06 – Learning from real hands: the tuned defaults applied, the "quicker" hint, `npm run hands:eval` (committed and pushed 2026-12-06)
 
 - The owner chose (a) (section 1). `config.ts`: the layer hand's limits and
   the roll's settings as tuned (section 2). Calibration sets neither the roll
@@ -1626,3 +1631,44 @@ owner's own recorded hands (section 1), before Part C.
   problem's validator test timed out at 5.02 s of 5; 65 of 65 run alone);
   `npm run test:slow` 60; `npm run validate` exit 0, all 83 (4.7 s); `npm run
   build` passes, no hand-mode file in it, first page 244.85 kB.
+
+### 2026-12-06 – M2.5 Part C: the live layer and the move highlight (waiting for the owner's camera check)
+
+- `CubeScene.ts` / `Cube3D.tsx`: previewLayer(face, angle) and
+  highlightLayer(face, ms), as approved (section 2). Pixel-for-pixel: before
+  and after builds, 9 canvas shots (two problem pages loaded, after R U F',
+  dragged, after Reset view; the lab page) are identical files.
+- `LabHandsPage.tsx`: the live layer (the face on the user's right, as R
+  maps to it with the cube turned) and the highlight when a move lands.
+- `twist.ts`, found while checking the live layer in the browser:
+  - the live layer is scaled to the wrist (section 2) and is not shown while
+    the hand goes back to rest after a roll (`settling`); before, the slow
+    start of a roll moved the starting point, so the layer wobbled about
+    30 degrees each way after every move;
+  - a bug from the tuned settings: a hand resting between the start of a
+    roll (20) and "back" (25) from where the last roll was measured started
+    a roll again every 0.6 s, for good, and 3 s after a move said "Twist a
+    little quicker" each time while resting. Now, after a roll that made no
+    move, with the hand still, the next is measured from there. Two broader
+    versions (from wherever the hand stops; from where it is back, still or
+    not) made many moves the wrong way on the old session 2 and were
+    dropped.
+  - `npm run hands:eval`: unchanged on both tuning sessions (39 of 40, 1
+    false move; 41 of 50, 3 false moves) and on the first session 1 (22 of
+    31, 3 false); "quicker" hints 20 -> 18 and 9 -> 6 there, 0 on the new
+    session 1.
+- Browser check (stand-in hands, scratch script): a quick 45-degree roll
+  turns the layer about 30 degrees and it springs back, no move; a quick
+  110-degree roll makes R, its layer lit about 0.1 s after and back to
+  normal by 0.4 s; a slow roll gives "Twist a little quicker" and no move.
+- Known: if the hand stops part way (the layer springs back) and then goes
+  back, the layer dips about 10 degrees the other way; a slow roll back
+  after a slow roll gives the hint a second time.
+- Tests: twist.test.ts, 3 edited (the live layer's angle: scaled, and the
+  new after-move rule; the whole-roll case now allows up to a quarter turn)
+  and 3 new (a short roll's return not shown the other way; after a move,
+  nothing until the hand keeps still; the resting loop, which fails on the
+  code before).
+- Checks: `npm test` 1,584 of 1,584; `npm run test:slow` 60; `npm run
+  validate` exit 0, all 83 (4.7 s); `npm run build` passes, no hand-mode
+  code in it, first page 244.86 kB.

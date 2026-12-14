@@ -68,6 +68,19 @@ describe('layer turns from a roll of the layer hand\'s wrist (hand roles)', () =
     expect(run([...back, ...roll(0, -90, 9), ...still(3, aboutX(-90))]).moves).toEqual(['R', "R'"]);
   });
 
+  it('a hand that comes to rest between the start of a roll and "back" is not taken for roll after roll', () => {
+    // After an R, the hand comes to rest somewhere short of, or past, where it started. Where that is between the start
+    // of a roll (20) and "back" (25) from where the R was measured, it once started a roll again every 0.6 s, for good
+    // (and 3 s after the move, said "too slow" each time). Now at most one, ended as too slow just after the move.
+    const settings = { ...TWIST, startDegrees: 20, returnDegrees: 25 };
+    for (let rest = -16; rest <= 16; rest += 2) {
+      const { outcomes } = run([...still(12), ...roll(0, 90, 6), ...still(3, aboutX(90)), ...roll(90, rest, 9), ...still(180, aboutX(rest))], settings);
+      expect(outcomes.filter((o) => o.move).map((o) => o.move), `resting at ${rest}`).toEqual(['R']);
+      expect(outcomes.filter((o) => !o.move).length, `resting at ${rest}`).toBeLessThanOrEqual(1);
+      expect(outcomes.map((o) => o.reason), `resting at ${rest}`).not.toContain(TOO_SLOW);
+    }
+  });
+
   it('a roll that does not go far enough is no move', () => {
     const { moves, outcomes } = run([...still(12), ...roll(0, 45, 6), ...roll(45, 0, 6), ...still(5)]);
     expect(moves).toEqual([]);
@@ -220,18 +233,26 @@ describe('the live layer: how far to show it turned', () => {
   const seen = (twist: number): TwistFeatures => ({ twist, swing: 0, speed: 0 });
   const at = (patch: Partial<TwistState>): TwistState => ({ ...IDLE, ...patch });
 
-  it('follows the wrist while it rolls, from a few degrees on (shake below that leaves it still)', () => {
+  it('follows the wrist while it rolls, from a few degrees on (shake below that leaves it still), a quarter turn round as the move lands', () => {
+    const scale = 90 / TWIST.twistDegrees;
     expect(layerPreview(at({ phase: 'ready' }), seen(PREVIEW_MIN_DEGREES - 1))).toBe(0);
-    expect(layerPreview(at({ phase: 'ready' }), seen(12))).toBe(12);
-    expect(layerPreview(at({ phase: 'twisting' }), seen(45))).toBe(45);
-    expect(layerPreview(at({ phase: 'twisting' }), seen(-45))).toBe(-45);
+    expect(layerPreview(at({ phase: 'ready' }), seen(12))).toBeCloseTo(12 * scale);
+    expect(layerPreview(at({ phase: 'twisting' }), seen(30))).toBeCloseTo(30 * scale);
+    expect(layerPreview(at({ phase: 'twisting' }), seen(-30))).toBeCloseTo(-30 * scale);
+    expect(layerPreview(at({ phase: 'twisting' }), seen(TWIST.twistDegrees))).toBeCloseTo(90);
+    expect(layerPreview(at({ phase: 'twisting' }), seen(TWIST.twistDegrees + 30))).toBe(90);
+    // With other settings, the same: a quarter turn where those settings make the move.
+    expect(layerPreview(at({ phase: 'twisting' }), seen(30), { ...TWIST, twistDegrees: 60 })).toBeCloseTo(45);
   });
 
-  it('after a move, shows only the part beyond its quarter (or half) turn; nothing once the hand is back', () => {
-    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(70))).toBe(0);
-    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(120))).toBe(30);
-    expect(layerPreview(at({ phase: 'returning', fired: -1 }), seen(-120))).toBe(-30);
-    expect(layerPreview(at({ phase: 'returning', fired: 1, doubled: true }), seen(200))).toBe(20);
+  it('after a move: still while the hand goes on as a roll does, then the second quarter, a half turn as the half turn lands', () => {
+    const halfway = (TWIST.twistDegrees + TWIST.doubleDegrees) / 2;
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(TWIST.twistDegrees + 15))).toBe(0);
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(halfway))).toBe(0);
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen((halfway + TWIST.doubleDegrees) / 2))).toBeCloseTo(45);
+    expect(layerPreview(at({ phase: 'returning', fired: -1 }), seen(-(halfway + TWIST.doubleDegrees) / 2))).toBeCloseTo(-45);
+    expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(TWIST.doubleDegrees + 20))).toBe(90);
+    expect(layerPreview(at({ phase: 'returning', fired: 1, doubled: true }), seen(200))).toBe(0);
     expect(layerPreview(at({ phase: 'returning', fired: 1 }), seen(10))).toBe(0);
   });
 
@@ -239,6 +260,42 @@ describe('the live layer: how far to show it turned', () => {
     expect(layerPreview(at({ phase: 'returning', fired: 0 }), seen(45))).toBe(0);
     expect(layerPreview(at({ phase: 'arming' }), seen(45))).toBe(0);
     expect(layerPreview(at({ phase: 'ready' }), null)).toBe(0);
+  });
+
+  it('a roll short of a move, and the hand coming back from it: never shown turning the other way', () => {
+    let state: TwistState = IDLE;
+    const shown: number[] = [];
+    const outcomes: (string | null)[] = [];
+    for (const [i, turn] of [...still(12), ...roll(0, 45, 6), ...roll(45, 0, 6), ...still(5)].entries()) {
+      const result = stepTwist(state, { t: i * FRAME, hand: handFrame(turn!) });
+      state = result.state;
+      if (result.outcome) outcomes.push(result.outcome.reason);
+      shown.push(layerPreview(state, result.features));
+    }
+    expect(outcomes).toEqual(['not far enough']);
+    expect(Math.max(...shown)).toBeGreaterThan(30);
+    expect(Math.min(...shown)).toBe(0);
+  });
+
+  it('after a move, the hand going back to rest is not shown, even past where the roll was measured from, until it keeps still', () => {
+    // The slow start of the roll moves the starting point on, so the hand at rest again is a little past it, the other way.
+    const steps = [...still(12), ...roll(0, 90, 9), ...still(3, aboutX(90)), ...roll(90, 0, 9), ...still(30)];
+    let state: TwistState = IDLE;
+    const shown: number[] = [];
+    let movedAt = -1;
+    for (const [i, turn] of steps.entries()) {
+      const result = stepTwist(state, { t: i * FRAME, hand: handFrame(turn!) });
+      state = result.state;
+      if (result.outcome?.move) movedAt = i;
+      shown.push(layerPreview(state, result.features));
+    }
+    expect(movedAt).toBeGreaterThan(0);
+    expect(Math.max(...shown.slice(12, movedAt))).toBeGreaterThan(40);
+    expect(shown.slice(movedAt).every((x) => x === 0)).toBe(true);
+    // Still: the next roll is shown again.
+    expect(state.phase).toBe('ready');
+    expect(state.settling).toBe(false);
+    expect(layerPreview({ ...state, phase: 'ready' }, seen(15))).toBeGreaterThan(0);
   });
 
   it('over a whole roll: rises with the wrist, then holds at 0 once the move is made, until the next', () => {
@@ -251,7 +308,7 @@ describe('the live layer: how far to show it turned', () => {
     }
     const rolling = shown.slice(12);
     expect(Math.max(...rolling)).toBeGreaterThan(40);
-    expect(Math.max(...rolling)).toBeLessThan(TWIST.twistDegrees);
+    expect(Math.max(...rolling)).toBeLessThanOrEqual(90);
     expect(rolling.slice(-3)).toEqual([0, 0, 0]);
   });
 });

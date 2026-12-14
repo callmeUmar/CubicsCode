@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import type { CubeState } from '../engine';
+import type { CubeState, Face } from '../engine';
 import { CubeScene, type Rotation } from '../render/CubeScene';
 import type { Transition } from '../session/session';
 
@@ -8,6 +8,10 @@ export interface Cube3DHandle {
   setView(rotation: Rotation): void;
   /** The camera's rotation, or null before the 3D view has started (or if it could not). */
   cameraRotation(): Rotation | null;
+  /** Show a layer turned part way, no move (hand mode's live layer); 0 springs it back. */
+  previewLayer(face: Face, angle: number): void;
+  /** Light up a layer once its move lands (hand mode). */
+  highlightLayer(face: Face, ms: number): void;
 }
 
 interface Props {
@@ -51,6 +55,8 @@ export const Cube3D = forwardRef<Cube3DHandle, Props>(function Cube3D({ state, t
       resetView: () => sceneRef.current?.resetView(),
       setView: (rotation) => sceneRef.current?.setView(rotation),
       cameraRotation: () => sceneRef.current?.cameraRotation() ?? null,
+      previewLayer: (face, angle) => sceneRef.current?.previewLayer(face, angle),
+      highlightLayer: (face, ms) => sceneRef.current?.highlightLayer(face, ms),
     }),
     [],
   );

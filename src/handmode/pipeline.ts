@@ -137,6 +137,6 @@ export function stepHands(state: HandsState, raw: HandsFrame, options: StepOptio
     frame,
     twist: detected.features,
     outcome: detected.outcome,
-    preview: layerPreview(detected.state, detected.features),
+    preview: layerPreview(detected.state, detected.features, options.twist ?? TWIST),
   };
 }

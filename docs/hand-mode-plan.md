@@ -1672,3 +1672,19 @@ owner's own recorded hands (section 1), before Part C.
 - Checks: `npm test` 1,584 of 1,584; `npm run test:slow` 60; `npm run
   validate` exit 0, all 83 (4.7 s); `npm run build` passes, no hand-mode
   code in it, first page 244.86 kB.
+
+### 2026-12-13 – Merged into main, off by default
+
+- At the owner's instruction: Part C committed (212518c; the owner's check on
+  camera is still to come), main merged into hand-mode without conflicts, and
+  hand-mode merged into main through a pull request. Hand mode stays out of
+  every build not made with `VITE_HANDMODE=1`; the workflow's check for its
+  files now guards main's own copy of it.
+- Under a site path: a build with the flag and `BASE_PATH=/CubicsCode`, served
+  as GitHub Pages serves it, opened in Chrome: the page opens directly and
+  from the nav, the worker, the WebAssembly and the model load from
+  `/CubicsCode/assets/`, the camera runs (Chrome's test picture, no hands),
+  nothing is asked for from another site, no errors.
+- README: a "Hand mode (experimental)" section, with a place for a demo GIF.
+- Checks: `npm test` 1,590 passed; `npm run validate` exit 0, all 83; `npm run
+  build` passes, no hand-mode file in it.

@@ -250,10 +250,60 @@ backwards (Hard on the 5x5 to 7x7), or a solution found by the puzzle's solver
 nowhere near the shortest and how it was found (see "Solvers and their
 labels").
 
-## Hand mode: replaying recorded hands
+## Hand mode (experimental)
 
-Hand mode (`src/handmode/`, plan in `docs/hand-mode-plan.md`) is a prototype
-that turns the cube from a webcam, on `/lab/hands` in development builds only.
+Turn the cube with your hands, in front of a webcam. It is a prototype, off by
+default: the published site does not have it. The plan, the decisions and what
+was measured are in `docs/hand-mode-plan.md`.
+
+<!-- Demo GIF: save it as docs/media/hand-mode-demo.gif, then replace the line below with
+     ![Turning the cube with two hands in front of a webcam](docs/media/hand-mode-demo.gif) -->
+*Demo GIF: to come.*
+
+**What works now**, on a 3x3 on its own page (`/lab/hands`):
+
+- Your left hand holds the cube: while it grips, the whole cube follows your
+  wrist; open it and the cube stays where it is.
+- Your right hand turns the right layer: curl three fingers as if on the cube
+  and roll your wrist for R, R' or R2. The layer turns with your wrist, and
+  lights up when the move lands. A roll too slow to count says "Twist a little
+  quicker".
+- Swap hands for left-handers, adjustable sensitivity, a 15-second calibration,
+  undo, and the buttons and keyboard as always.
+- So far it has been tuned and tested on one person's hands only.
+
+**What's next**: U and U' from a flick of the index finger, then a whole
+algorithm (the Sune) on a real problem page, then tests with more people. The
+other layers have no gesture yet.
+
+**How it works**: [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker)'s
+hand tracker, with its model, runs in your browser, in a Web Worker so that the
+cube keeps moving smoothly. It gives 21 points for each hand, and plain rules
+in `src/handmode/` turn those into grips, the cube's rotation and layer turns.
+Every move goes through the same code as a button or a key.
+
+**Privacy**: no video leaves your browser. No camera image is stored or sent
+anywhere, and the tracker and its model are files of this app, not fetched from
+another site. The camera starts only when you press "Turn on camera".
+
+**Run it locally**: development builds always have it.
+
+```bash
+npm install
+npm run dev        # then open http://localhost:5173/lab/hands
+```
+
+Any other build has it only when made with the flag `VITE_HANDMODE=1`:
+
+```bash
+VITE_HANDMODE=1 npm run build
+npm run preview    # then open http://localhost:4173/lab/hands
+```
+
+Browsers allow the camera only on `localhost` or over HTTPS.
+
+### Hand mode: replaying recorded hands
+
 The lab page can save hand data as a file: only the 21 tracked points of each
 hand as numbers, never an image, and only when you press Save. There are two
 kinds of file:
